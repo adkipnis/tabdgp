@@ -174,10 +174,10 @@ a model specification
 ```
 
 - **Module docstring:** one sentence on what the module defines, optionally a short paragraph on
-  how, then the pipeline in run order, one `-> result` line per step with its function on the
-  right. A module whose why is not obvious replaces the paragraph with a short pyramid for a
-  newcomer to the repository: what it offers and why, then how. Who imports it is the
-  [map](#modules)'s.
+  how, then, if its steps run in sequence, the pipeline in run order, one `-> result` line per
+  step with its function on the right. A module whose why is not obvious replaces the paragraph
+  with a short pyramid for a newcomer to the repository: what it offers and why, then how. Who
+  imports it is the [map](#modules)'s.
 - **Banners:** `# ====` for globals, classes and main, `# ----` for subsections, named in plain
   words, plus one comment line on why the section exists if neither the name nor a class
   docstring below says it.
