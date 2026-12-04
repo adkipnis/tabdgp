@@ -199,7 +199,8 @@ a model specification
   start with what the function does or returns and leave out what the code shows, never a chain
   of `;` clauses. Detail goes into inline comments that say why.
 - **Sources:** cited in a comment: a paper link, or the authors, year and equation number for a
-  formula; a link for code or a method it follows.
+  formula in APA style (`(Salimans & Kingma, 2016)`, `(Durkan et al., 2019, eq. 4)`); a link
+  for code or a method it follows.
 - **Config docstrings:** a config or data class's docstring introduces the concepts its fields
   name, a short bullet each. A field's detail goes into a short trailing comment, required where
   its name does not say what it is.
