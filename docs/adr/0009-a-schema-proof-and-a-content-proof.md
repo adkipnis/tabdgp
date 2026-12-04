@@ -55,6 +55,7 @@ The flat preset is certified first, then the grouped one.
    - a real table's rank is the share of its draws whose reach is at most its own. Precision is therefore the share of generated tables that are at least as close to the real tables as their own real table.
    - a calibrated generator scores 0.5, because a real table and its 39 draws are then exchangeable.
    - the floor is 0.25. A generator reaches it if half of its tables are realistic and the other half lie far from every real table.
+   - recall counts only the real tables outside their draws, so it never fails a generator that is too wide. The floor is the gate that does.
    - precision has no gate at its top, where a real table reaches farther than every one of its draws. A generator that crowds its draws into the dense part of the real tables puts more tables there, but recall fails it too (option 12).
    - precision is never maximized.
 3. The negative control shows that the gates are not too loose. It runs the check on tables that lack a structure, and the check has to fail there:
