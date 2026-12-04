@@ -48,13 +48,15 @@ The flat preset is certified first, then the grouped one.
    - if a real table is just one more draw, it lies outside its 39 draws in 2 of 40 cases (5 %). The gate adds a tolerance for the sampling noise.
    - the mean rank is reported. It is 0.5 when the draws are centered on the real tables.
    - an axis that fails is a named gap, which the test lists by name. The list may only shrink.
-2. Precision is the share of generated tables that are at least as close to the real tables as their own real table:
+2. Precision ranks each real table among its 39 draws on one axis, the reach, and averages the ranks:
    - a table's reach is its mean distance to the 5 nearest real tables from other sources.
    - on each axis, a table is coded by its percentile among the real tables from other sources.
    - the distance between two tables is the mean gap between their codes. An axis that only one of them shows costs 1, and an axis that neither shows costs 0.
+   - a real table's rank is the share of its draws whose reach is at most its own. Precision is therefore the share of generated tables that are at least as close to the real tables as their own real table.
    - a calibrated generator scores 0.5, because a real table and its 39 draws are then exchangeable.
    - the floor is 0.25. A generator reaches it if half of its tables are realistic and the other half lie far from every real table.
-   - precision has a floor and is never maximized.
+   - precision has no gate at its top, where a real table reaches farther than every one of its draws. A generator that crowds its draws into the dense part of the real tables puts more tables there, but recall fails it too (option 12).
+   - precision is never maximized.
 3. The negative control shows that the gates are not too loose. It runs the check on tables that lack a structure, and the check has to fail there:
    - `dependence='none'` has to fail on the relations between columns. A relation is left out if too few real tables show it to fail the gate.
    - a flat table with group labels assigned at random has to fail on the grouping.
@@ -87,6 +89,7 @@ The flat preset is certified first, then the grouped one.
 | precision | the reach, compared within a pair | a real table among the neighbors, improved precision, density, α-precision, one threshold |
 | the reach's distance | percentiles among the real tables, every axis alike, 5 neighbors | pooled ranks, a weight per block, a robust scale, Mahalanobis |
 | the floor | 0.25 | the noise below 0.5 |
+| precision's top | no gate | a count of the tables at the top, a ceiling on the mean |
 
 1. **The claim:**
    - Recall alone is loose on a column's shape, since a wide mix of marginals contains every real table there.
@@ -138,12 +141,20 @@ The flat preset is certified first, then the grouped one.
     - The number of neighbors and the summary of their distances move a score by about 0.05, so the floor is not read more finely than that.
     - A table with independent covariates still resembles real tables in its sizes, its columns' shapes and y. `dependence='none'` scored 0.28 and 0.31 on the two parts, which is why a control is judged by recall.
     - The floor has no named gaps. If a preset's defaults score below it, the defaults change or the floor does (decision 7 of the gates).
+12. **Precision's top:**
+    - A generator that crowds its draws into the dense part of the real tables shortens their reaches, so the real tables in the sparse parts rank at the top. The mean rank cannot show it, by a floor or a ceiling, since tables at the bottom offset those at the top.
+    - TabICL v2's prior puts 70 of 347 certifying tables at the top, against about 9 by chance, but it fails recall on 6 axes beyond the named gaps.
+    - The rejected gate counted the tables at the top. Its tolerance of 16 tables is the 99 % quantile of Binomial(347, 1/40).
+    - The gate was tested on draws of the defaults crowded at known doses. Of 2,000 draws per real table, 39 were picked with weight exp(−γ × reach). Each reach was measured to the tables of the fitting part, and the doses were fixed before the run (#102, `experiments/fidelity/crowding.py`).
+    - The count first exceeded 16 at γ = 100, where recall already failed 5 axes beyond the named gaps. No dose passed recall and failed the count, so the gate would add nothing.
+    - A table of the defaults in each real table's place put at most 15 tables at the top in 100 sets, so the tolerance would have held.
 
 ## Consequences
 
 - **Blind spots:** no axis can fail on two properties of real tables, so neither is a named gap:
   - count covariates. Every real column of numbers is read as continuous, so no real table shows one.
   - how well the covariates predict y together.
+- **Combinations of the axes:** the defaults' draws, sorted on every axis so that they rise and fall together, pass every gate that the defaults pass (#102). Recall reads each axis alone, and precision scored them 0.50, the value of a calibrated generator.
 - **The stated columns:** the override is public, since a study with a fixed design (e.g. a power analysis) states its columns too (#91).
 - **`fidelity`:** gains the paired ranks and the precision. Its containment stays for two unpaired samples.
 - **A reference for the grouped checks:** no public prior draws grouped tables. PluRel (arXiv 2602.04029) draws relational databases, whose child table joined to its parent is a grouped table.
