@@ -348,12 +348,12 @@ piles their ranks in the middle.
 _Avoid_: coverage (the fitter's credible-interval property), support
 
 **Precision**:
-The share of generated tables that lie at least as near to the real tables as the real table they
-were drawn for, on every axis at once.
-A generated table and its real table are compared by their reach.
+Each real table's rank on the reach among its paired draws, averaged over the real tables.
+It is the share of generated tables that lie at least as near to the real tables as the real
+table they were drawn for, on every axis at once.
 A calibrated generator scores 0.5.
 It shows what the widening costs.
-It has a floor and is never maximized.
+It has a floor but no top, and is never maximized.
 _Avoid_: realism, fidelity (the module)
 
 **Reach**:
