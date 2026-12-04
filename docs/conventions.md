@@ -112,6 +112,8 @@ After Ousterhout, *A Philosophy of Software Design*.
   `next()` on a generator.
 - **One loop:** fills its result as it goes; a second loop that only repackages the first one's
   output folds into it.
+- **Growing lists:** several items join a list in one `+=` of a list literal, not an `append`
+  each.
 - **Conditional expressions:** `a if c else b` only on a short line.
 - **Lookup tables:** literal dicts or `if` chains, not built by comprehension, `dict.fromkeys`
   or `|`.
