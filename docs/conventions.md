@@ -163,11 +163,10 @@ After Ousterhout, *A Philosophy of Software Design*.
 ```python
 """prior.py defines the prior over a GLMM's parameters and how it is sampled.
 
-pipeline:
+contents:
 ---------
-a model specification
--> the prior's hyperparameters per family          _hyperparameters
--> draws of fixed effects and variance components  sample
+Hyperparameters   the prior's scales per family
+Prior             draws fixed effects and variance components
 """
 
 # =====================================================================================
@@ -177,19 +176,20 @@ a model specification
 ```
 
 - **Module docstring:** one sentence on what the module defines, optionally a short paragraph on
-  how, then, if its steps run in sequence, the pipeline in run order, one `-> result` line per
-  step with its function on the right. A module whose why is not obvious replaces the paragraph
-  with a short pyramid for a newcomer to the repository: what it offers and why, then how. Who
-  imports it is the [map](#modules)'s.
+  how, then a table of contents in file order, one line per class or public function with its
+  role. A module whose steps run in sequence lists them instead as a pipeline in run order, one
+  `-> result` line per step with its function on the right. A module whose why is not obvious
+  replaces the paragraph with a short pyramid for a newcomer to the repository: what it offers
+  and why, then how. Who imports it is the [map](#modules)'s.
 - **Banners:** `# ====` for globals, classes and main, `# ----` for subsections, named in plain
   words, plus one comment line on why the section exists if neither the name nor a class
   docstring below says it.
 - **Order:** the constants, aliases and data classes the steps use come first, each after any
-  function it is built from. Then each public function or method, followed by the steps it calls
-  in run order, under a `# ----` banner naming the pipeline or its stage
-  (`url -> archive -> tree`). A step two public functions call follows its first caller, or, in a
-  module without a pipeline, joins the other shared steps under their own banner after the public
-  functions.
+  function it is built from. Then the classes and public functions bottom up, each after the ones
+  it uses, and each followed by the steps it calls in run order, under a `# ----` banner naming
+  the pipeline or its stage (`url -> archive -> tree`). A step two public functions call follows
+  its first caller, or, in a module without a pipeline, joins the other shared steps under their
+  own banner after the public functions.
 - **Scripts:** `__main__` reads as the run's table of contents; for a pipeline class it creates
   the class and calls its steps (`puller = Puller(); puller.getSurvset(); ...; puller.flush()`).
 
