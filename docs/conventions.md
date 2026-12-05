@@ -97,8 +97,9 @@ After Ousterhout, *A Philosophy of Software Design*.
   lists them in `__all__`.
 - **Modern typing:** `X | Y`, built-in generics, `from __future__ import annotations`.
 - **Fixed options:** `Literal[...]`, a type alias once it repeats.
-- **Config models:** Pydantic. A check a type can state is a constraint (`PositiveFloat`,
-  `Field(ge=3)`); `__post_init__` or a model validator holds only the checks across fields.
+- **Config models:** Pydantic, rejecting unknown fields (`extra='forbid'`).
+  A check a type can state is a constraint (`PositiveFloat`, `Field(ge=3)`);
+  `__post_init__` or a model validator holds only the checks across fields.
 
 ### Control flow
 
