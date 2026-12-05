@@ -68,14 +68,14 @@ After Ousterhout, *A Philosophy of Software Design*.
   in all prose (MetaBeta). A release keeps the package name (metabeta 0.6.0); a quote keeps its
   source's spelling.
 - **Modules:** one lowercase word.
-- **Case:** `PascalCase` for classes and `Literal` aliases, `camelCase` for functions and
-  methods, `snake_case` for variables, fields and `Literal` values (`'grouping_factor'`),
-  `UPPER_SNAKE_CASE` for constants.
-- **Functions:** named for what they do, verb and object (`_resolveColumn`), not what they
+- **Case:** as in PEP 8, `PascalCase` for classes and `Literal` aliases, `snake_case` for
+  functions, methods, variables, fields and `Literal` values (`'grouping_factor'`),
+  `UPPER_SNAKE_CASE` for constants. A released name in camelCase is renamed in the next release.
+- **Functions:** named for what they do, verb and object (`_resolve_column`), not what they
   return (`_column`). A test helper, read inside an assert, may name what it returns
   (`_density`).
 - **Scopes:** one thing keeps one name at every scope: its methods share a verb and each names
-  its scope (`resolveDataset` for every field drawn once per dataset, `resolveField` for one); a
+  its scope (`resolve_dataset` for every field drawn once per dataset, `resolve_field` for one); a
   counted quantity keeps its noun.
 - **Counts:** a config field that counts is a plural noun (`rows`, `latent_nodes`), no `n_`
   prefix.
@@ -136,7 +136,7 @@ After Ousterhout, *A Philosophy of Software Design*.
 - **Pipelines:** a class if it holds state (a cache, a run directory), else module functions.
 - **Data classes:** hold their fields and the checks across them; their builder is a module
   function beside them, unless it is an alternate constructor from an outside format
-  (`fromPandas`), which is a classmethod.
+  (`from_pandas`), which is a classmethod.
 - **Base classes:** hold a skeleton their subclasses inherit: fields, methods or checks. Classes
   grouped only by an `isinstance` check are a union alias, not an empty base.
 
@@ -191,7 +191,7 @@ Prior             draws fixed effects and variance components
   its first caller, or, in a module without a pipeline, joins the other shared steps under their
   own banner after the public functions.
 - **Scripts:** `__main__` reads as the run's table of contents; for a pipeline class it creates
-  the class and calls its steps (`puller = Puller(); puller.getSurvset(); ...; puller.flush()`).
+  the class and calls its steps (`puller = Puller(); puller.get_survset(); ...; puller.flush()`).
 
 ## Comments and docstrings
 
