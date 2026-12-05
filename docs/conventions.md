@@ -257,6 +257,27 @@ Markdown meets the same bar as code: simple, read top to bottom.
 - **Experiments:** `experiments/`, rerunnable scripted studies, tracked and public, rerun with
   flags, never one-off. A lab note moves here once something public rests on it: a released
   behavior, an ADR's reason or a paper's number.
+- **Setup first:** the evaluation setup (data, splits, metric, seeds, planned runs) is listed with
+  each choice's source (a paper, a default, the issue's decision) and fixed before the first
+  result.
+- **Setup lock:** the code records the setup at the first run and refuses a run that differs, so
+  a changed setup starts a new study.
+- **Baseline:** the first run is the plain method or the published configuration, and every
+  result is reported against it.
+- **Comparability key:** each record carries a hash of the data content, splits and metric, and
+  results are ranked against each other only under one key.
+- **Planned runs:** every planned run runs and is reported; none is dropped or stopped early for
+  its result.
+- **No snooping:** a choice read off the scored data (a feature, a threshold, a ranking against
+  the target) is fit inside the training split or tried as a run of its own.
+- **Records:** every run, failures included, appends one line with its config, commit and scores
+  to a JSONL file; tables and leaderboards are generated from it, never edited.
+- **Exact reuse:** a later study builds on a run by loading its recorded config, never by
+  rebuilding it from a description.
+- **Estimate labels:** a score names the data it comes from: cross-validation on the training
+  data, a held-out set or fresh simulations.
+- **Optimism:** a step tuned on the data it is scored on (a threshold, a calibration) is labeled
+  as reading high next to its score.
 
 ## Notebooks
 
