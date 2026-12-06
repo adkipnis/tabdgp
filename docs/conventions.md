@@ -197,7 +197,8 @@ Prior             draws fixed effects and variance components
 
 - **Sentences:** short and plain, one idea each, with a subject and a verb. Comments start in
   lower case; docstrings are capitalized.
-- **Line breaks:** at sentence or clause boundaries, not the column limit.
+- **Line breaks:** a long sentence takes a line of its own; short sentences share one, filled up
+  to the column limit.
 - **Docstrings:** only where behavior or design is not obvious: one or two plain sentences that
   start with what the function does or returns and leave out what the code shows, never a chain
   of `;` clauses. Detail goes into inline comments that say why.
