@@ -239,6 +239,8 @@ Markdown meets the same bar as code: simple, read top to bottom.
 - **Counts:** in generated files (a `SUMMARY.md`), never in prose.
 - **README:** for users, one screen. Its links are absolute to `main`, so they render off GitHub
   too (on PyPI).
+- **ADRs:** readable, without bloat. Edited in place until a release carries them, then changed
+  only by a dated amendment.
 
 ## Data
 
