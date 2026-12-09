@@ -57,6 +57,8 @@ After Ousterhout, *A Philosophy of Software Design*.
 - **Closing a spec:** a spec of several tickets ends with two more: an automated simplification
   and code-review pass over the branch (the debloat), then a guided manual review, one file per
   session, with small refactors. Only then is the branch merged.
+- **Deferred review:** a spec whose seams stay provisional until a later spec runs end to end
+  merges after its last ticket, and the later spec's debloat and review cover both.
 - **Releases:** a `vX.Y.Z` tag on `main` with release notes.
 
 ## Names
