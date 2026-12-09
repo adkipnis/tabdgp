@@ -1,5 +1,5 @@
 """The covariates module's seams: what Covariates guarantee on their own,
-and fromPandas, a table read by its declared or inferred metadata and checked against its values.
+and from_pandas, a table read by its declared or inferred metadata and checked against its values.
 """
 
 from __future__ import annotations
@@ -13,13 +13,13 @@ from pydantic import ValidationError
 
 from tabdgp.column import Column
 from tabdgp.covariates import Covariates
-from tests.fixtures.build import columnsOf, groupingOf
+from tests.fixtures.build import columns_of, grouping_of
 
 # four rows in two groups of g0, one continuous covariate x0 and the score
-GROUPING = groupingOf([[0, 0, 1, 1]])
+GROUPING = grouping_of([[0, 0, 1, 1]])
 FIELDS = {
     'columns': {**GROUPING.codes, 'x0': np.zeros(4, dtype=np.float32)},
-    'metadata': {**GROUPING.metadata, **columnsOf(['x0'])},
+    'metadata': {**GROUPING.metadata, **columns_of(['x0'])},
     'grouping': GROUPING,
     'y_score': np.zeros(4, dtype=np.float32),
 }
@@ -31,7 +31,7 @@ def test_covariates_that_meet_every_check_construct_with_or_without_a_score() ->
     Covariates(**FIELDS | {'y_score': None})
 
 
-def _withColumn(name: str) -> dict:
+def _with_column(name: str) -> dict:
     """FIELDS' columns and metadata with a continuous covariate of this name added."""
     return {
         'columns': FIELDS['columns'] | {name: np.zeros(4, dtype=np.float32)},
@@ -48,17 +48,17 @@ UNFIT = [
     pytest.param({'y_score': np.zeros(5, dtype=np.float32)}, 'length', id='a score one row long'),
     pytest.param({'metadata': GROUPING.metadata}, 'metadata', id='a column without metadata'),
     pytest.param(
-        {'metadata': {**GROUPING.metadata, **columnsOf(['x0', 'x1'])}},
+        {'metadata': {**GROUPING.metadata, **columns_of(['x0', 'x1'])}},
         'metadata',
         id='metadata without a column',
     ),
-    pytest.param(_withColumn('y'), "'y'.*rename it", id='a column named y'),
+    pytest.param(_with_column('y'), "'y'.*rename it", id='a column named y'),
     pytest.param(
-        _withColumn('intercept'),
+        _with_column('intercept'),
         "'intercept'.*rename it",
         id="a column named the design's first term",
     ),
-    pytest.param(_withColumn('fixed'), "'fixed'.*rename it", id='a column named the fixed block'),
+    pytest.param(_with_column('fixed'), "'fixed'.*rename it", id='a column named the fixed block'),
 ]
 
 
@@ -81,14 +81,14 @@ def test_covariates_without_a_column_count_their_rows_by_the_score() -> None:
     and an intercept-only GLM on it still needs n.
     """
     covariates = Covariates(
-        columns={}, metadata={}, grouping=groupingOf([]), y_score=np.zeros(5, dtype=np.float32)
+        columns={}, metadata={}, grouping=grouping_of([]), y_score=np.zeros(5, dtype=np.float32)
     )
     assert covariates.rows == 5
 
 
-def _covariatesOf(columns: dict[str, np.ndarray], metadata: dict[str, Column]) -> Covariates:
+def _covariates_of(columns: dict[str, np.ndarray], metadata: dict[str, Column]) -> Covariates:
     """Covariates of these columns, without a grouping factor or a score."""
-    return Covariates(columns=columns, metadata=metadata, grouping=groupingOf([]), y_score=None)
+    return Covariates(columns=columns, metadata=metadata, grouping=grouping_of([]), y_score=None)
 
 
 def test_the_design_puts_the_intercept_first_z_scores_a_continuous_column_and_records_its_mean_and_sd() -> (
@@ -99,7 +99,7 @@ def test_the_design_puts_the_intercept_first_z_scores_a_continuous_column_and_re
     Its mean and sd map a standardized β back to the raw column.
     """
     columns = {'x0': np.array([1, 2, 3, 6], dtype=np.float32)}
-    design = _covariatesOf(columns, columnsOf(['x0'])).toDesign()
+    design = _covariates_of(columns, columns_of(['x0'])).to_design()
     # mean 3, deviations −2, −1, 0 and 3, population sd √(14 / 4)
     sd = math.sqrt(3.5)
     expected = np.array([[1, -2 / sd], [1, -1 / sd], [1, 0], [1, 3 / sd]])  # (n, d)
@@ -130,7 +130,7 @@ def test_the_design_codes_a_binary_0_1_a_categoricals_k_minus_1_dummies_dropping
         'o': Column(type='ordered', levels=3),
         'n': Column(type='count'),
     }
-    design = _covariatesOf(columns, metadata).toDesign()
+    design = _covariates_of(columns, metadata).to_design()
     # the count: mean 2, deviations −2, 0, 2 and 0, population sd √2
     root2 = math.sqrt(2)
     expected = np.array(
@@ -153,9 +153,9 @@ def test_the_design_leaves_out_a_grouping_factor_by_role() -> None:
     whatever the factor's type; the GLM on grouped covariates is then pooled.
     """
     columns = {**GROUPING.codes, 'x0': np.array([1, 2, 3, 6], dtype=np.float32)}
-    metadata = {**GROUPING.metadata, **columnsOf(['x0'])}
+    metadata = {**GROUPING.metadata, **columns_of(['x0'])}
     covariates = Covariates(columns=columns, metadata=metadata, grouping=GROUPING, y_score=None)
-    assert covariates.toDesign().names == ['intercept', 'x0']
+    assert covariates.to_design().names == ['intercept', 'x0']
 
 
 # eight rows: classes coded as integers nested in two schools named after them,
@@ -191,7 +191,7 @@ def test_from_pandas_reads_types_levels_codes_and_nesting_from_a_data_frame() ->
     A pupil per row lies within every factor's groups; its immediate superior is the class.
     """
     table = TABLE.assign(pupil=range(8))
-    covariates = Covariates.fromPandas(table, ['class', 'school', 'rater', 'pupil'])
+    covariates = Covariates.from_pandas(table, ['class', 'school', 'rater', 'pupil'])
     pupil = Column('categorical', 8, 'grouping_factor', 'class')
     expected = {
         'class': ([1, 1, 0, 0, 3, 3, 2, 2], Column('categorical', 4, 'grouping_factor', 'school')),
@@ -235,13 +235,13 @@ def test_from_pandas_nests_a_factor_in_the_first_named_of_two_superiors_with_as_
     so the order the factors are named in decides.
     """
     table = TABLE.assign(pupil=range(8), shift=[0, 1, 2, 3] * 2)
-    covariates = Covariates.fromPandas(table, factors)
+    covariates = Covariates.from_pandas(table, factors)
     assert covariates.metadata['pupil'].nests_in == superior
 
 
 def test_from_pandas_gives_no_score() -> None:
     """A table has no SCM, so a GLM or GLMM drawn on it has no deviation."""
-    assert Covariates.fromPandas(TABLE, ['class']).y_score is None
+    assert Covariates.from_pandas(TABLE, ['class']).y_score is None
 
 
 def test_from_pandas_makes_a_factors_codes_dense() -> None:
@@ -254,7 +254,7 @@ def test_from_pandas_makes_a_factors_codes_dense() -> None:
             'x': pd.Categorical(['u', 'w', 'v', 'u'], ['u', 'v', 'z', 'w']),
         }
     )
-    covariates = Covariates.fromPandas(table, ['g'])
+    covariates = Covariates.from_pandas(table, ['g'])
     assert covariates.columns['g'].tolist() == [0, 1, 1, 0]
     assert covariates.metadata['g'].levels == 2
     assert covariates.columns['x'].tolist() == [0, 2, 1, 0]
@@ -302,7 +302,7 @@ def test_from_pandas_refuses_a_column_it_cannot_read_naming_it(
     """
     table = TABLE.assign(**{name: values})
     with pytest.raises(ValueError, match=match):
-        Covariates.fromPandas(table, ['class', 'school', 'rater'])
+        Covariates.from_pandas(table, ['class', 'school', 'rater'])
 
 
 # TABLE's metadata with one column's replaced (None drops it), and what the refusal names
@@ -334,19 +334,19 @@ def test_from_pandas_refuses_a_declared_metadata_the_values_contradict_naming_th
     so a wrong one fails there and not as a wrong design matrix or grouping.
     It names every column, so none is read by a guess.
     """
-    metadata = dict(Covariates.fromPandas(TABLE, ['class', 'school', 'rater']).metadata)
+    metadata = dict(Covariates.from_pandas(TABLE, ['class', 'school', 'rater']).metadata)
     if column is None:
         del metadata[name]
     else:
         metadata[name] = column
     with pytest.raises(ValueError, match=match):
-        Covariates.fromPandas(TABLE, metadata=metadata)
+        Covariates.from_pandas(TABLE, metadata=metadata)
 
 
 def test_from_pandas_takes_the_factors_or_the_metadata_not_both() -> None:
     """The factors name the roles inference needs, a declaration names them itself,
     so passing both would say one thing twice.
     """
-    metadata = Covariates.fromPandas(TABLE, ['class']).metadata
+    metadata = Covariates.from_pandas(TABLE, ['class']).metadata
     with pytest.raises(ValueError, match='or declare it'):
-        Covariates.fromPandas(TABLE, ['class'], metadata)
+        Covariates.from_pandas(TABLE, ['class'], metadata)

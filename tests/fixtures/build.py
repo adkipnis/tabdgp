@@ -26,7 +26,7 @@ def point(field: str, category: str, hyperprior: type[Hyperprior] = Scm) -> dict
     return shares
 
 
-def columnsOf(names: list[str]) -> dict[str, Column]:
+def columns_of(names: list[str]) -> dict[str, Column]:
     """Continuous columns of these names, a plan whose columns any unit can hold."""
     columns: dict[str, Column] = {}
     for name in names:
@@ -34,7 +34,7 @@ def columnsOf(names: list[str]) -> dict[str, Column]:
     return columns
 
 
-def groupingOf(codes: list[list[int]], nests_in: list[str | None] | None = None) -> Grouping:
+def grouping_of(codes: list[list[int]], nests_in: list[str | None] | None = None) -> Grouping:
     """A grouping of the grouping factors g0, g1, ..., codes[i] listing each row's group of g{i}."""
     # without nests_in, every grouping factor is crossed
     if nests_in is None:
@@ -52,11 +52,11 @@ def groupingOf(codes: list[list[int]], nests_in: list[str | None] | None = None)
     return Grouping(metadata=metadata, codes=arrays)
 
 
-def covariatesOf(codes: list[list[int]], names: list[str], rows: int | None = None) -> Covariates:
+def covariates_of(codes: list[list[int]], names: list[str], rows: int | None = None) -> Covariates:
     """Covariates of a grouping from code lists and continuous columns of these names
     (each column and the score count the rows up from 0).
     """
-    grouping = groupingOf(codes)
+    grouping = grouping_of(codes)
     # a flat table has no codes to count its rows, so it passes rows
     if rows is None:
         rows = len(codes[0])
@@ -65,17 +65,17 @@ def covariatesOf(codes: list[list[int]], names: list[str], rows: int | None = No
         columns[name] = np.arange(rows, dtype=np.float32)  # (n,)
     return Covariates(
         columns=columns,
-        metadata={**grouping.metadata, **columnsOf(names)},
+        metadata={**grouping.metadata, **columns_of(names)},
         grouping=grouping,
         y_score=np.arange(rows, dtype=np.float32),
     )
 
 
-def drawNothing(covariates: object, rng: np.random.Generator) -> None:
+def draw_nothing(covariates: object, rng: np.random.Generator) -> None:
     """A model's signature, for a model the test never calls."""
 
 
-def graphOf(
+def graph_of(
     parents: list[list[int]],
     mechanism: list[str | None] | None = None,
     activation: str = 'tanh',
@@ -125,7 +125,7 @@ def graphOf(
     )
 
 
-def betweenShare(values: np.ndarray, codes: np.ndarray) -> float:
+def between_share(values: np.ndarray, codes: np.ndarray) -> float:
     """The share of a column's variance that lies between the groups of a grouping factor."""
     values = values.astype(np.float64)
     means = np.bincount(codes, weights=values) / np.bincount(codes)  # (m,)

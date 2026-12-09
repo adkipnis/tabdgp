@@ -34,16 +34,16 @@ pipeline:
 ---------
 the (optional) overrides
 -> validation at construction                                 Glm, Glmm
--> a point per field drawn once per dataset                   Glm.resolveDataset
--> the prior over the blocks, each parameter's in one step    Glm.drawPrior
+-> a point per field drawn once per dataset                   Glm.resolve_dataset
+-> the prior over the blocks, each parameter's in one step    Glm.draw_prior
    -> σ_ε's family and scale (if y's family has a residual)
-   -> the split of τ² among blocks                            _drawSplit
-   -> β's family, locations and scales                        _drawBetaPrior
-   a GLMM's, after a GLM's:                                   Glmm.drawPrior
-   -> σ_α's family and each factor's scales                   _drawSigmaAlphaPrior
-   -> each factor's LKJ shape                                 _drawCorrAlphaPrior
--> β and σ_ε                                                  Prior.drawParameters
--> each factor's σ_α, Ω and α per group                       Prior._drawRandomEffects
+   -> the split of τ² among blocks                            _draw_split
+   -> β's family, locations and scales                        _draw_beta_prior
+   a GLMM's, after a GLM's:                                   Glmm.draw_prior
+   -> σ_α's family and each factor's scales                   _draw_sigma_alpha_prior
+   -> each factor's LKJ shape                                 _draw_corr_alpha_prior
+-> β and σ_ε                                                  Prior.draw_parameters
+-> each factor's σ_α, Ω and α per group                       Prior._draw_random_effects
 """
 
 from __future__ import annotations
@@ -123,16 +123,16 @@ class Prior:
     split: dict[str, float]  # φ, each block's share of τ²
     blocks: list[Block]
 
-    def drawParameters(self, rng: np.random.Generator) -> Parameters:
+    def draw_parameters(self, rng: np.random.Generator) -> Parameters:
         """Draws each parameter from its prior, with no caps or rescaling."""
         locations = np.array(self.beta_locations)  # (d,)
         scales = np.array(self.beta_scales)
-        standard = self._drawStandard(self.beta_family, rng, len(scales))
+        standard = self._draw_standard(self.beta_family, rng, len(scales))
         beta = locations + scales * standard
         sigma_eps = None
         if self.sigma_eps_scale is not None:
-            sigma_eps = self._drawSd(self.sigma_eps_family, self.sigma_eps_scale, rng)
-        random_effects = self._drawRandomEffects(rng)
+            sigma_eps = self._draw_sd(self.sigma_eps_family, self.sigma_eps_scale, rng)
+        random_effects = self._draw_random_effects(rng)
         return Parameters(
             beta=beta.astype(np.float32),
             sigma_eps=sigma_eps,
@@ -142,7 +142,7 @@ class Prior:
         )
 
     @staticmethod
-    def _drawStandard(
+    def _draw_standard(
         family: str, rng: np.random.Generator, size: int | None
     ) -> float | np.ndarray:
         """Draws from a family at location 0 and scale 1 (a half family as its full one)."""
@@ -157,7 +157,7 @@ class Prior:
                 return rng.standard_exponential(size)
 
     @classmethod
-    def _drawSd(
+    def _draw_sd(
         cls,
         family: str,
         scale: float | np.ndarray,
@@ -165,19 +165,19 @@ class Prior:
         size: int | None = None,
     ) -> float | np.ndarray:
         """Draws from an sd family at its scale: scale * |X| (X from the family at scale 1)."""
-        standard = cls._drawStandard(family, rng, size)
+        standard = cls._draw_standard(family, rng, size)
         return scale * abs(standard)  # abs() for half-normal, half-student and half-cauchy
 
-    def _drawRandomEffects(self, rng: np.random.Generator) -> dict[str, dict[str, np.ndarray]]:
+    def _draw_random_effects(self, rng: np.random.Generator) -> dict[str, dict[str, np.ndarray]]:
         # α ~ N(0, diag(σ) Ω diag(σ)) per group
         random_effects = {'sigma_alpha': {}, 'corr_alpha': {}, 'alpha': {}}  # Parameters' fields
         for block in self.blocks[1:]:  # the factors, after the fixed block
             scale = np.array(self.sigma_alpha_scales[block.name])  # (q,)
-            sd = self._drawSd(self.sigma_alpha_family, scale, rng, size=block.width)
+            sd = self._draw_sd(self.sigma_alpha_family, scale, rng, size=block.width)
             corr = np.eye(block.width)  # (q, q)
             lkj_eta = self.lkj_eta[block.name]
             if lkj_eta is not None:
-                corr = self._drawLkj(block.width, lkj_eta, rng)
+                corr = self._draw_lkj(block.width, lkj_eta, rng)
             standard = rng.standard_normal((block.groups, block.width))  # (m, q)
             effects = standard @ np.linalg.cholesky(corr).T * sd
             random_effects['sigma_alpha'][block.name] = sd.astype(np.float32)
@@ -186,7 +186,7 @@ class Prior:
         return random_effects
 
     @staticmethod
-    def _drawLkj(q: int, lkj_eta: int, rng: np.random.Generator) -> np.ndarray:
+    def _draw_lkj(q: int, lkj_eta: int, rng: np.random.Generator) -> np.ndarray:
         """Draws a correlation matrix from LKJ(lkj_eta)
         using the C-vine according to Lewandowski, Kurowicka and Joe (2009).
         """
@@ -258,7 +258,7 @@ class Glm(Hyperprior):
     deviation_scale: NonNegative = 0.0  # λ, for misspecification
 
     @model_validator(mode='after')
-    def _checkShape(self) -> Glm:
+    def _check_shape(self) -> Glm:
         """y has a stated shape parameter only where its family has one."""
         if self.shape is not None and self.family not in likelihood.SHAPES:
             raise ValueError(
@@ -267,34 +267,34 @@ class Glm(Hyperprior):
             )
         return self
 
-    def _resolveShape(self, rng: np.random.Generator) -> float | None:
+    def _resolve_shape(self, rng: np.random.Generator) -> float | None:
         """y's shape parameter, its family's default drawn where none is stated (None without one)."""
         if self.shape is None and self.family in likelihood.SHAPES:
             return likelihood.SHAPES[self.family].draw(rng)
-        return self.resolveField('shape', rng)
+        return self.resolve_field('shape', rng)
 
-    def _resolvePredictorSd(self, rng: np.random.Generator) -> float | None:
+    def _resolve_predictor_sd(self, rng: np.random.Generator) -> float | None:
         """τ, its link's default drawn where none is stated (None where y has a residual)."""
         link = likelihood.LINKS[self.family]
         if self.predictor_sd is None and link in PREDICTOR_SDS:
             return PREDICTOR_SDS[link].draw(rng)
-        return self.resolveField('predictor_sd', rng)
+        return self.resolve_field('predictor_sd', rng)
 
-    def resolveDataset(self, rng: np.random.Generator) -> Glm:
+    def resolve_dataset(self, rng: np.random.Generator) -> Glm:
         """Resolves each field that is drawn once per dataset."""
         points = {}
         for name in type(self).model_fields:
             if name in self.PER_FACTOR:
                 points[name] = getattr(self, name)
             elif name == 'shape':
-                points[name] = self._resolveShape(rng)
+                points[name] = self._resolve_shape(rng)
             elif name == 'predictor_sd':
-                points[name] = self._resolvePredictorSd(rng)
+                points[name] = self._resolve_predictor_sd(rng)
             else:
-                points[name] = self.resolveField(name, rng)
+                points[name] = self.resolve_field(name, rng)
         return type(self)(**points)
 
-    def drawPrior(self, blocks: list[Block], rng: np.random.Generator) -> Prior:
+    def draw_prior(self, blocks: list[Block], rng: np.random.Generator) -> Prior:
         """Draws the prior over the blocks after the GLM is resolved, a step per parameter."""
         # σ_ε's family and scale (if y's family has a residual)
         sigma_eps_family = None
@@ -309,10 +309,10 @@ class Glm(Hyperprior):
             sigma_eps_scale = math.sqrt(1 - self.signal_share)
 
         # the split of τ² among blocks; the prior of β spends Xβ's share
-        split = self._drawSplit(blocks, rng)
+        split = self._draw_split(blocks, rng)
         fixed = blocks[0]
         budget = predictor_sd**2 * split[fixed.name]  # τ² * φ_fixed (what Xβ adds to var(eta))
-        beta_family, beta_locations, beta_scales = self._drawBetaPrior(fixed, budget, rng)
+        beta_family, beta_locations, beta_scales = self._draw_beta_prior(fixed, budget, rng)
         return Prior(
             beta_family=beta_family,
             beta_locations=beta_locations,
@@ -328,10 +328,10 @@ class Glm(Hyperprior):
             blocks=blocks,
         )
 
-    def _drawSplit(self, blocks: list[Block], rng: np.random.Generator) -> dict[str, float]:
+    def _draw_split(self, blocks: list[Block], rng: np.random.Generator) -> dict[str, float]:
         return {blocks[0].name: 1.0}  # a GLM's one block takes all of var(eta)
 
-    def _drawBetaPrior(
+    def _draw_beta_prior(
         self, fixed: Block, budget: float, rng: np.random.Generator
     ) -> tuple[str, list[float], list[float]]:
         """Draws β's family, then its locations and scales:
@@ -351,13 +351,13 @@ class Glm(Hyperprior):
         # a slope adds β_j² * var_j to var(eta); E[β_j²] = τ_j² * (1 + δ_j²) at a Normal β
         # heavier tails overshoot the budget (Student-t triples the variance, Cauchy has none)
         variances = (1 + delta**2) * column_variances  # at τ_j = 1
-        slope_scales = self._drawScales(variances, budget, rng)
+        slope_scales = self._draw_scales(variances, budget, rng)
         slope_locations = delta * slope_scales
         beta_locations = [self.intercept_location, *slope_locations.tolist()]  # (d,)
         beta_scales = [self.intercept_scale, *slope_scales.tolist()]  # (d,)
         return beta_family, beta_locations, beta_scales
 
-    def _drawScales(
+    def _draw_scales(
         self, variances: np.ndarray, budget: float, rng: np.random.Generator
     ) -> np.ndarray:
         """Draws a block's scales s * w_j, such that its coefficients add the budget to var(eta):
@@ -395,14 +395,14 @@ class Glmm(Glm):
     correlated_share: Share = 0.55  # conservative lower bound based on MixedSurvey
     lkj_eta: PositiveCount = UniformInt(1, 4)  # the LKJ shape per correlated factor
 
-    def drawPrior(self, blocks: list[Block], rng: np.random.Generator) -> Prior:
+    def draw_prior(self, blocks: list[Block], rng: np.random.Generator) -> Prior:
         """Draws a GLM's prior, then σ_α's family and scales and each factor's LKJ shape."""
-        prior = super().drawPrior(blocks, rng)
+        prior = super().draw_prior(blocks, rng)
         _, *factors = blocks
-        sigma_alpha_family, sigma_alpha_scales = self._drawSigmaAlphaPrior(
+        sigma_alpha_family, sigma_alpha_scales = self._draw_sigma_alpha_prior(
             factors, prior.predictor_sd, prior.split, rng
         )
-        lkj_eta = self._drawCorrAlphaPrior(factors, rng)
+        lkj_eta = self._draw_corr_alpha_prior(factors, rng)
         prior = dataclasses.replace(
             prior,
             sigma_alpha_family=sigma_alpha_family,
@@ -411,7 +411,7 @@ class Glmm(Glm):
         )
         return prior
 
-    def _drawSplit(self, blocks: list[Block], rng: np.random.Generator) -> dict[str, float]:
+    def _draw_split(self, blocks: list[Block], rng: np.random.Generator) -> dict[str, float]:
         fixed, *factors = blocks
         # without covariate columns, Xβ adds nothing to var(eta), so the factors take all
         fixed_share = self.fixed_share if sum(fixed.variances) > 0 else 0.0
@@ -421,7 +421,7 @@ class Glmm(Glm):
             split[block.name] = (1 - fixed_share) * float(share)
         return split
 
-    def _drawSigmaAlphaPrior(
+    def _draw_sigma_alpha_prior(
         self,
         factors: list[Block],
         predictor_sd: float,
@@ -434,11 +434,11 @@ class Glmm(Glm):
         for block in factors:
             budget = predictor_sd**2 * split[block.name]  # τ² * φ_k (what Z_k α_k adds to var(eta))
             variances = np.array(block.variances)  # (q,) E[z_j²], the intercept's 1 first
-            scales = self._drawScales(variances, budget, rng)
+            scales = self._draw_scales(variances, budget, rng)
             sigma_alpha_scales[block.name] = scales.tolist()
         return sigma_alpha_family, sigma_alpha_scales
 
-    def _drawCorrAlphaPrior(
+    def _draw_corr_alpha_prior(
         self, factors: list[Block], rng: np.random.Generator
     ) -> dict[str, int | None]:
         lkj_eta = {}
@@ -446,5 +446,5 @@ class Glmm(Glm):
             lkj_eta[block.name] = None  # independent effects, Ω the identity
             # a lone intercept has nothing to correlate with
             if block.width > 1 and rng.random() < self.correlated_share:
-                lkj_eta[block.name] = self.resolveField('lkj_eta', rng)
+                lkj_eta[block.name] = self.resolve_field('lkj_eta', rng)
         return lkj_eta

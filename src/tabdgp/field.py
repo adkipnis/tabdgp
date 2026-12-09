@@ -8,7 +8,7 @@ pipeline:
 ---------
 a subclass's fields (each a point or a distribution)
 -> validation at construction, shares in default order    Hyperprior
--> a point for one field (within the bounds it is given)  resolveField
+-> a point for one field (within the bounds it is given)  resolve_field
 """
 
 from __future__ import annotations
@@ -203,35 +203,35 @@ class Hyperprior(BaseModel):
 
     @field_validator('*')
     @classmethod
-    def _orderShares(cls, value: Any, info: ValidationInfo) -> Any:
+    def _order_shares(cls, value: Any, info: ValidationInfo) -> Any:
         """Checks the categories named by an override and puts them in default order."""
         if info.field_name not in cls.SHARES:
             return value
         categories = cls.categories(info.field_name)
         if isinstance(value, Dirichlet):
-            return Dirichlet(cls._inOrder(value.alpha, categories))
+            return Dirichlet(cls._in_order(value.alpha, categories))
         if not math.isclose(sum(value.values()), 1):
             raise ValueError(f'shares {value} do not sum to 1')
-        return Shares(cls._inOrder(value, categories))
+        return Shares(cls._in_order(value, categories))
 
     @staticmethod
-    def _inOrder(shares: dict[str, float], categories: list[str]) -> dict[str, float]:
+    def _in_order(shares: dict[str, float], categories: list[str]) -> dict[str, float]:
         if shares.keys() != set(categories):
             raise ValueError(f'shares name {list(shares)}, not {categories}')
         return {name: shares[name] for name in categories}
 
-    def resolveField(
+    def resolve_field(
         self, field: str, rng: np.random.Generator, low: int | None = None, high: int | None = None
     ) -> Any:
         value = getattr(self, field)
         bounded = low is not None or high is not None
         if bounded:
-            self._checkBounds(field, value, low, high)
+            self._check_bounds(field, value, low, high)
         if isinstance(value, Distribution):
             value = value.draw(rng, low, high) if bounded else value.draw(rng)
         return value
 
-    def _checkBounds(self, field: str, value: Integer, low: int | None, high: int | None) -> None:
+    def _check_bounds(self, field: str, value: Integer, low: int | None, high: int | None) -> None:
         bottom, top = _truncate(self._support(value), low, high)
         if bottom > top:
             raise ValueError(f'{field} = {value} has no value from {bottom} to {top}')

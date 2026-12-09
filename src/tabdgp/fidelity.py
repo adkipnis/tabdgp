@@ -7,9 +7,9 @@ The classifier two-sample test (C2ST) and distances compare their statistic agai
 pipeline:
 ---------
 two samples, (s, p) each
--> each axis coded on the pooled ranks (a missing value at −1)        _rankPooled
+-> each axis coded on the pooled ranks (a missing value at −1)        _rank_pooled
 -> the statistic on the samples' labels                               c2st, distances
--> the same statistic on shuffled labels (its null)                   _drawNull
+-> the same statistic on shuffled labels (its null)                   _draw_null
 -> the share of one sample inside the other's band                    containment
 """
 
@@ -70,7 +70,7 @@ def c2st(
     from sklearn.ensemble import RandomForestClassifier
     from sklearn.model_selection import StratifiedKFold, cross_val_score
 
-    def scoreForest(ranks: np.ndarray, labels: np.ndarray) -> float:
+    def score_forest(ranks: np.ndarray, labels: np.ndarray) -> float:
         forest = RandomForestClassifier(random_state=int(rng.integers(2**32)))
         folds = StratifiedKFold(n_splits=5, shuffle=True, random_state=int(rng.integers(2**32)))
         scores = cross_val_score(
@@ -78,11 +78,11 @@ def c2st(
         )
         return float(scores.mean())
 
-    statistic, null = _drawNull(scoreForest, a, b, rng, permutations)
+    statistic, null = _draw_null(score_forest, a, b, rng, permutations)
     return Comparison(statistic=statistic, null=null)
 
 
-def _drawNull(
+def _draw_null(
     score: Callable[[np.ndarray, np.ndarray], float | np.ndarray],
     a: np.ndarray,
     b: np.ndarray,
@@ -92,7 +92,7 @@ def _drawNull(
     """The score on the samples' labels, and its null
     (the score on shuffled labels, the ranks unchanged).
     """
-    ranks, labels = _rankPooled(a, b)
+    ranks, labels = _rank_pooled(a, b)
     statistic = score(ranks, labels)
     null = np.empty((permutations, *np.shape(statistic)))  # (permutations,) or (permutations, p)
     for permutation in range(permutations):
@@ -101,7 +101,7 @@ def _drawNull(
     return statistic, null
 
 
-def _rankPooled(a: np.ndarray, b: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+def _rank_pooled(a: np.ndarray, b: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     """Ranks all values per axis by (r − 1/2)/N,
     where r is a value's rank among the N observed values of both samples.
     Tied values get their average rank. Missingness is denoted with −1.
@@ -129,7 +129,7 @@ def distances(
 ) -> tuple[Comparison, ...]:
     """The Wasserstein-1 distance per axis between two samples' ranks."""
     # the distances (p,) and their null (permutations, p)
-    statistics, null = _drawNull(_measureWasserstein, a, b, rng, permutations)
+    statistics, null = _draw_null(_measure_wasserstein, a, b, rng, permutations)
     comparisons = []
     for statistic, axis_null in zip(statistics, null.T):
         comparison = Comparison(statistic=float(statistic), null=axis_null)
@@ -137,7 +137,7 @@ def distances(
     return tuple(comparisons)
 
 
-def _measureWasserstein(ranks: np.ndarray, labels: np.ndarray) -> np.ndarray:
+def _measure_wasserstein(ranks: np.ndarray, labels: np.ndarray) -> np.ndarray:
     """The area between two samples' empirical distribution functions (separately per axis)."""
     order = np.argsort(ranks, axis=0)  # (s, p)
     ordered_ranks = np.take_along_axis(ranks, order, axis=0)  # (s, p)
@@ -160,7 +160,7 @@ def containment(
     """The share of `sample`'s rows inside `reference`'s percentile `band` per axis.
     It reads as the precision if the registry is the `reference`, and as the recall otherwise.
     """
-    ranks, labels = _rankPooled(sample, reference)
+    ranks, labels = _rank_pooled(sample, reference)
     sample_ranks = ranks[labels == 0]  # (s, p)
     reference_ranks = ranks[labels == 1]  # (s, p)
     # the band ends at observed values ('nearest') -> ranks and raw values agree on which rows are inside

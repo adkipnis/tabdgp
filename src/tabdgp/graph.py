@@ -3,13 +3,13 @@
 pipeline:
 ---------
 the resolved SCM hyperprior, the grouping, and the covariate columns
--> each node's unit                                                                    _sampleUnits
--> names and units in topological order, the grouping factors first, y last if drawn   _orderNodes
--> edges: Cauchy node terms and a block bonus                                          _sampleEdges
--> the edges a child may read, optionally masking out (non-outcome) edges              _maskEdges
--> each node's own field draws: family, scales, activation                             _resolveNodes
--> each row-unit node's group share and group factor                                   _resolveParts
--> the Graph                                                                           connect
+-> each node's unit                                                                   _sample_units
+-> names and units in topological order, the grouping factors first, y last if drawn  _order_nodes
+-> edges: Cauchy node terms and a block bonus                                         _sample_edges
+-> the edges a child may read, optionally masking out (non-outcome) edges             _mask_edges
+-> each node's own field draws: family, scales, activation                            _resolve_nodes
+-> each row-unit node's group share and group factor                                  _resolve_parts
+-> the Graph                                                                          connect
 """
 
 from __future__ import annotations
@@ -145,12 +145,12 @@ def connect(
     rng: np.random.Generator,
 ) -> Graph:
     """The graph over every node (the grouping factors included) and what each node draws."""
-    names, unit = _orderNodes(resolved, grouping, columns, rng)
+    names, unit = _order_nodes(resolved, grouping, columns, rng)
     latent = np.array([name.startswith('z') for name in names], dtype=bool)  # (v,)
-    edges = _sampleEdges(resolved, len(names), rng)  # (v, v)
-    parents = _maskEdges(edges, names, unit, grouping, resolved)  # (v, v)
-    nodes = _resolveNodes(names, parents, resolved, rng)
-    group_share, group_factor = _resolveParts(unit, grouping, resolved, rng)
+    edges = _sample_edges(resolved, len(names), rng)  # (v, v)
+    parents = _mask_edges(edges, names, unit, grouping, resolved)  # (v, v)
+    nodes = _resolve_nodes(names, parents, resolved, rng)
+    group_share, group_factor = _resolve_parts(unit, grouping, resolved, rng)
     return Graph(
         names=names,
         parents=parents,
@@ -162,7 +162,7 @@ def connect(
     )
 
 
-def _orderNodes(
+def _order_nodes(
     resolved: Scm,
     grouping: Grouping,
     columns: dict[str, Column],
@@ -178,19 +178,19 @@ def _orderNodes(
     observed = permuted.tolist()
 
     # each node's unit
-    latent_unit = _sampleUnits(resolved, len(factors), latent_nodes, rng)  # (latent_nodes,)
+    latent_unit = _sample_units(resolved, len(factors), latent_nodes, rng)  # (latent_nodes,)
     # sorted, so that z0, z1, ... follow the order
     latent_unit = np.sort(latent_unit)
-    observed_unit = _sampleUnits(resolved, len(factors), len(observed), rng)  # (d,)
+    observed_unit = _sample_units(resolved, len(factors), len(observed), rng)  # (d,)
     observed_columns = [columns[name] for name in observed]
-    observed_unit = _keepEveryLevel(observed_unit, observed_columns, grouping)
+    observed_unit = _keep_every_level(observed_unit, observed_columns, grouping)
 
     # the nodes by unit in the factors' order, the row last
     nodes = [f'z{i}' for i in range(latent_nodes)] + observed
     unit_index = np.concatenate([latent_unit, observed_unit])  # (latent_nodes + d,)
     # latent before observed within a unit
     order = np.argsort(unit_index, kind='stable')  # (latent_nodes + d,)
-    units = grouping.traceChain('row')
+    units = grouping.trace_chain('row')
     names = factors + [nodes[i] for i in order]
     unit = factors + [units[unit_index[i]] for i in order]
 
@@ -201,7 +201,7 @@ def _orderNodes(
     return names, unit
 
 
-def _sampleUnits(resolved: Scm, f: int, nodes: int, rng: np.random.Generator) -> np.ndarray:
+def _sample_units(resolved: Scm, f: int, nodes: int, rng: np.random.Generator) -> np.ndarray:
     """Each node's unit as an index into the f factors, f for the row."""
     if f == 0:
         return np.zeros(nodes, dtype=np.int64)  # a flat table draws nothing
@@ -210,7 +210,7 @@ def _sampleUnits(resolved: Scm, f: int, nodes: int, rng: np.random.Generator) ->
     return np.where(group_level, factor, f)  # (nodes,)
 
 
-def _keepEveryLevel(unit: np.ndarray, columns: list[Column], grouping: Grouping) -> np.ndarray:
+def _keep_every_level(unit: np.ndarray, columns: list[Column], grouping: Grouping) -> np.ndarray:
     """Each column's unit, the row for one with more levels than its factor has groups."""
     groups = [factor.levels for factor in grouping.metadata.values()]
     most_levels = np.array([*groups, math.inf])  # (f + 1,), the row is the fallback
@@ -219,7 +219,7 @@ def _keepEveryLevel(unit: np.ndarray, columns: list[Column], grouping: Grouping)
     return np.where(levels > most_levels[unit], len(groups), unit)  # (d,)
 
 
-def _sampleEdges(resolved: Scm, v: int, rng: np.random.Generator) -> np.ndarray:
+def _sample_edges(resolved: Scm, v: int, rng: np.random.Generator) -> np.ndarray:
     # TabICL's Cauchy DAG: an edge i -> j has logit offset + out_i + in_j with heavy-tailed node terms;
     # this way, graph density varies and a few nodes become hubs
     out_cauchy = rng.standard_cauchy(v)  # (v,)
@@ -241,7 +241,7 @@ def _sampleEdges(resolved: Scm, v: int, rng: np.random.Generator) -> np.ndarray:
     return edges
 
 
-def _maskEdges(
+def _mask_edges(
     edges: np.ndarray,
     names: list[str],
     unit: list[str],
@@ -249,11 +249,11 @@ def _maskEdges(
     resolved: Scm,
 ) -> np.ndarray:
     """Drops each edge a child cannot read."""
-    units = grouping.traceChain('row')
+    units = grouping.trace_chain('row')
     # a child reads a parent at its own unit or a superior one of its chain
     reads = np.zeros((len(units), len(units)), dtype=bool)  # (f + 1, f + 1), [child, parent]
     for i, child in enumerate(units):
-        chain = grouping.traceChain(child)
+        chain = grouping.trace_chain(child)
         reads[i] = [parent in chain for parent in units]
     index = [units.index(unit_j) for unit_j in unit]  # (v,)
     kept = reads[np.ix_(index, index)]  # (v, v), [j, i]
@@ -268,7 +268,7 @@ def _maskEdges(
     return edges & kept
 
 
-def _resolveNodes(
+def _resolve_nodes(
     names: list[str], parents: np.ndarray, resolved: Scm, rng: np.random.Generator
 ) -> dict[str, list]:
     """Each node's own draws by field, None where it draws nothing."""
@@ -281,10 +281,10 @@ def _resolveNodes(
         mechanism[j] = resolved.mechanism_shares.choose(rng)
         # the outcome's share of unexplained variance reaches far above a covariate's
         noise_field = 'outcome_noise_scale' if names[j] == 'y' else 'noise_scale'
-        noise_scale[j] = resolved.resolveField(noise_field, rng)
+        noise_scale[j] = resolved.resolve_field(noise_field, rng)
         if mechanism[j] == 'mlp':
             activation[j] = resolved.activation_shares.choose(rng)
-            init_scale[j] = resolved.resolveField('init_scale', rng)
+            init_scale[j] = resolved.resolve_field('init_scale', rng)
     return {
         'mechanism': mechanism,
         'activation': activation,
@@ -293,7 +293,7 @@ def _resolveNodes(
     }
 
 
-def _resolveParts(
+def _resolve_parts(
     unit: list[str], grouping: Grouping, resolved: Scm, rng: np.random.Generator
 ) -> tuple[list[float | None], list[str | None]]:
     """Each row-unit node's group share and group factor, None elsewhere and in a flat table."""
@@ -302,7 +302,7 @@ def _resolveParts(
     group_factor: list[str | None] = [None] * len(unit)
     for j, unit_j in enumerate(unit):
         if unit_j == 'row' and factors:
-            group_share[j] = resolved.resolveField('group_share', rng)
+            group_share[j] = resolved.resolve_field('group_share', rng)
             index = rng.integers(len(factors))
             group_factor[j] = factors[index]
     return group_share, group_factor

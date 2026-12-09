@@ -53,7 +53,7 @@ def test_a_shift_on_one_axis_is_named_by_its_distance() -> None:
     assert min(p_values[0], p_values[2]) > 0.01
 
 
-def _insideNull(comparison: Comparison) -> bool:
+def _inside_null(comparison: Comparison) -> bool:
     """The statistic lies between the smallest and the largest value of its null."""
     return comparison.null.min() <= comparison.statistic <= comparison.null.max()
 
@@ -62,7 +62,7 @@ def test_two_samples_of_one_distribution_stay_inside_their_distances_null() -> N
     rng = np.random.default_rng(2)
     a, b = _normal(rng), _normal(rng)
     comparisons = distances(a, b, rng, permutations=199)
-    assert all(_insideNull(comparison) for comparison in comparisons)
+    assert all(_inside_null(comparison) for comparison in comparisons)
 
 
 # any sample of 1 to 20 datasets by 1 to 4 summaries, missing and infinite values included
@@ -96,7 +96,7 @@ def test_two_samples_of_one_distribution_score_at_chance_inside_the_c2st_null() 
     a, b = _normal(rng), _normal(rng)
     comparison = c2st(a, b, rng, permutations=9)
     assert comparison.statistic == pytest.approx(0.5, abs=0.1)
-    assert _insideNull(comparison)
+    assert _inside_null(comparison)
 
 
 def test_a_shifted_sample_is_told_apart_above_its_whole_c2st_null() -> None:
@@ -106,7 +106,7 @@ def test_a_shifted_sample_is_told_apart_above_its_whole_c2st_null() -> None:
     assert comparison.p_value == 1 / 5
 
 
-def _comparisonsAt(a: np.ndarray, b: np.ndarray, seed: int) -> list[tuple[float, list[float]]]:
+def _comparisons_at(a: np.ndarray, b: np.ndarray, seed: int) -> list[tuple[float, list[float]]]:
     """c2st's and the distances' statistics and nulls, drawn from a generator of `seed`."""
     rng = np.random.default_rng(seed)
     comparisons = [c2st(a, b, rng, permutations=1), *distances(a, b, rng, permutations=1)]
@@ -117,7 +117,7 @@ def test_one_generator_seed_gives_one_comparison() -> None:
     """Every draw comes from the generator: the shuffles, and the forest's and the folds' seeds."""
     rng = np.random.default_rng(5)
     a, b = _normal(rng), _normal(rng)
-    assert _comparisonsAt(a, b, seed=6) == _comparisonsAt(a, b, seed=6)
+    assert _comparisons_at(a, b, seed=6) == _comparisons_at(a, b, seed=6)
 
 
 def test_distances_and_containment_run_without_scikit_learn(

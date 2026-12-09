@@ -1,5 +1,5 @@
 """The outcome module's seams: what an Outcome guarantees on its own,
-and runModel, a model's call and the check of its result.
+and run_model, a model's call and the check of its result.
 """
 
 from __future__ import annotations
@@ -17,13 +17,13 @@ from tabdgp.outcome import (
     GlmmOutcome,
     GlmOutcome,
     Outcome,
-    runModel,
+    run_model,
 )
 from tabdgp.prior import Glm, Glmm
-from tests.fixtures.build import Y, covariatesOf, groupingOf
+from tests.fixtures.build import Y, covariates_of, grouping_of
 
 # four rows in two groups of g0
-GROUPING = groupingOf([[0, 0, 1, 1]])
+GROUPING = grouping_of([[0, 0, 1, 1]])
 
 
 # a continuous y, a count and a binary column, each in its type's dtype
@@ -79,7 +79,7 @@ def test_an_outcome_refuses_two_lengths_a_dtype_other_than_its_types_a_name_with
         Outcome(**WRITTEN | change)
 
 
-def _noisyScore(covariates: Covariates, rng: np.random.Generator, shift: float = 0.0) -> Outcome:
+def _noisy_score(covariates: Covariates, rng: np.random.Generator, shift: float = 0.0) -> Outcome:
     """A model whose y is the score plus the generator's standard normals and a shift."""
     noise = rng.standard_normal(len(covariates.y_score), dtype=np.float32)  # (n,)
     y = covariates.y_score + noise + shift  # (n,)
@@ -87,8 +87,8 @@ def _noisyScore(covariates: Covariates, rng: np.random.Generator, shift: float =
 
 
 MODELS = [
-    pytest.param(_noisyScore, 0.0, id='a function'),
-    pytest.param(functools.partial(_noisyScore, shift=2.0), 2.0, id='a partial with its settings'),
+    pytest.param(_noisy_score, 0.0, id='a function'),
+    pytest.param(functools.partial(_noisy_score, shift=2.0), 2.0, id='a partial with its settings'),
 ]
 
 
@@ -99,19 +99,19 @@ def test_run_model_calls_a_model_with_the_covariates_and_the_generator_and_retur
     """A study's model is any callable of the covariates and the key's generator,
     its settings bound by a partial; y must be its draw from that generator.
     """
-    covariates = covariatesOf([[0, 0, 1, 1]], ['x0'])
-    outcome = runModel(model, covariates, np.random.default_rng(0))
+    covariates = covariates_of([[0, 0, 1, 1]], ['x0'])
+    outcome = run_model(model, covariates, np.random.default_rng(0))
     noise = np.random.default_rng(0).standard_normal(4, dtype=np.float32)  # (n,)
     assert np.array_equal(outcome.columns['y'], covariates.y_score + noise + shift)
 
 
-def _shortY(covariates: Covariates, rng: np.random.Generator) -> Outcome:
+def _short_y(covariates: Covariates, rng: np.random.Generator) -> Outcome:
     """A model whose y is one row short of the covariates."""
     y = np.zeros(len(covariates.y_score) - 1, dtype=np.float32)  # (n − 1,)
     return Outcome(columns={'y': y}, metadata={'y': Y})
 
 
-def _bareY(covariates: Covariates, rng: np.random.Generator) -> dict[str, np.ndarray]:
+def _bare_y(covariates: Covariates, rng: np.random.Generator) -> dict[str, np.ndarray]:
     """A model that returns its y without an Outcome around it."""
     return {'y': covariates.y_score}
 
@@ -122,8 +122,8 @@ def _x0(covariates: Covariates, rng: np.random.Generator) -> Outcome:
 
 
 MISFIT = [
-    pytest.param(_shortY, ValueError, 'length', id='a y one row short'),
-    pytest.param(_bareY, TypeError, 'not an Outcome', id='a dict, not an Outcome'),
+    pytest.param(_short_y, ValueError, 'length', id='a y one row short'),
+    pytest.param(_bare_y, TypeError, 'not an Outcome', id='a dict, not an Outcome'),
     pytest.param(_x0, ValueError, 'x0', id="a column under a covariate's name"),
 ]
 
@@ -137,7 +137,7 @@ def test_run_model_refuses_a_models_result_of_the_wrong_length_or_type_or_a_cova
     A column under a covariate's name would replace that covariate in the dataset.
     """
     with pytest.raises(error, match=match) as raised:
-        runModel(model, covariatesOf([[0, 0, 1, 1]], ['x0']), np.random.default_rng(0))
+        run_model(model, covariates_of([[0, 0, 1, 1]], ['x0']), np.random.default_rng(0))
     assert model.__name__ in str(raised.value)
 
 
@@ -158,21 +158,21 @@ RUNS = [
 @pytest.mark.parametrize(
     'covariates',
     [
-        pytest.param(covariatesOf([], ['x0', 'x1'], rows=6), id='flat'),
-        pytest.param(covariatesOf([[0, 0, 1, 1, 2, 2]], ['x0', 'x1']), id='grouped, pooled'),
+        pytest.param(covariates_of([], ['x0', 'x1'], rows=6), id='flat'),
+        pytest.param(covariates_of([[0, 0, 1, 1, 2, 2]], ['x0', 'x1']), id='grouped, pooled'),
     ],
 )
 def test_run_model_on_a_glm_returns_a_glm_outcome_without_per_factor_fields(
     family: str, link: str, column_type: str, shape: float | None, covariates: Covariates
 ) -> None:
-    """A Glm is TabDGP's own model: runModel codes the covariates, draws the prior and writes y.
+    """A Glm is TabDGP's own model: run_model codes the covariates, draws the prior and writes y.
     On grouped covariates it is the pooled ground truth: the factors' codes are no term,
     and the prior has the one block fixed.
     Only the Gaussian and Student-t families have a σ_ε, only the contaminated families have a
     shape, and the deviation is zero at λ = 0.
     """
     glm = Glm(family=family, shape=shape)
-    outcome = runModel(glm, covariates, np.random.default_rng(0))
+    outcome = run_model(glm, covariates, np.random.default_rng(0))
     assert type(outcome) is GlmOutcome
     assert (outcome.family, outcome.link) == (family, link)
     assert list(outcome.columns) == list(outcome.metadata) == ['y']
@@ -198,8 +198,8 @@ def test_a_glm_outcome_checks_its_shapes_against_n_and_d(change: dict, match: st
     """A consumer pairs beta with the terms by position and adds the deviation to η row by row,
     so a shape that disagrees fails where the outcome is built.
     """
-    outcome = runModel(
-        Glm(family='gaussian'), covariatesOf([[0, 0, 1, 1]], ['x0']), np.random.default_rng(0)
+    outcome = run_model(
+        Glm(family='gaussian'), covariates_of([[0, 0, 1, 1]], ['x0']), np.random.default_rng(0)
     )
     with pytest.raises(ValidationError, match=match):
         _replaced(outcome, change)
@@ -219,7 +219,7 @@ def _covariance(sd: np.ndarray, corr: np.ndarray) -> np.ndarray:
 
 
 # six rows in three groups of g0 and a covariate of each type, of design width 1 but c's 2 and k's 3
-TYPED_GROUPING = groupingOf([[0, 0, 1, 1, 2, 2]])
+TYPED_GROUPING = grouping_of([[0, 0, 1, 1, 2, 2]])
 TYPED_COLUMNS = {
     'x': np.array([1.5, -2, 3, 0.25, 7, 4], dtype=np.float32),
     'b': np.array([0, 1, 1, 0, 1, 0]),
@@ -236,7 +236,7 @@ TYPED_METADATA = {
 }
 
 
-def _typedCovariates(names: list[str]) -> Covariates:
+def _typed_covariates(names: list[str]) -> Covariates:
     """The grouping and these covariates of TYPED_COLUMNS, in this order."""
     columns = dict(TYPED_GROUPING.codes)
     metadata = dict(TYPED_GROUPING.metadata)
@@ -257,10 +257,10 @@ def test_the_raw_scale_parameters_on_the_raw_columns_give_the_standardized_eta_u
     The raw matrix here is built by hand, not by the coder.
     Both scales are float32, so they agree up to its rounding.
     """
-    covariates = _typedCovariates(['x', 'b', 'c', 'n'])
+    covariates = _typed_covariates(['x', 'b', 'c', 'n'])
     # at a budget of d every term is random too, the effects correlated
     glmm = Glmm(family='gaussian', random_effects=6, correlated_share=1.0)
-    outcome = runModel(glmm, covariates, np.random.default_rng(0))
+    outcome = run_model(glmm, covariates, np.random.default_rng(0))
     parameters = outcome.parameters
     raw = np.stack(
         [
@@ -273,7 +273,7 @@ def test_the_raw_scale_parameters_on_the_raw_columns_give_the_standardized_eta_u
         ],
         axis=1,
     ).astype(np.float64)  # (n, d)
-    standardized = covariates.toDesign().matrix  # (n, d)
+    standardized = covariates.to_design().matrix  # (n, d)
     np.testing.assert_allclose(raw @ outcome.beta_raw, standardized @ parameters.beta, rtol=1e-6)
     assert outcome.beta_raw[2:5].tolist() == parameters.beta[2:5].tolist()
     assert outcome.random_terms['g0'] == outcome.fixed_terms
@@ -292,8 +292,8 @@ def test_the_ground_truths_arrays_are_float32_on_both_scales() -> None:
     """The ground truth goes to torch with the columns, so it has their precision, float32,
     on the raw columns too.
     """
-    covariates = covariatesOf([[0, 0, 1, 1, 2, 2]], ['x0', 'x1'])
-    outcome = runModel(Glmm(family='gaussian'), covariates, np.random.default_rng(0))
+    covariates = covariates_of([[0, 0, 1, 1, 2, 2]], ['x0', 'x1'])
+    outcome = run_model(Glmm(family='gaussian'), covariates, np.random.default_rng(0))
     parameters = outcome.parameters
     arrays = {
         'beta': parameters.beta,
@@ -316,8 +316,8 @@ def test_run_model_on_a_glmm_returns_a_glmm_outcome_with_one_block_per_factor() 
     and its effects have one row per group; GlmmOutcome checks their q itself.
     The prior names the blocks fixed, then the factors in order.
     """
-    covariates = covariatesOf([[0, 0, 1, 1, 2, 2], [0, 1, 0, 1, 0, 1]], ['x0', 'x1'])
-    outcome = runModel(Glmm(family='gaussian'), covariates, np.random.default_rng(0))
+    covariates = covariates_of([[0, 0, 1, 1, 2, 2], [0, 1, 0, 1, 0, 1]], ['x0', 'x1'])
+    outcome = run_model(Glmm(family='gaussian'), covariates, np.random.default_rng(0))
     assert type(outcome) is GlmmOutcome
     assert list(outcome.prior.split) == ['fixed', 'g0', 'g1']
     assert list(outcome.random_terms) == ['g0', 'g1']
@@ -328,10 +328,10 @@ def test_run_model_on_a_glmm_returns_a_glmm_outcome_with_one_block_per_factor() 
         assert len(outcome.parameters.alpha[factor]) == groups
 
 
-def _randomTerms(names: list[str], random_effects: int, seed: int) -> list[str]:
+def _random_terms(names: list[str], random_effects: int, seed: int) -> list[str]:
     """g0's random terms under a budget, on the grouping and these covariates."""
     glmm = Glmm(family='gaussian', random_effects=random_effects)
-    outcome = runModel(glmm, _typedCovariates(names), np.random.default_rng(seed))
+    outcome = run_model(glmm, _typed_covariates(names), np.random.default_rng(seed))
     return outcome.random_terms['g0']
 
 
@@ -352,14 +352,14 @@ def test_the_random_slopes_fit_the_budget_and_q_is_1_when_nothing_fits(
     Whatever order the covariates are drawn in, these budgets admit one set of terms.
     """
     for seed in range(10):
-        assert _randomTerms(names, random_effects, seed) == terms
+        assert _random_terms(names, random_effects, seed) == terms
 
 
 def test_a_slope_on_a_categorical_column_takes_its_k_minus_1_dummies() -> None:
     """A random slope on a categorical column is one per dummy (the glossary's random effect),
     in the design's order, so q_k counts design columns.
     """
-    assert _randomTerms(['c'], 3, seed=0) == ['intercept', 'c=1', 'c=2']
+    assert _random_terms(['c'], 3, seed=0) == ['intercept', 'c=1', 'c=2']
 
 
 def test_the_covariates_that_take_the_slopes_vary_with_the_draw() -> None:
@@ -368,7 +368,7 @@ def test_the_covariates_that_take_the_slopes_vary_with_the_draw() -> None:
     """
     drawn = set()
     for seed in range(20):
-        drawn.add(tuple(_randomTerms(['x', 'c'], 3, seed)))
+        drawn.add(tuple(_random_terms(['x', 'c'], 3, seed)))
     assert drawn == {('intercept', 'x'), ('intercept', 'c=1', 'c=2')}
 
 
@@ -377,7 +377,7 @@ def test_a_random_effects_point_above_d_fails_naming_the_field() -> None:
     so q_k cannot exceed d, and a point above d fails like any point above its bound.
     """
     with pytest.raises(ValueError, match='random_effects'):
-        _randomTerms(['x'], 3, seed=0)
+        _random_terms(['x'], 3, seed=0)
 
 
 def test_run_model_refuses_a_glmm_on_covariates_without_a_factor_naming_the_model() -> None:
@@ -385,9 +385,9 @@ def test_run_model_refuses_a_glmm_on_covariates_without_a_factor_naming_the_mode
     and draw a GLM at a fraction of its scale, silently;
     this guards a flat draw's covariates and a table read without factors.
     """
-    covariates = covariatesOf([], ['x0'], rows=4)
+    covariates = covariates_of([], ['x0'], rows=4)
     with pytest.raises(ValueError, match='Glmm'):
-        runModel(Glmm(family='gaussian'), covariates, np.random.default_rng(0))
+        run_model(Glmm(family='gaussian'), covariates, np.random.default_rng(0))
 
 
 # changes of the parameters, which a GLMM's outcome checks against its random terms
@@ -408,8 +408,8 @@ def test_a_glmm_outcome_checks_each_factors_shapes_against_its_random_terms(
     so a shape that disagrees with the terms fails where the outcome is built.
     The rows are the groups, which the outcome does not hold; the draw sizes them.
     """
-    covariates = covariatesOf([[0, 0, 1, 1]], ['x0'])
-    outcome = runModel(
+    covariates = covariates_of([[0, 0, 1, 1]], ['x0'])
+    outcome = run_model(
         Glmm(family='gaussian', random_effects=2), covariates, np.random.default_rng(0)
     )
     assert outcome.random_terms == {'g0': ['intercept', 'x0']}
@@ -423,9 +423,9 @@ def test_the_deviation_is_lambda_times_the_sd_of_x_beta_plus_z_alpha_times_the_s
     The score counts up from 0, so a deviation that z-scored it again would differ.
     The design matrix here is built by hand, not by the coder.
     """
-    covariates = covariatesOf([[0, 0, 1, 1, 2, 2]], ['x0'])
+    covariates = covariates_of([[0, 0, 1, 1, 2, 2]], ['x0'])
     glmm = Glmm(family='gaussian', random_effects=2, deviation_scale=0.5)
-    outcome = runModel(glmm, covariates, np.random.default_rng(0))
+    outcome = run_model(glmm, covariates, np.random.default_rng(0))
     x0 = np.arange(6.0)  # (n,)
     design = np.stack([np.ones(6), (x0 - x0.mean()) / x0.std()], axis=1)  # (n, d)
     codes = covariates.grouping.codes['g0']  # (n,)
@@ -438,7 +438,7 @@ def test_the_deviation_is_lambda_times_the_sd_of_x_beta_plus_z_alpha_times_the_s
 
 
 # six rows in three groups of g0, with and without the score
-SCORED = covariatesOf([[0, 0, 1, 1, 2, 2]], ['x0'])
+SCORED = covariates_of([[0, 0, 1, 1, 2, 2]], ['x0'])
 UNSCORED = dataclasses.replace(SCORED, y_score=None)
 
 
@@ -452,8 +452,8 @@ def test_the_deviation_is_zeros_at_lambda_0_with_or_without_a_score_and_y_is_the
     so that a GlmOutcome has the same fields whether the covariates come from a draw or a table.
     y is then bitwise the y drawn as if the score did not exist.
     """
-    outcome = runModel(Glmm(family='gaussian'), covariates, np.random.default_rng(0))
-    reference = runModel(Glmm(family='gaussian'), UNSCORED, np.random.default_rng(0))
+    outcome = run_model(Glmm(family='gaussian'), covariates, np.random.default_rng(0))
+    reference = run_model(Glmm(family='gaussian'), UNSCORED, np.random.default_rng(0))
     assert outcome.deviation.tolist() == [0.0] * 6
     assert outcome.deviation.dtype == np.float32
     assert outcome.deviation_scale == 0.0
@@ -466,7 +466,7 @@ def test_a_deviation_without_a_score_fails_naming_the_fix() -> None:
     """
     glmm = Glmm(family='gaussian', deviation_scale=0.5)
     with pytest.raises(ValueError, match="draw the covariates under 'scm'"):
-        runModel(glmm, UNSCORED, np.random.default_rng(0))
+        run_model(glmm, UNSCORED, np.random.default_rng(0))
 
 
 @pytest.mark.parametrize(('family', 'link', 'column_type', 'shape'), RUNS)
@@ -477,8 +477,8 @@ def test_run_model_on_a_glmm_records_the_shape_beside_the_random_effects(
     and the shape is the family's own, not a group's.
     """
     glmm = Glmm(family=family, shape=shape)
-    covariates = covariatesOf([[0, 0, 1, 1, 2, 2]], ['x0', 'x1'])
-    outcome = runModel(glmm, covariates, np.random.default_rng(0))
+    covariates = covariates_of([[0, 0, 1, 1, 2, 2]], ['x0', 'x1'])
+    outcome = run_model(glmm, covariates, np.random.default_rng(0))
     assert type(outcome) is GlmmOutcome
     assert (outcome.family, outcome.link, outcome.metadata['y'].type) == (
         family,
