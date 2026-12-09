@@ -16,9 +16,9 @@ The group sizes are equal or follow a symmetric Dirichlet.
 
 ## Decisions
 
-1. `drawDataset(seed, index, scm)` takes a preset of the SCM's hyperprior and has no default:
+1. `draw_dataset(seed, index, scm)` takes a preset of the SCM's hyperprior and has no default:
    - `Scm.grouped()` keeps the defaults and `Scm.flat()` sets `factors = 0`; the proofs certify both presets.
-   - a later kind of table (item response, survival, causal) is a preset that fixes fields, never a branch in `drawDataset` nor a new mechanism.
+   - a later kind of table (item response, survival, causal) is a preset that fixes fields, never a branch in `draw_dataset` nor a new mechanism.
    - an override serves a study, an ablation or a size outside a preset.
 2. A count bounded by another field draws from its distribution truncated at that field's resolved value:
    - the table's length (`rows`) resolves first.
@@ -43,14 +43,14 @@ The group sizes are equal or follow a symmetric Dirichlet.
 
 | question | chosen | rejected |
 |---|---|---|
-| kind of table | a preset | a keyword argument of `drawDataset` |
+| kind of table | a preset | a keyword argument of `draw_dataset` |
 | default kind | `factors` from 1 | `factors` from 0 |
 | bounded count | truncated | clipped after the draw |
 | a superior factor's groups | fewer than the subordinate's | at most as many |
 
 1. **Kind of table:**
    - A bool `flat` is not future-proof.
-   - A `Literal` of kinds makes every kind a branch inside `drawDataset`, which can contradict an override.
+   - A `Literal` of kinds makes every kind a branch inside `draw_dataset`, which can contradict an override.
 2. **Default kind:**
    - The defaults are what a consumer trains on and the proofs certify, so grouped tables are the default and the flat table the other preset.
 3. **Bounded count:**
@@ -62,7 +62,7 @@ The group sizes are equal or follow a symmetric Dirichlet.
 
 ## Consequences
 
-- **No override by default:** a consumer (a package that trains on the datasets) calls `drawDataset(seed, index, Scm.grouped())` and passes nothing.
+- **No override by default:** a consumer (a package that trains on the datasets) calls `draw_dataset(seed, index, Scm.grouped())` and passes nothing.
 - **The proofs:** certify `flat()` first, on MixedBench's flat sample (mb#72), then `grouped()` on the registry (ADR 0009).
 - **`size_alpha`'s floor:** the registry's smallest concentration, 0.025, lies below the floor of 0.5.
   - the proofs decide whether to widen it.

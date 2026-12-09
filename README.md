@@ -25,14 +25,14 @@ generated it.
   hyperprior, whatever batch or worker draws it.
 - **Model-free outcome.** One node `y` is drawn by default as the last node of the SCM: continuous,
   binary, categorical, ordered or count.
-- **Model-based outcome.** Instead of the SCM's node, `modelOutcome` draws `y` from a
+- **Model-based outcome.** Instead of the SCM's node, `model_outcome` draws `y` from a
   generalized linear mixed model (GLMM) on the covariates (e.g. `Glmm(family='bernoulli')`).
   Supported likelihoods are Gaussian, Bernoulli, Poisson, Student-t, negative binomial,
   latent-noise Bernoulli, Gamma, and Beta.
   The true parameters are returned with the priors they were drawn from.
 - **Independent covariates.** `dependence='none'` draws each covariate from its marginal alone;
   `y` keeps its parents.
-- **Bring your own covariates.** `Covariates.fromPandas` reads a table, and `modelOutcome`
+- **Bring your own covariates.** `Covariates.from_pandas` reads a table, and `model_outcome`
   draws a model's outcome on it.
   You can use this semi-synthetic data for oracle tests or power analysis.
 
@@ -48,16 +48,16 @@ change the dataset a key draws.
 ## Quickstart
 
 ```python
-from tabdgp import Glmm, Scm, drawDataset, modelOutcome
+from tabdgp import Glmm, Scm, draw_dataset, model_outcome
 
 scm = Scm.grouped(rows=100, design_columns=5)
-dataset = drawDataset(seed=0, index=0, scm=scm)  # the key: a seed and an index
+dataset = draw_dataset(seed=0, index=0, scm=scm)  # the key: a seed and an index
 unit = dict(zip(dataset.graph.names, dataset.graph.unit))  # per row, or per group of a factor
 for name, column in dataset.metadata.items():
     values = dataset.columns[name][:3].round(2)
     print(f'{name:2} {column.type:11} per {unit[name]:3} {values}')
 glmm = Glmm(family='gaussian')
-outcome = modelOutcome(seed=0, index=0, covariates=dataset.covariates, model=glmm)
+outcome = model_outcome(seed=0, index=0, covariates=dataset.covariates, model=glmm)
 print(f'fixed: {" + ".join(outcome.fixed_terms)}')
 for factor, terms in outcome.random_terms.items():
     print(f'random per {factor}: {" + ".join(terms)}')
@@ -85,7 +85,7 @@ The built-in `Glmm` model also returns the drawn latent parameters.
 ```python
 import pandas as pd
 
-from tabdgp import Covariates, Glmm, modelOutcome
+from tabdgp import Covariates, Glmm, model_outcome
 
 table = pd.DataFrame(
     {
@@ -95,8 +95,8 @@ table = pd.DataFrame(
         'books': [3, 10, 0, 25, 7, 2, 14, 5, 8],  # integers: a count
     }
 )
-covariates = Covariates.fromPandas(table, factors=['school'])
-outcome = modelOutcome(seed=0, index=0, covariates=covariates, model=Glmm(family='gaussian'))
+covariates = Covariates.from_pandas(table, factors=['school'])
+outcome = model_outcome(seed=0, index=0, covariates=covariates, model=Glmm(family='gaussian'))
 for term, beta in zip(outcome.fixed_terms, outcome.parameters.beta):
     print(f'{term:9} {beta:5.2f}')
 ```

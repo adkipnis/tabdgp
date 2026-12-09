@@ -4,7 +4,7 @@ and the measures both experiments read off the ground truth.
 TabDGP draws a GLMM's prior scales jointly from one budget, the variance of eta.
 Its rivals are R2D2M2, which spreads an R²-induced budget over every coefficient by one Dirichlet,
 and the budget-free scales a user states per block.
-Each candidate takes the prior `Glmm.drawPrior` drew and replaces its scales
+Each candidate takes the prior `Glmm.draw_prior` drew and replaces its scales
 (the slopes', σ_α's and σ_ε's) before the parameters are drawn from it.
 Each arm overrides Glmm's defaults with those its records were drawn at (#79),
 and draws the joint prior under them.
@@ -16,15 +16,15 @@ and τ, the split and r are recomputed from what the new scales spend.
 pipeline:
 ---------
 an arm
--> its candidate, and its overrides of Glmm's defaults              buildCandidate, OVERRIDES
+-> its candidate, and its overrides of Glmm's defaults              build_candidate, OVERRIDES
 -> per dataset, the joint prior, y's family and a generator
 -> the scales, by candidate                                         Joint, R2d2m2, Stated
-   -> one survey model's stated scales, a blank block filled        Survey.drawModel
-   -> what each coefficient adds to var(eta) at scale 1, by block   _measureVariances
--> the prior at those scales, with the budget fields they realize   _replaceScales
+   -> one survey model's stated scales, a blank block filled        Survey.draw_model
+   -> what each coefficient adds to var(eta) at scale 1, by block   _measure_variances
+-> the prior at those scales, with the budget fields they realize   _replace_scales
 the parameters drawn from it
--> eta at the rows                                                  buildEta
--> eta's saturation and sd, and the variance partition              measureTruth
+-> eta at the rows                                                  build_eta
+-> eta's saturation and sd, and the variance partition              measure_truth
 """
 
 from __future__ import annotations
@@ -98,7 +98,7 @@ class Survey:
     table: pd.DataFrame  # a column per block in BLOCKS, NaN where the model states none
 
     @classmethod
-    def fromDir(cls, data_dir: Path) -> Survey:
+    def from_dir(cls, data_dir: Path) -> Survey:
         """The stated scales below FLAT_SCALE, σ_ε's only from a Normal model's dispersion."""
         priors = pd.read_csv(data_dir / 'priors.csv')
         models = pd.read_csv(data_dir / 'papers.csv')
@@ -114,7 +114,7 @@ class Survey:
         stating = table.notna().any(axis=1)
         return cls(table=table[stating].reset_index(drop=True))
 
-    def drawModel(self, rng: np.random.Generator) -> dict[str, float]:
+    def draw_model(self, rng: np.random.Generator) -> dict[str, float]:
         """One model's stated scale per block, a blank one drawn from the block's stated scales."""
         row = self.table.iloc[rng.integers(len(self.table))]
         scales = {}
@@ -134,7 +134,7 @@ class Survey:
 
 @pydantic_dataclass(frozen=True)
 class Joint:
-    """The joint draw, the prior as `Glmm.drawPrior` drew it (under the arm's overrides)."""
+    """The joint draw, the prior as `Glmm.draw_prior` drew it (under the arm's overrides)."""
 
     def rescale(self, prior: Prior, family: Family, rng: np.random.Generator) -> Prior:
         return prior
@@ -172,7 +172,7 @@ class R2d2m2:
         budget = noise * signal_share / (1 - signal_share)  # σ² τ², var(eta) without the intercept
 
         # one Dirichlet over every coefficient's share of the budget, the intercept outside
-        variances = _measureVariances(prior)
+        variances = _measure_variances(prior)
         coefficients = sum(len(block_variances) for block_variances in variances.values())
         shares = rng.dirichlet([self.concentration] * coefficients)  # (d − 1 + Σ_k q_k,)
         scales = {}
@@ -184,7 +184,7 @@ class R2d2m2:
 
         # the joint draw's families stay, where the paper has a Normal β and σ_α at its scale,
         # so heavy tails overshoot this budget as they overshoot the joint's
-        return _replaceScales(prior, scales, sigma_eps_scale)
+        return _replace_scales(prior, scales, sigma_eps_scale)
 
 
 @pydantic_dataclass(frozen=True)
@@ -204,27 +204,27 @@ class Stated:
     def rescale(self, prior: Prior, family: Family, rng: np.random.Generator) -> Prior:
         stated = self.UNIT_SCALES
         if self.survey is not None:
-            stated = self.survey.drawModel(rng)
+            stated = self.survey.draw_model(rng)
 
         # the slopes at β's scale, each factor's terms at the sd's, the intercept the joint's
-        variances = _measureVariances(prior)
+        variances = _measure_variances(prior)
         fixed, *factors = prior.blocks
         scales = {
-            fixed.name: self._spreadScale(
+            fixed.name: self._spread_scale(
                 prior.beta_scales[1:], variances[fixed.name], stated['beta']
             )
         }
         for block in factors:
-            scales[block.name] = self._spreadScale(
+            scales[block.name] = self._spread_scale(
                 prior.sigma_alpha_scales[block.name], variances[block.name], stated['sd']
             )
         sigma_eps_scale = None
         if prior.sigma_eps_scale is not None:
             sigma_eps_scale = stated['dispersion']
-        return _replaceScales(prior, scales, sigma_eps_scale)
+        return _replace_scales(prior, scales, sigma_eps_scale)
 
     @staticmethod
-    def _spreadScale(joint_scales: list[float], variances: np.ndarray, scale: float) -> np.ndarray:
+    def _spread_scale(joint_scales: list[float], variances: np.ndarray, scale: float) -> np.ndarray:
         """A block's scales at one stated scale, spread by the joint draw's weights (its gate),
         so the block adds to var(eta) what the stated scale would add if every coefficient shared it
         (each coefficient exactly at the stated scale when the gate's weights are constant).
@@ -240,7 +240,7 @@ class Stated:
 Candidate = Joint | R2d2m2 | Stated
 
 
-def buildCandidate(arm: Arm, survey_dir: Path | None) -> Candidate:
+def build_candidate(arm: Arm, survey_dir: Path | None) -> Candidate:
     """The candidate an arm names (the survey arm reads the practice survey's data directory)."""
     match arm:
         case 'joint' | 'joint-phi-tau0' | 'joint-phi-tau0-logit':
@@ -248,7 +248,7 @@ def buildCandidate(arm: Arm, survey_dir: Path | None) -> Candidate:
         case 'r2d2m2-0.5' | 'r2d2m2-0.5-tau0':
             return R2d2m2(concentration=0.5)
         case 'survey' | 'survey-tau0':
-            return Stated(survey=Survey.fromDir(survey_dir))
+            return Stated(survey=Survey.from_dir(survey_dir))
         case 'unit' | 'unit-tau0':
             return Stated()
 
@@ -258,10 +258,10 @@ def buildCandidate(arm: Arm, survey_dir: Path | None) -> Candidate:
 # =====================================================================================
 
 
-def _measureVariances(prior: Prior) -> dict[str, np.ndarray]:
+def _measure_variances(prior: Prior) -> dict[str, np.ndarray]:
     """What each coefficient adds to var(eta) at scale 1, by block (the intercept left out)."""
     fixed, *factors = prior.blocks
-    offsets = _recoverOffsets(prior)
+    offsets = _recover_offsets(prior)
     # E[β_j²] = τ_j² (1 + δ_j²) at a Normal β, as the joint draw spends it
     variances = {fixed.name: (1 + offsets**2) * np.array(fixed.variances[1:])}  # (d − 1,)
     for block in factors:
@@ -269,21 +269,21 @@ def _measureVariances(prior: Prior) -> dict[str, np.ndarray]:
     return variances
 
 
-def _recoverOffsets(prior: Prior) -> np.ndarray:
+def _recover_offsets(prior: Prior) -> np.ndarray:
     """Each slope's offset δ_j = ν_j / τ_j (0 for a slope without a location)."""
     locations = np.array(prior.beta_locations[1:])
     scales = np.array(prior.beta_scales[1:])
     return locations / scales  # (d − 1,)
 
 
-def _replaceScales(
+def _replace_scales(
     prior: Prior, scales: dict[str, np.ndarray], sigma_eps_scale: float | None
 ) -> Prior:
     """The prior at a candidate's scales by block, with the budget fields they realize (τ, φ, r)."""
     fixed, *factors = prior.blocks
 
     # each block's part of var(eta) at a Normal draw, and y's share at the scales
-    variances = _measureVariances(prior)
+    variances = _measure_variances(prior)
     spent = {}
     for name, block_scales in scales.items():
         spent[name] = float((block_scales**2 * variances[name]).sum())
@@ -297,7 +297,7 @@ def _replaceScales(
 
     # a slope's location stays its offset times its scale
     slope_scales = scales[fixed.name]
-    slope_locations = _recoverOffsets(prior) * slope_scales
+    slope_locations = _recover_offsets(prior) * slope_scales
     sigma_alpha_scales = {}
     for block in factors:
         sigma_alpha_scales[block.name] = scales[block.name].tolist()
@@ -318,7 +318,7 @@ def _replaceScales(
 # =====================================================================================
 
 
-def buildEta(
+def build_eta(
     matrix: np.ndarray, factors: Factors, parameters: Parameters, offset: np.ndarray | float = 0.0
 ) -> np.ndarray:
     """eta = Xβ + Σ_k Z_k α_k + offset, each row with its own group's random effects."""
@@ -329,7 +329,7 @@ def buildEta(
     return eta
 
 
-def measureTruth(
+def measure_truth(
     family: Family,
     matrix: np.ndarray,
     factors: Factors,
@@ -354,7 +354,7 @@ def measureTruth(
         sigma2_factors.append(float(row_variances.mean()))
 
     # y's variance around eta: the residual's, or the link's distribution-specific one
-    eta = buildEta(matrix, factors, parameters, offset)
+    eta = build_eta(matrix, factors, parameters, offset)
     match family:
         case 'gaussian':
             sigma2_noise = parameters.sigma_eps**2

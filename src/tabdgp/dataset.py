@@ -4,20 +4,20 @@ one dataset as a pure function of its key and its SCM hyperprior.
 pipeline:
 ---------
 the key and the SCM hyperprior
--> one generator from the key's seed sequence                    _seedSequence
--> the resolved SCM hyperprior                                   Scm.resolveDataset
+-> one generator from the key's seed sequence                    _seed_sequence
+-> the resolved SCM hyperprior                                   Scm.resolve_dataset
 -> the grouping factors, their codes and metadata                assign
 -> the column plan, y's column last under the SCM                plan
 -> the graph, each node at a unit of the grouping, y last        connect
 -> the node values, each at its unit, y's the score              propagate
--> the covariate columns at the rows, joined to their nodes      _rankMatchColumns
--> the latent nodes at the rows                                  _broadcastLatent
+-> the covariate columns at the rows, joined to their nodes      _rank_match_columns
+-> the latent nodes at the rows                                  _broadcast_latent
 -> the covariates, their metadata, the grouping and the score    Covariates
--> the SCM's outcome, y rank-matched to the score                rankMatch
--> the Dataset, the grouping factors first, the outcome last     drawDataset
+-> the SCM's outcome, y rank-matched to the score                rank_match
+-> the Dataset, the grouping factors first, the outcome last     draw_dataset
 
 a key, covariates (drawn or a table's) and a model
--> the key's first child stream, then the model's outcome        modelOutcome
+-> the key's first child stream, then the model's outcome        model_outcome
 """
 
 from __future__ import annotations
@@ -29,11 +29,11 @@ import pandas as pd
 from pydantic import ConfigDict
 from pydantic.dataclasses import dataclass as pydantic_dataclass
 
-from tabdgp.column import Column, Grouping, assign, plan, rankMatch
+from tabdgp.column import Column, Grouping, assign, plan, rank_match
 from tabdgp.covariates import Covariates
 from tabdgp.graph import Graph, connect
 from tabdgp.mechanism import propagate
-from tabdgp.outcome import Model, Outcome, runModel
+from tabdgp.outcome import Model, Outcome, run_model
 from tabdgp.scm import Scm
 
 VERSION = version('tabdgp')
@@ -73,7 +73,7 @@ class Dataset:
             return self.covariates.metadata
         return {**self.covariates.metadata, **self.outcome.metadata}
 
-    def toPandas(self) -> pd.DataFrame:
+    def to_pandas(self) -> pd.DataFrame:
         """The columns as a table (the latent nodes left out)."""
         table: dict[str, np.ndarray | pd.Categorical] = {}
         for name, column in self.metadata.items():
@@ -91,10 +91,10 @@ class Dataset:
 # =====================================================================================
 
 
-def drawDataset(seed: int, index: int, scm: Scm) -> Dataset:
+def draw_dataset(seed: int, index: int, scm: Scm) -> Dataset:
     """Dataset `index` of the corpus `seed`, the same bits whatever else is drawn."""
-    rng = np.random.default_rng(_seedSequence(seed, index))
-    resolved = scm.resolveDataset(rng)
+    rng = np.random.default_rng(_seed_sequence(seed, index))
+    resolved = scm.resolve_dataset(rng)
 
     # the grouping before the graph, which draws each node's unit among the grouping factors
     grouping = assign(resolved, rng)
@@ -103,8 +103,8 @@ def drawDataset(seed: int, index: int, scm: Scm) -> Dataset:
     covariate_metadata = {name: column for name, column in planned.items() if name != 'y'}
     graph = connect(resolved, grouping, covariate_metadata, rng)
     nodes = propagate(graph, resolved, grouping, rng)  # each at its unit
-    covariate_columns = _rankMatchColumns(nodes, covariate_metadata, graph, grouping, rng)
-    latent = _broadcastLatent(nodes, graph, grouping)
+    covariate_columns = _rank_match_columns(nodes, covariate_metadata, graph, grouping, rng)
+    latent = _broadcast_latent(nodes, graph, grouping)
     covariates = Covariates(
         columns={**grouping.codes, **covariate_columns},
         metadata={**grouping.metadata, **covariate_metadata},
@@ -115,7 +115,7 @@ def drawDataset(seed: int, index: int, scm: Scm) -> Dataset:
     # under the SCM, y rank-matched onto its marginal at the score the covariates carry
     outcome = None
     if resolved.outcome_source == 'scm':
-        y = rankMatch(covariates.y_score, planned['y'], rng)  # (n,)
+        y = rank_match(covariates.y_score, planned['y'], rng)  # (n,)
         outcome = Outcome(columns={'y': y}, metadata={'y': planned['y']})
     return Dataset(
         covariates=covariates,
@@ -130,12 +130,12 @@ def drawDataset(seed: int, index: int, scm: Scm) -> Dataset:
     )
 
 
-def _seedSequence(seed: int, index: int) -> np.random.SeedSequence:
+def _seed_sequence(seed: int, index: int) -> np.random.SeedSequence:
     """The key's seed sequence, the one source of every draw keyed by seed and index."""
     return np.random.SeedSequence([seed, index])
 
 
-def _rankMatchColumns(
+def _rank_match_columns(
     nodes: dict[str, np.ndarray],
     metadata: dict[str, Column],
     graph: Graph,
@@ -145,12 +145,12 @@ def _rankMatchColumns(
     unit = dict(zip(graph.names, graph.unit))
     columns: dict[str, np.ndarray] = {}
     for name, column in metadata.items():
-        values = rankMatch(nodes[name], column, rng)  # (e,) one per group of its unit, or per row
+        values = rank_match(nodes[name], column, rng)  # (e,) one per group of its unit, or per row
         columns[name] = grouping.broadcast(values, unit[name], 'row')  # (n,)
     return columns
 
 
-def _broadcastLatent(
+def _broadcast_latent(
     nodes: dict[str, np.ndarray], graph: Graph, grouping: Grouping
 ) -> dict[str, np.ndarray]:
     latent: dict[str, np.ndarray] = {}
@@ -160,8 +160,8 @@ def _broadcastLatent(
     return latent
 
 
-def modelOutcome(seed: int, index: int, covariates: Covariates, model: Model) -> Outcome:
+def model_outcome(seed: int, index: int, covariates: Covariates, model: Model) -> Outcome:
     """A model's outcome on drawn or given covariates, keyed like a dataset."""
     # the key's first child stream, since the draw reads the root's numbers
-    [child] = _seedSequence(seed, index).spawn(1)
-    return runModel(model, covariates, np.random.default_rng(child))
+    [child] = _seed_sequence(seed, index).spawn(1)
+    return run_model(model, covariates, np.random.default_rng(child))

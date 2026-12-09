@@ -28,7 +28,7 @@ Issues = "https://github.com/adkipnis/tabdgp/issues"
 
 [project.optional-dependencies]
 fidelity = [
-    "scikit-learn>=1.8,<2",
+    "bayesvet>=0.1,<0.2",
 ]
 
 [dependency-groups]

@@ -7,7 +7,7 @@ date: 2026-10-11
 
 TabDGP is an SCM-based (structural causal model) tabular dataset simulator for simulation-based inference models.
 Each dataset is a pure function of its key `(seed, index)`.
-`drawDataset` draws one dataset in NumPy, and `modelOutcome` draws a model's outcome on its covariates (ADR 0007).
+`draw_dataset` draws one dataset in NumPy, and `model_outcome` draws a model's outcome on its covariates (ADR 0007).
 TabDGP never pads, never batches across datasets and never writes a file.
 A consumer (a package that trains on the datasets) can draw them online instead of storing them.
 
@@ -18,7 +18,7 @@ A consumer (a package that trains on the datasets) can draw them online instead 
    - the installed versions of TabDGP and NumPy are recorded for reproducibility.
    - a key reproduces its dataset bitwise on one CPU (central processing unit) type and NumPy build (regardless of the batch, worker or shard).
    - the SCM's hyperprior can be overridden at runtime.
-3. `drawDataset(seed, index, scm) -> Dataset` draws one dataset in NumPy. It can be flat or grouped. It can have no outcome or an outcome node.
+3. `draw_dataset(seed, index, scm) -> Dataset` draws one dataset in NumPy. It can be flat or grouped. It can have no outcome or an outcome node.
 4. A `Dataset` holds:
    - covariates as named one-dimensional arrays
    - the outcome node's y (if present)

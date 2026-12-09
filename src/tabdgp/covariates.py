@@ -7,15 +7,15 @@ Alternatively, this module can also take a ready external tabular dataset.
 pipeline:
 ---------
 a table, its grouping factors or metadata
--> every observed column, a value in each row               _checkValues
--> the metadata, either declared by Column                  _validateMetadata
-   or inferred: from their codes and dtype                  _inferMetadata
--> the factors' codes (checked against levels and nesting)  _readGrouping
--> each covariate's values in its type's dtype              _readValues
--> the covariates                                           Covariates.fromPandas
+-> every observed column, a value in each row               _check_values
+-> the metadata, either declared by Column                  _validate_metadata
+   or inferred: from their codes and dtype                  _infer_metadata
+-> the factors' codes (checked against levels and nesting)  _read_grouping
+-> each covariate's values in its type's dtype              _read_values
+-> the covariates                                           Covariates.from_pandas
 
 the covariates
--> the design matrix, the intercept first                   Covariates.toDesign
+-> the design matrix, the intercept first                   Covariates.to_design
 """
 
 from __future__ import annotations
@@ -35,13 +35,13 @@ from tabdgp.column import Column, Grouping
 # =====================================================================================
 
 
-def checkSameLength(arrays: list[np.ndarray | None], of: str) -> None:
+def check_same_length(arrays: list[np.ndarray | None], of: str) -> None:
     lengths: set[int] = {len(array) for array in arrays if array is not None}
     if len(lengths) > 1:
         raise ValueError(f'the arrays of {of} have the lengths {sorted(lengths)}, not one')
 
 
-def checkNames(columns: dict[str, np.ndarray], metadata: dict[str, Column]) -> None:
+def check_names(columns: dict[str, np.ndarray], metadata: dict[str, Column]) -> None:
     if columns.keys() != metadata.keys():
         raise ValueError(f'the columns {list(columns)} have metadata {list(metadata)}')
 
@@ -73,8 +73,8 @@ class Covariates:
 
     def __post_init__(self) -> None:
         # check that every array has one length, each column its metadata, and none a reserved name
-        checkSameLength([*self.columns.values(), self.y_score], 'the covariates')
-        checkNames(self.columns, self.metadata)
+        check_same_length([*self.columns.values(), self.y_score], 'the covariates')
+        check_names(self.columns, self.metadata)
         for name in self.columns:
             match name:
                 case 'y' | 'intercept' | 'fixed':
@@ -91,7 +91,7 @@ class Covariates:
                 return len(array)
         raise ValueError('covariates without a column or a score have no rows')
 
-    def toDesign(self) -> Design:
+    def to_design(self) -> Design:
         """The design matrix of the covariates (in their order, after the intercept)."""
         names = ['intercept']
         coded = [np.ones(self.rows)]  # (n,) each
@@ -122,7 +122,7 @@ class Covariates:
         return Design(matrix=matrix, names=names, positions=positions, means=means, sds=sds)
 
     @classmethod
-    def fromPandas(
+    def from_pandas(
         cls,
         table: pd.DataFrame,
         factors: list[str] | None = None,
@@ -132,22 +132,22 @@ class Covariates:
         if (factors is None) == (metadata is None):
             raise ValueError('name the grouping factors to infer the metadata, or declare it')
         if metadata is None:
-            cls._checkValues(table)
-            metadata = cls._inferMetadata(table, factors)
+            cls._check_values(table)
+            metadata = cls._infer_metadata(table, factors)
         else:
-            metadata = cls._validateMetadata(table, metadata)
+            metadata = cls._validate_metadata(table, metadata)
             observed = [name for name, column in metadata.items() if column.role != 'outcome']
-            cls._checkValues(table[observed])
-        grouping = cls._readGrouping(table, metadata)
+            cls._check_values(table[observed])
+        grouping = cls._read_grouping(table, metadata)
         columns = dict(grouping.codes)
         for name, column in metadata.items():
             if column.role == 'covariate':
-                columns[name] = cls._readValues(table[name], column)
+                columns[name] = cls._read_values(table[name], column)
         observed_metadata = {name: metadata[name] for name in columns}
         return cls(columns=columns, metadata=observed_metadata, grouping=grouping, y_score=None)
 
     @classmethod
-    def _validateMetadata(
+    def _validate_metadata(
         cls, table: pd.DataFrame, metadata: dict[str, Column | dict[str, Any]]
     ) -> dict[str, Column]:
         """The declared metadata as Columns (one per column)."""
@@ -159,7 +159,7 @@ class Covariates:
         return declared
 
     @staticmethod
-    def _checkValues(table: pd.DataFrame) -> None:
+    def _check_values(table: pd.DataFrame) -> None:
         """Checks that every column has a value in every row and at least two distinct ones."""
         for name in table.columns:
             values = table[name]
@@ -172,32 +172,32 @@ class Covariates:
                 )
 
     @classmethod
-    def _inferMetadata(cls, table: pd.DataFrame, factors: list[str]) -> dict[str, Column]:
+    def _infer_metadata(cls, table: pd.DataFrame, factors: list[str]) -> dict[str, Column]:
         """The metadata inferred from the factors' codes and dtypes."""
         codes: dict[str, np.ndarray] = {}
         levels: dict[str, int] = {}
         for name in factors:
-            codes[name], levels[name] = cls._codeLevels(table[name])
+            codes[name], levels[name] = cls._code_levels(table[name])
         metadata: dict[str, Column] = {}
         for name in factors:
-            nests_in = cls._findSuperior(name, codes, levels)
+            nests_in = cls._find_superior(name, codes, levels)
             metadata[name] = Column(
                 type='categorical', levels=levels[name], role='grouping_factor', nests_in=nests_in
             )
         for name in table.columns:
             if name not in factors:
-                metadata[name] = cls._inferCovariate(table[name])
+                metadata[name] = cls._infer_covariate(table[name])
         return metadata
 
     @staticmethod
-    def _codeLevels(values: pd.Series) -> tuple[np.ndarray, int]:
+    def _code_levels(values: pd.Series) -> tuple[np.ndarray, int]:
         """A column's codes and its levels k."""
         # the levels in a categorical's order or sorted, each present in some row
         codes, levels = pd.factorize(values, sort=True)  # (n,) and (k,)
         return codes, len(levels)
 
     @classmethod
-    def _findSuperior(
+    def _find_superior(
         cls, factor: str, codes: dict[str, np.ndarray], levels: dict[str, int]
     ) -> str | None:
         """Infer the grouping factor's immediate superior based on relative group counts."""
@@ -218,7 +218,7 @@ class Covariates:
         return len(pairs) == np.unique(subordinate).size
 
     @staticmethod
-    def _inferCovariate(values: pd.Series) -> Column:
+    def _infer_covariate(values: pd.Series) -> Column:
         dtype = values.dtype
         categorical = isinstance(dtype, pd.CategoricalDtype)
         k = values.nunique()
@@ -239,21 +239,21 @@ class Covariates:
         )
 
     @classmethod
-    def _readGrouping(cls, table: pd.DataFrame, metadata: dict[str, Column]) -> Grouping:
+    def _read_grouping(cls, table: pd.DataFrame, metadata: dict[str, Column]) -> Grouping:
         """The grouping (the factors' codes, checked against levels, nesting and each other)."""
         factors: dict[str, Column] = {}
         codes: dict[str, np.ndarray] = {}
         for name, column in metadata.items():
             if column.role == 'grouping_factor':
                 factors[name] = column
-                codes[name] = cls._readCodes(table[name], column)
-        cls._checkNesting(factors, codes)
+                codes[name] = cls._read_codes(table[name], column)
+        cls._check_nesting(factors, codes)
         return Grouping(metadata=factors, codes=codes)
 
     @classmethod
-    def _readCodes(cls, values: pd.Series, column: Column) -> np.ndarray:
+    def _read_codes(cls, values: pd.Series, column: Column) -> np.ndarray:
         """A column's codes (checked against its k levels)."""
-        codes, k = cls._codeLevels(values)
+        codes, k = cls._code_levels(values)
         if k != column.levels:
             raise ValueError(
                 f'the column {values.name} has {k} distinct values, '
@@ -262,7 +262,7 @@ class Covariates:
         return codes
 
     @classmethod
-    def _checkNesting(cls, factors: dict[str, Column], codes: dict[str, np.ndarray]) -> None:
+    def _check_nesting(cls, factors: dict[str, Column], codes: dict[str, np.ndarray]) -> None:
         """Checks that each factor nests as declared and no two group the rows alike."""
         for name, column in factors.items():
             superior = column.nests_in
@@ -284,12 +284,12 @@ class Covariates:
                 )
 
     @classmethod
-    def _readValues(cls, values: pd.Series, column: Column) -> np.ndarray:
+    def _read_values(cls, values: pd.Series, column: Column) -> np.ndarray:
         """A covariate's values in its type's dtype (checked against its type):
         one of its k levels if coded, a number if continuous, a non-negative integer if a count.
         """
         if column.levels is not None:
-            return cls._readCodes(values, column)
+            return cls._read_codes(values, column)
         if not pd.api.types.is_numeric_dtype(values.dtype):
             raise ValueError(
                 f'the {column.type} column {values.name} holds {values.dtype}, not numbers'

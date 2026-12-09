@@ -57,6 +57,8 @@ After Ousterhout, *A Philosophy of Software Design*.
 - **Closing a spec:** a spec of several tickets ends with two more: an automated simplification
   and code-review pass over the branch (the debloat), then a guided manual review, one file per
   session, with small refactors. Only then is the branch merged.
+- **Deferred review:** a spec whose seams stay provisional until a later spec runs end to end
+  merges after its last ticket, and the later spec's debloat and review cover both.
 - **Releases:** a `vX.Y.Z` tag on `main` with release notes.
 
 ## Names
@@ -68,14 +70,14 @@ After Ousterhout, *A Philosophy of Software Design*.
   in all prose (MetaBeta). A release keeps the package name (metabeta 0.6.0); a quote keeps its
   source's spelling.
 - **Modules:** one lowercase word.
-- **Case:** `PascalCase` for classes and `Literal` aliases, `camelCase` for functions and
-  methods, `snake_case` for variables, fields and `Literal` values (`'grouping_factor'`),
-  `UPPER_SNAKE_CASE` for constants.
-- **Functions:** named for what they do, verb and object (`_resolveColumn`), not what they
+- **Case:** as in PEP 8, `PascalCase` for classes and `Literal` aliases, `snake_case` for
+  functions, methods, variables, fields and `Literal` values (`'grouping_factor'`),
+  `UPPER_SNAKE_CASE` for constants. A released name in camelCase is renamed in the next release.
+- **Functions:** named for what they do, verb and object (`_resolve_column`), not what they
   return (`_column`). A test helper, read inside an assert, may name what it returns
   (`_density`).
 - **Scopes:** one thing keeps one name at every scope: its methods share a verb and each names
-  its scope (`resolveDataset` for every field drawn once per dataset, `resolveField` for one); a
+  its scope (`resolve_dataset` for every field drawn once per dataset, `resolve_field` for one); a
   counted quantity keeps its noun.
 - **Counts:** a config field that counts is a plural noun (`rows`, `latent_nodes`), no `n_`
   prefix.
@@ -97,8 +99,9 @@ After Ousterhout, *A Philosophy of Software Design*.
   lists them in `__all__`.
 - **Modern typing:** `X | Y`, built-in generics, `from __future__ import annotations`.
 - **Fixed options:** `Literal[...]`, a type alias once it repeats.
-- **Config models:** Pydantic. A check a type can state is a constraint (`PositiveFloat`,
-  `Field(ge=3)`); `__post_init__` or a model validator holds only the checks across fields.
+- **Config models:** Pydantic, rejecting unknown fields (`extra='forbid'`).
+  A check a type can state is a constraint (`PositiveFloat`, `Field(ge=3)`);
+  `__post_init__` or a model validator holds only the checks across fields.
 
 ### Control flow
 
@@ -112,6 +115,8 @@ After Ousterhout, *A Philosophy of Software Design*.
   `next()` on a generator.
 - **One loop:** fills its result as it goes; a second loop that only repackages the first one's
   output folds into it.
+- **Growing lists:** several items join a list in one `+=` of a list literal, not an `append`
+  each.
 - **Conditional expressions:** `a if c else b` only on a short line.
 - **Lookup tables:** literal dicts or `if` chains, not built by comprehension, `dict.fromkeys`
   or `|`.
@@ -133,7 +138,7 @@ After Ousterhout, *A Philosophy of Software Design*.
 - **Pipelines:** a class if it holds state (a cache, a run directory), else module functions.
 - **Data classes:** hold their fields and the checks across them; their builder is a module
   function beside them, unless it is an alternate constructor from an outside format
-  (`fromPandas`), which is a classmethod.
+  (`from_pandas`), which is a classmethod.
 - **Base classes:** hold a skeleton their subclasses inherit: fields, methods or checks. Classes
   grouped only by an `isinstance` check are a union alias, not an empty base.
 
@@ -160,11 +165,10 @@ After Ousterhout, *A Philosophy of Software Design*.
 ```python
 """prior.py defines the prior over a GLMM's parameters and how it is sampled.
 
-pipeline:
+contents:
 ---------
-a model specification
--> the prior's hyperparameters per family          _hyperparameters
--> draws of fixed effects and variance components  sample
+Hyperparameters   the prior's scales per family
+Prior             draws fixed effects and variance components
 """
 
 # =====================================================================================
@@ -174,34 +178,40 @@ a model specification
 ```
 
 - **Module docstring:** one sentence on what the module defines, optionally a short paragraph on
-  how, then the pipeline in run order, one `-> result` line per step with its function on the
-  right. A module whose why is not obvious replaces the paragraph with a short pyramid for a
-  newcomer to the repository: what it offers and why, then how. Who imports it is the
-  [map](#modules)'s.
+  how, then a table of contents in file order, one line per public class or function with its role,
+  none for a module with only one. A module whose steps run in sequence lists them instead as a
+  pipeline in run order, one `-> result` line per step with its function on the right. A module
+  whose why is not obvious replaces the paragraph with a short pyramid for a newcomer to the
+  repository: what it offers and why, then how. Who imports it is the [map](#modules)'s.
 - **Banners:** `# ====` for globals, classes and main, `# ----` for subsections, named in plain
   words, plus one comment line on why the section exists if neither the name nor a class
   docstring below says it.
 - **Order:** the constants, aliases and data classes the steps use come first, each after any
-  function it is built from. Then each public function or method, followed by the steps it calls
-  in run order, under a `# ----` banner naming the pipeline or its stage
-  (`url -> archive -> tree`). A step two public functions call follows its first caller.
+  function it is built from. Then the classes and public functions bottom up, each after the ones
+  it uses, and each followed by the steps it calls in run order, under a `# ----` banner naming
+  the pipeline or its stage (`url -> archive -> tree`). A step two public functions call follows
+  its first caller, or, in a module without a pipeline, joins the other shared steps under their
+  own banner after the public functions.
 - **Scripts:** `__main__` reads as the run's table of contents; for a pipeline class it creates
-  the class and calls its steps (`puller = Puller(); puller.getSurvset(); ...; puller.flush()`).
+  the class and calls its steps (`puller = Puller(); puller.get_survset(); ...; puller.flush()`).
 
 ## Comments and docstrings
 
 - **Sentences:** short and plain, one idea each, with a subject and a verb. Comments start in
   lower case; docstrings are capitalized.
-- **Line breaks:** at sentence or clause boundaries, not the column limit.
+- **Line breaks:** a sentence that continues the previous one runs on in its line, and a new idea
+  starts a new line. A line breaks between phrases, within the column limit.
 - **Docstrings:** only where behavior or design is not obvious: one or two plain sentences that
   start with what the function does or returns and leave out what the code shows, never a chain
   of `;` clauses. Detail goes into inline comments that say why.
 - **Sources:** cited in a comment: a paper link, or the authors, year and equation number for a
-  formula; a link for code or a method it follows.
+  formula in APA style (`(Salimans & Kingma, 2016)`, `(Durkan et al., 2019, eq. 4)`); a link
+  for code or a method it follows.
 - **Config docstrings:** a config or data class's docstring introduces the concepts its fields
   name, a short bullet each. A field's detail goes into a short trailing comment, required where
   its name does not say what it is.
-- **Checks:** a block of checks opens with one plain sentence on what it checks.
+- **Checks:** a block of checks opens with one plain sentence on what it checks, unless its error
+  messages say it at a glance.
 - **No history:** comments explain the code, not its history: the case behind a rule goes to the
   test that pins it, a definition to `CONTEXT.md`, how it was decided to an ADR. Code states its
   rules without citing an ADR.
@@ -232,6 +242,8 @@ Markdown meets the same bar as code: simple, read top to bottom.
 - **Counts:** in generated files (a `SUMMARY.md`), never in prose.
 - **README:** for users, one screen. Its links are absolute to `main`, so they render off GitHub
   too (on PyPI).
+- **ADRs:** readable, without bloat. Edited in place until a release carries them, then changed
+  only by a dated amendment.
 
 ## Data
 
@@ -251,6 +263,27 @@ Markdown meets the same bar as code: simple, read top to bottom.
 - **Experiments:** `experiments/`, rerunnable scripted studies, tracked and public, rerun with
   flags, never one-off. A lab note moves here once something public rests on it: a released
   behavior, an ADR's reason or a paper's number.
+- **Setup first:** the evaluation setup (data, splits, metric, seeds, planned runs) is listed with
+  each choice's source (a paper, a default, the issue's decision) and fixed before the first
+  result.
+- **Setup lock:** the code records the setup at the first run and refuses a run that differs, so
+  a changed setup starts a new study.
+- **Baseline:** the first run is the plain method or the published configuration, and every
+  result is reported against it.
+- **Comparability key:** each record carries a hash of the data content, splits and metric, and
+  results are ranked against each other only under one key.
+- **Planned runs:** every planned run runs and is reported; none is dropped or stopped early for
+  its result.
+- **No snooping:** a choice read off the scored data (a feature, a threshold, a ranking against
+  the target) is fit inside the training split or tried as a run of its own.
+- **Records:** every run, failures included, appends one line with its config, commit and scores
+  to a JSONL file; tables and leaderboards are generated from it, never edited.
+- **Exact reuse:** a later study builds on a run by loading its recorded config, never by
+  rebuilding it from a description.
+- **Estimate labels:** a score names the data it comes from: cross-validation on the training
+  data, a held-out set or fresh simulations.
+- **Optimism:** a step tuned on the data it is scored on (a threshold, a calibration) is labeled
+  as reading high next to its score.
 
 ## Notebooks
 
@@ -291,11 +324,11 @@ fidelity (imported by nothing in src/)
 | `column` | the design-column budget, the post-hoc types and the type `count` with its `poisson` marginal: each column's name, type, k and own parameters, what its metadata guarantees, and its values: a sample of its marginal family or its codes, placed by its node's ranks; the outcome as the column `y` with role `outcome`, minted last outside the budget under the SCM; a column a model wrote or a table brought, without a marginal or parameters; the grouping factor as a column, its relation, size draw and codes, and `Grouping`, the unit arithmetic (a unit's chain, the broadcast between units) | graph, mechanism, covariates, likelihood, outcome, dataset |
 | `graph` | the generating graph: the Cauchy DAG over latent and observed nodes, the block bonus, each node's unit and the mask on edges out of its chain and, under `dependence='none'`, into any node but y, the order (the grouping factors, then the units in the factors' order, the row last, latent before observed within a unit, the outcome last of all at the row), each node's family, activation and scales, the outcome's noise scale from its own field, a row-unit node's group share and group factor, and what the graph guarantees | mechanism, dataset |
 | `mechanism` | how a node's values follow from its parents and its noise, at a unit: linear and MLP families, the parents read at the unit, relative noise, the z-score at the node's own unit, and a row-unit node's group part and row part mixed by its group share | dataset |
-| `covariates` | what a model reads: `Covariates` (the observed columns at the rows, their metadata, the grouping and the score), what they guarantee, their design matrix `Design` by `toDesign`, the covariate columns coded by type, and a table's through `fromPandas`, each column's metadata inferred or declared and checked against its values; the checks that a set of columns has one length and each column its metadata | outcome, dataset, the package's `__init__` |
+| `covariates` | what a model reads: `Covariates` (the observed columns at the rows, their metadata, the grouping and the score), what they guarantee, their design matrix `Design` by `to_design`, the covariate columns coded by type, and a table's through `from_pandas`, each column's metadata inferred or declared and checked against its values; the checks that a set of columns has one length and each column its metadata | outcome, dataset, the package's `__init__` |
 | `likelihood` | the distribution y is drawn from: y's families, `Family`, each with its canonical link and y's column: Gaussian, Bernoulli and Poisson, and Student-t, negative binomial, latent-noise Bernoulli, Gamma and beta, each drawn with its shape, whose default `SHAPES` holds; a draw at any η without failing, a count saturated at int64's largest, y of a Gamma or beta held inside float32's open range | prior, outcome |
-| `outcome` | what the SCM or a model returns: `Outcome` (the columns it writes and their metadata, a model's subclass adding its ground truth), what it guarantees, `Model`, and a model's outcome through `runModel`: a study's model called and its result checked at the covariates' rows, or the GLM or GLMM drawn (a GLMM only on covariates with a factor), on the covariates' design matrix, each factor's random terms within its budget, η, a deviation only on covariates with a score, and `GlmOutcome` or `GlmmOutcome`, holding y's family, link and shape, the prior and the parameters, with the parameters' raw-scale views | dataset, the package's `__init__` |
-| `dataset` | the pipeline and its output: the key's seed sequence and its generator, threaded through the modules in a fixed order, the grouping before the graph, nodes joined to columns by name, every column and latent node broadcast to the rows last, and what one draw returns, its covariates with the score and the SCM's outcome, its columns the grouping factors first and y last, with the view `toPandas`; `modelOutcome`, a model's outcome on drawn or given covariates from the key's first child stream | the package's `__init__` |
-| `fidelity` | how two samples of summary vectors are compared: pooled ranks (missing value coded as −1), the permutation null, random-forest C2ST, Wasserstein-1 distance over ranks per axis, containment bands | the caller, outside `src/` |
+| `outcome` | what the SCM or a model returns: `Outcome` (the columns it writes and their metadata, a model's subclass adding its ground truth), what it guarantees, `Model`, and a model's outcome through `run_model`: a study's model called and its result checked at the covariates' rows, or the GLM or GLMM drawn (a GLMM only on covariates with a factor), on the covariates' design matrix, each factor's random terms within its budget, η, a deviation only on covariates with a score, and `GlmOutcome` or `GlmmOutcome`, holding y's family, link and shape, the prior and the parameters, with the parameters' raw-scale views | dataset, the package's `__init__` |
+| `dataset` | the pipeline and its output: the key's seed sequence and its generator, threaded through the modules in a fixed order, the grouping before the graph, nodes joined to columns by name, every column and latent node broadcast to the rows last, and what one draw returns, its covariates with the score and the SCM's outcome, its columns the grouping factors first and y last, with the view `to_pandas`; `model_outcome`, a model's outcome on drawn or given covariates from the key's first child stream | the package's `__init__` |
+| `fidelity` | how two samples of summary vectors are compared: pooled ranks (missing value coded as −1), BayesVet's random-forest C2ST and permutation null, Wasserstein-1 distance over ranks per axis, containment bands | the caller, outside `src/` |
 
 ### Changing code
 

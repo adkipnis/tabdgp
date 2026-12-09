@@ -14,10 +14,10 @@ from hypothesis import given
 from hypothesis import strategies as st
 from pydantic import ValidationError
 
-from tabdgp.column import Column, Grouping, assign, plan, rankMatch
+from tabdgp.column import Column, Grouping, assign, plan, rank_match
 from tabdgp.field import UniformInt
 from tabdgp.scm import MARGINAL_FIELDS, Marginal, Scm
-from tests.fixtures.build import groupingOf, point
+from tests.fixtures.build import grouping_of, point
 
 ALPHA = {'level_alpha': 1.0}
 # one value per marginal parameter, for columns built by hand
@@ -225,19 +225,19 @@ def test_chain_follows_the_nesting_on_a_hand_built_grouping() -> None:
 
     The row is subordinate to every factor, so its chain holds them all.
     """
-    grouping = groupingOf(
+    grouping = grouping_of(
         [[0, 0, 1, 1], [0, 1, 2, 2], [0, 1, 2, 3], [0, 1, 0, 1]],
         nests_in=[None, 'g0', 'g1', None],
     )
-    assert grouping.traceChain('g0') == ['g0']
-    assert grouping.traceChain('g2') == ['g0', 'g1', 'g2']
-    assert grouping.traceChain('g3') == ['g3']
-    assert grouping.traceChain('row') == ['g0', 'g1', 'g2', 'g3', 'row']
+    assert grouping.trace_chain('g0') == ['g0']
+    assert grouping.trace_chain('g2') == ['g0', 'g1', 'g2']
+    assert grouping.trace_chain('g3') == ['g3']
+    assert grouping.trace_chain('row') == ['g0', 'g1', 'g2', 'g3', 'row']
 
 
 # g1 nests in g0, which holds g1's groups 1 and 2 in group 0 and its groups 0 and 3 in group 1;
 # g2 is crossed with both
-NESTED = groupingOf(
+NESTED = grouping_of(
     [[0, 1, 1, 0, 0, 1, 1, 0], [2, 0, 3, 1, 2, 0, 3, 1], [0, 1, 0, 1, 0, 1, 0, 1]],
     nests_in=[None, 'g0', None],
 )
@@ -275,7 +275,7 @@ def test_broadcasting_out_of_a_units_chain_fails(from_unit: str, to_unit: str) -
 
 def _assign(seed: int, **overrides: object) -> Grouping:
     rng = np.random.default_rng(seed)
-    resolved = Scm.grouped(**overrides).resolveDataset(rng)
+    resolved = Scm.grouped(**overrides).resolve_dataset(rng)
     return assign(resolved, rng)
 
 
@@ -285,7 +285,7 @@ def test_factors_0_gives_an_empty_grouping_whose_broadcast_is_the_identity() -> 
     values = np.arange(5.0)
     assert grouping.metadata == {}
     assert grouping.codes == {}
-    assert grouping.traceChain('row') == ['row']
+    assert grouping.trace_chain('row') == ['row']
     np.testing.assert_array_equal(grouping.broadcast(values, 'row', 'row'), values)
 
 
@@ -365,7 +365,7 @@ def test_two_crossed_factors_codes_are_independent() -> None:
     np.testing.assert_allclose(cells, expected, rtol=0.05)
 
 
-def _nestsIn(grouping: Grouping) -> list[str | None]:
+def _nests_in(grouping: Grouping) -> list[str | None]:
     return [column.nests_in for column in grouping.metadata.values()]
 
 
@@ -373,8 +373,8 @@ def test_nested_share_1_gives_a_chain_and_0_crossed_factors_only() -> None:
     """nested_share is the probability that a factor nests in the previous one,
     so its ends give one chain and no nesting at all.
     """
-    assert _nestsIn(_assign(0, factors=3, nested_share=1)) == [None, 'g0', 'g1']
-    assert _nestsIn(_assign(0, factors=3, nested_share=0)) == [None, None, None]
+    assert _nests_in(_assign(0, factors=3, nested_share=1)) == [None, 'g0', 'g1']
+    assert _nests_in(_assign(0, factors=3, nested_share=0)) == [None, None, None]
 
 
 def test_each_group_of_a_nested_factor_lies_in_one_superior_group() -> None:
@@ -431,7 +431,7 @@ def test_a_tuple_of_groups_gives_each_factor_its_own_point(
     grouping = _assign(0, rows=500, factors=2, groups=groups, nested_share=nested_share)
     levels = [column.levels for column in grouping.metadata.values()]
     assert levels == list(groups)
-    assert _nestsIn(grouping) == nests_in
+    assert _nests_in(grouping) == nests_in
 
 
 def test_a_tuples_point_above_the_rows_fails_naming_groups_and_the_bound() -> None:
@@ -453,7 +453,7 @@ def test_assign_is_deterministic_under_a_fixed_generator() -> None:
 
 def _plan(seed: int, **overrides: object) -> dict[str, Column]:
     rng = np.random.default_rng(seed)
-    resolved = Scm(**overrides).resolveDataset(rng)
+    resolved = Scm(**overrides).resolve_dataset(rng)
     return plan(resolved, rng)
 
 
@@ -546,7 +546,7 @@ def test_a_point_override_gives_every_column_its_value() -> None:
 
 
 def test_plan_gives_every_column_its_marginal_or_level_alpha() -> None:
-    """rankMatch reads them, and Column admits a column without either,
+    """rank_match reads them, and Column admits a column without either,
     so the guarantee is the plan's: every column it draws, y included, carries its draws.
     """
     for seed in range(20):
@@ -626,7 +626,7 @@ def _apply(n: int, column: Column, seed: int) -> np.ndarray:
     """One column cut or matched from n standard normal values."""
     rng = np.random.default_rng(seed)
     values = rng.standard_normal(n)  # (n,)
-    return rankMatch(values, column, rng)
+    return rank_match(values, column, rng)
 
 
 @pytest.mark.parametrize('column', DISCRETE, ids=str)
@@ -657,7 +657,7 @@ def _monotone(n: int, column: Column, seed: int) -> bool:
     """Whether the codes never decrease as the values increase."""
     rng = np.random.default_rng(seed)
     values = rng.standard_normal(n)  # (n,)
-    codes = rankMatch(values, column, rng)  # (n,)
+    codes = rank_match(values, column, rng)  # (n,)
     return bool(np.all(np.diff(codes[np.argsort(values)]) >= 0))
 
 
@@ -697,9 +697,9 @@ def _node(seed: int) -> np.ndarray:
     return (values - values.mean()) / values.std()
 
 
-def _applyTo(values: np.ndarray, column: Column, seed: int) -> np.ndarray:
+def _apply_to(values: np.ndarray, column: Column, seed: int) -> np.ndarray:
     """The column cut or matched from given node values."""
-    return rankMatch(values, column, np.random.default_rng(seed))
+    return rank_match(values, column, np.random.default_rng(seed))
 
 
 @pytest.mark.parametrize('column', [*CONTINUOUS, COUNT], ids=str)
@@ -709,8 +709,8 @@ def test_a_rank_matched_column_has_exactly_its_marginal_samples_values(column: C
     So the values come from the sample alone and the node supplies only the order: a quantile
     lookup that resamples (scamd's copula, 37% ties) would fail this.
     """
-    values = _applyTo(_node(1), column, seed=0)
-    other = _applyTo(_node(2), column, seed=0)
+    values = _apply_to(_node(1), column, seed=0)
+    other = _apply_to(_node(2), column, seed=0)
     np.testing.assert_array_equal(np.sort(values), np.sort(other))
     assert not np.array_equal(values, other)
 
@@ -722,7 +722,7 @@ def test_a_rank_matched_column_has_the_nodes_ranks(column: Column) -> None:
     Non-decreasing rather than increasing, since the zero-inflated sample has ties at 0.
     """
     node = _node(1)
-    values = _applyTo(node, column, seed=0)
+    values = _apply_to(node, column, seed=0)
     in_node_order = values[np.argsort(node)]  # (n,)
     assert (np.diff(in_node_order) >= 0).all()
     assert np.ptp(values) > 0
@@ -735,7 +735,7 @@ def test_tied_node_values_share_one_column_value(column: Column) -> None:
     The column keeps the ties, so it is constant within the groups too.
     """
     node = np.repeat(_node(1)[:50], 10)  # (500,) 50 distinct values, each on 10 rows
-    values = _applyTo(node, column, seed=0)
+    values = _apply_to(node, column, seed=0)
     assert len(np.unique(values)) <= 50
     for value in np.unique(node):
         assert len(np.unique(values[node == value])) == 1
@@ -772,7 +772,7 @@ def test_a_marginal_sample_at_two_groups_is_not_constant(column: Column) -> None
     """
     node = np.array([-1.0, 1.0], dtype=np.float32)  # (u,) two distinct values, as at two groups
     for seed in range(50):
-        values = _applyTo(node, column, seed)
+        values = _apply_to(node, column, seed)
         assert np.ptp(values) > 0
 
 
@@ -787,7 +787,7 @@ def test_plan_is_deterministic_under_a_fixed_generator() -> None:
 def test_rank_match_is_deterministic_under_a_fixed_generator(column: Column) -> None:
     """Every marginal family and the level codes draw from the generator alone."""
     node = _node(1)
-    assert np.array_equal(_applyTo(node, column, 7), _applyTo(node, column, 7))
+    assert np.array_equal(_apply_to(node, column, 7), _apply_to(node, column, 7))
 
 
 def test_a_large_level_alpha_gives_even_level_counts() -> None:
@@ -799,13 +799,13 @@ def test_a_large_level_alpha_gives_even_level_counts() -> None:
     np.testing.assert_allclose(np.bincount(codes), 200, atol=10)
 
 
-def _fromDefaults(family: str, n: int, seed: int) -> np.ndarray:
+def _from_defaults(family: str, n: int, seed: int) -> np.ndarray:
     """A column of the family under parameters drawn from the defaults, as plan draws them."""
     rng = np.random.default_rng(seed)
     scm = Scm()
-    parameters = {field: scm.resolveField(field, rng) for field in MARGINAL_FIELDS[family]}
+    parameters = {field: scm.resolve_field(field, rng) for field in MARGINAL_FIELDS[family]}
     column = _matched(family, parameters)
-    return rankMatch(rng.standard_normal(n), column, rng)
+    return rank_match(rng.standard_normal(n), column, rng)
 
 
 SUPPORTS = {
@@ -828,7 +828,7 @@ def test_each_familys_values_lie_in_its_support(family: str) -> None:
     """
     low, high = SUPPORTS[family]
     for seed in range(50):
-        values = _fromDefaults(family, 500, seed)
+        values = _from_defaults(family, 500, seed)
         assert np.isfinite(values).all()
         assert (low <= values).all() and (values <= high).all()
 
