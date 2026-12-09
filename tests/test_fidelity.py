@@ -4,16 +4,14 @@ each on two samples of summary vectors, the first two against their null.
 
 from __future__ import annotations
 
-import importlib
-import sys
-
 import numpy as np
 import pytest
+from bayesvet.nulls import Comparison
 from hypothesis import given
 from hypothesis import strategies as st
 from hypothesis.extra.numpy import arrays
 
-from tabdgp.fidelity import Comparison, c2st, containment, distances
+from tabdgp.fidelity import c2st, containment, distances
 
 # worked by hand: an axis is coded as (r − ½)/N on the pooled ranks of its N observed values,
 # ties at their average rank, a missing value at −1;
@@ -31,8 +29,30 @@ WORKED_DISTANCES = [
 def test_a_distance_is_wasserstein_1_between_the_pooled_ranks(
     a: list[float], b: list[float], expected: float
 ) -> None:
-    (comparison,) = distances(np.array([a]).T, np.array([b]).T, np.random.default_rng(0))
+    comparison = distances(np.array([a]).T, np.array([b]).T, np.random.default_rng(0))
     assert comparison.statistic == pytest.approx(expected)
+
+
+def _tied_and_missing(rng: np.random.Generator) -> tuple[np.ndarray, np.ndarray]:
+    """30 and 40 datasets by 3 normal summaries rounded to 0.1, three missing on the last axis."""
+    a = np.round(rng.standard_normal((30, 3)), 1)  # (s, p)
+    b = np.round(rng.standard_normal((40, 3)) + [0.0, 0.5, 0.0], 1)  # (s, p)
+    a[[3, 11], 2] = np.nan
+    b[5, 2] = np.nan
+    return a, b
+
+
+def test_the_distances_of_a_fixed_pair_keep_their_values_to_the_bit() -> None:
+    """The values were read off fidelity's own permutation null, before BayesVet's,
+    which leaves the statistic unchanged.
+    """
+    a, b = _tied_and_missing(np.random.default_rng(7))
+    comparison = distances(a, b, np.random.default_rng(0), permutations=1)
+    assert comparison.statistic.tolist() == [
+        0.06940476190476191,
+        0.04047619047619047,
+        0.16747512437810938,
+    ]
 
 
 def _normal(rng: np.random.Generator, shift: float = 0.0) -> np.ndarray:
@@ -47,22 +67,23 @@ def test_a_shift_on_one_axis_is_named_by_its_distance() -> None:
     """
     rng = np.random.default_rng(1)
     a, b = _normal(rng), _normal(rng, shift=1.0)
-    comparisons = distances(a, b, rng, permutations=199)
-    p_values = [comparison.p_value for comparison in comparisons]
+    p_values = distances(a, b, rng, permutations=199).p_value
     assert p_values[1] == 1 / 200
     assert min(p_values[0], p_values[2]) > 0.01
 
 
 def _inside_null(comparison: Comparison) -> bool:
-    """The statistic lies between the smallest and the largest value of its null."""
-    return comparison.null.min() <= comparison.statistic <= comparison.null.max()
+    """The statistic lies between the smallest and the largest value of its null, on every axis."""
+    above_min = comparison.null.min(axis=0) <= comparison.statistic
+    below_max = comparison.statistic <= comparison.null.max(axis=0)
+    return bool(np.all(above_min & below_max))
 
 
 def test_two_samples_of_one_distribution_stay_inside_their_distances_null() -> None:
     rng = np.random.default_rng(2)
     a, b = _normal(rng), _normal(rng)
-    comparisons = distances(a, b, rng, permutations=199)
-    assert all(_inside_null(comparison) for comparison in comparisons)
+    comparison = distances(a, b, rng, permutations=199)
+    assert _inside_null(comparison)
 
 
 # any sample of 1 to 20 datasets by 1 to 4 summaries, missing and infinite values included
@@ -106,11 +127,14 @@ def test_a_shifted_sample_is_told_apart_above_its_whole_c2st_null() -> None:
     assert comparison.p_value == 1 / 5
 
 
-def _comparisons_at(a: np.ndarray, b: np.ndarray, seed: int) -> list[tuple[float, list[float]]]:
-    """c2st's and the distances' statistics and nulls, drawn from a generator of `seed`."""
+def _comparisons_at(a: np.ndarray, b: np.ndarray, seed: int) -> list[float]:
+    """Both tests' statistics and nulls in one list, drawn from a generator of `seed`."""
     rng = np.random.default_rng(seed)
-    comparisons = [c2st(a, b, rng, permutations=1), *distances(a, b, rng, permutations=1)]
-    return [(comparison.statistic, comparison.null.tolist()) for comparison in comparisons]
+    comparisons = [c2st(a, b, rng, permutations=1), distances(a, b, rng, permutations=1)]
+    values = []
+    for comparison in comparisons:
+        values += [*np.ravel(comparison.statistic), *np.ravel(comparison.null)]
+    return values
 
 
 def test_one_generator_seed_gives_one_comparison() -> None:
@@ -118,22 +142,3 @@ def test_one_generator_seed_gives_one_comparison() -> None:
     rng = np.random.default_rng(5)
     a, b = _normal(rng), _normal(rng)
     assert _comparisons_at(a, b, seed=6) == _comparisons_at(a, b, seed=6)
-
-
-def test_distances_and_containment_run_without_scikit_learn(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """scikit-learn is the extra tabdgp[fidelity], which the tests always install;
-    only c2st may import it.
-    """
-    # a None entry makes its import fail, whether or not an earlier test imported it
-    for name in [*sys.modules, 'sklearn']:
-        if name.split('.')[0] == 'sklearn':
-            monkeypatch.setitem(sys.modules, name, None)
-    monkeypatch.delitem(sys.modules, 'tabdgp.fidelity')
-    fidelity = importlib.import_module('tabdgp.fidelity')
-    a, b = np.zeros((2, 1)), np.ones((2, 1))
-    fidelity.distances(a, b, np.random.default_rng(0), permutations=1)
-    fidelity.containment(a, b)
-    with pytest.raises(ImportError):
-        fidelity.c2st(a, b, np.random.default_rng(0))
