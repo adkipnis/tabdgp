@@ -18,7 +18,7 @@ The flat preset is certified first, then the grouped one.
 ### The summary vector
 
 1. One module in `src/` measures a table into its summary vector, one row per dataset:
-   - it measures `Covariates` and an `Outcome`, so a real table enters through `Covariates.fromPandas`.
+   - it measures `Covariates` and an `Outcome`, so a real table enters through `Covariates.from_pandas`.
    - it measures both samples of a proof, the real tables and the generated ones.
    - `src/` imports nothing downstream. A script in `experiments/` loads the real tables, measures them once per pinned version of their source and commits their summary vectors.
 2. The axes (one summary statistic each) come in six blocks: the sizes, each column's shape, the relations between columns, y, the grouping, and y's relation to the groups:

@@ -141,7 +141,7 @@ _Avoid_: dtype, encoding (the design matrix's)
 ### The draw
 
 **Draw**:
-The public call that returns one dataset, `drawDataset`.
+The public call that returns one dataset, `draw_dataset`.
 It is a pure function of a key and the SCM's hyperprior.
 Many datasets are drawn by looping over indices.
 _Avoid_: sample (a row or a value), generate, batch
