@@ -3,10 +3,18 @@
 # the slow proofs run by hand or on the cluster (`uv run pytest -m slow`).
 name: CI
 
+# a change to the docs alone runs nothing, but the tests read the README and CITATION.cff
 on:
   push:
     branches: [main]
+    paths-ignore: ['docs/**', 'CONTEXT.md', 'CONTRIBUTING.md']
   pull_request:
+    paths-ignore: ['docs/**', 'CONTEXT.md', 'CONTRIBUTING.md']
+
+# a new push cancels the branch's older runs, which would only wait for runners
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   test:
