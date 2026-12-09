@@ -208,7 +208,8 @@ Prior             draws fixed effects and variance components
 - **Config docstrings:** a config or data class's docstring introduces the concepts its fields
   name, a short bullet each. A field's detail goes into a short trailing comment, required where
   its name does not say what it is.
-- **Checks:** a block of checks opens with one plain sentence on what it checks.
+- **Checks:** a block of checks opens with one plain sentence on what it checks, unless its error
+  messages say it at a glance.
 - **No history:** comments explain the code, not its history: the case behind a rule goes to the
   test that pins it, a definition to `CONTEXT.md`, how it was decided to an ADR. Code states its
   rules without citing an ADR.
