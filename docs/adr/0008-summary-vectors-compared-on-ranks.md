@@ -11,6 +11,7 @@ It draws nothing, and the caller turns each dataset into its summary vector.
 Each axis (one summary statistic) is ranked over both samples.
 The two-sample test compares the samples on every axis at once, and a Wasserstein-1 distance on each axis alone.
 Each statistic is tested against a permutation null.
+The two-sample test and the permutation null come from BayesVet.
 The containment test returns the share of one sample inside the other's band.
 
 ## Decisions
@@ -24,14 +25,16 @@ The containment test returns the share of one sample inside the other's band.
    - a rank r is scaled to (r − 1/2)/N, where N is the number of observed values.
    - a missing value gets −1, below every rank.
    - e.g. 2, 5, 5 and a missing value get 1/6, 2/3, 2/3 and −1.
-4. The classifier two-sample test (C2ST, `c2st`) uses scikit-learn's random forest with its default settings. Its statistic is the balanced accuracy, averaged over 5 stratified folds (see `c2st` of sbi, the Python package for simulation-based inference (SBI)):
+4. The classifier two-sample test (C2ST, `c2st`) is BayesVet's `agreement.c2st` with its random forest, scikit-learn's defaults with leaves of at least 5 draws. Its statistic is the AUC (the area under the receiver operating characteristic curve), averaged over 5 stratified folds (2026-12-09):
+   - the recipe follows `c2st` of sbi, the Python package for simulation-based inference (SBI), which scores the accuracy.
    - there is one recipe and no classifier argument.
    - the caller's generator seeds the forest and the folds.
    - chance stays at 0.5 for any sample sizes, so the generated sample can be as large as the caller wants.
-   - scikit-learn is an optional dependency (`tabdgp[fidelity]`), which `c2st` imports when it runs.
+   - BayesVet ranks a missing value below every observed one instead of at −1, which grows the same trees.
+   - BayesVet is an optional dependency (`tabdgp[fidelity]`), which `fidelity` imports.
 5. `distances` computes the Wasserstein-1 distance per axis between the two samples' ranks, which is the area between their empirical distribution functions.
-6. Each statistic is tested against a permutation null:
-   - the null shuffles the sample labels of the pooled rows and reruns the test, 200 times by default.
+6. Each statistic is tested against BayesVet's permutation null, `nulls.permutation_null` (2026-12-09):
+   - the null shuffles the pooled rows between the two samples and reruns the test, 200 times by default.
    - the p-value counts the statistic as part of its null, (k + 1)/(B + 1) with k of the B permuted statistics at or above it, so it is never 0 (see Phipson and Smyth, 2010).
    - the module sets no bar (the threshold a proof must pass); the caller does.
 7. `containment` returns the share of one sample's rows inside the other sample's band, per axis and on every axis:
@@ -46,6 +49,7 @@ The containment test returns the share of one sample inside the other's band.
 |---|---|---|
 | coding | ranks | z-scores |
 | classifier | a random forest | k-NN, the SBI benchmark's MLP |
+| classifier's statistic | the AUC | the balanced accuracy |
 | global score | the C2ST | maximum mean discrepancy |
 | distance per axis | Wasserstein-1 | Kolmogorov-Smirnov |
 | null | permutations | a binomial around 0.5 |
@@ -57,15 +61,18 @@ The containment test returns the share of one sample inside the other's band.
 2. **Classifier:**
    - k-NN (k nearest neighbors) needs a guessed k, and its only advantage was one dependency less.
    - The MLP (multilayer perceptron) of the SBI benchmark has two hidden layers of 10 p units. It needs scaling and many iterations to reach the forest's accuracy at these sizes.
-3. **Global score:**
+3. **Classifier's statistic:**
+   - The AUC reads the forest's scores, so a weak classifier lowers it less than the accuracy (see Bansal et al., 2026, arXiv 2507.17026).
+   - The leaves of at least 5 draws are BayesVet's tuned setting, tuned on posterior draws and not on summary vectors.
+4. **Global score:**
    - Maximum mean discrepancy with the median heuristic is sensitive to its bandwidth on multimodal samples (see sbibm, the SBI benchmark).
    - It adds nothing the C2ST does not already show.
-4. **Distance per axis:**
+5. **Distance per axis:**
    - Kolmogorov-Smirnov uses only the largest gap between the distribution functions, so it is noisier than Wasserstein-1, which integrates the whole gap.
-5. **Null:**
+6. **Null:**
    - A binomial null around 0.5 (see Lopez-Paz and Oquab, 2017) is wrong for cross-validated accuracies, because the folds are correlated.
    - A permutation null is exact for any classifier.
-6. **Containment:**
+7. **Containment:**
    - A support metric (e.g. k-NN coverage, or precision, recall, density and coverage) needs a distance between summary vectors, which ranks do not provide.
    - It is decided with the proofs' precision (ADR 0009).
 
