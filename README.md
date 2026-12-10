@@ -10,7 +10,7 @@ TabDGP simulates tabular datasets from a random structural causal model (SCM) an
 reproduce the quirks of real data. Each table comes with the graph and the settings that
 generated it.
 
-> **Alpha.** Release 0.6 draws grouped and flat tables with dependent or independent covariates
+> **Alpha.** Release 0.7 draws grouped and flat tables with dependent or independent covariates
 > and an outcome `y`, from the SCM or from a model's outcome. The SCM's defaults are round guesses,
 > and `Glmm`'s are checked against real tables; the rest is planned below. Before 1.0, a release
 > may change the dataset a key draws.
@@ -42,7 +42,7 @@ generated it.
 pip install tabdgp
 ```
 
-Pin an exact version (e.g. `tabdgp==0.6.0`) and bump it on purpose: before 1.0, a release may
+Pin an exact version (e.g. `tabdgp==0.7.0`) and bump it on purpose: before 1.0, a release may
 change the dataset a key draws.
 
 ## Quickstart
