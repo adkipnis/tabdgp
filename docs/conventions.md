@@ -23,7 +23,7 @@ After Ousterhout, *A Philosophy of Software Design*.
 - **One home per fact:** in code and docs, linked from everywhere else. A rule written twice (a
   truncation, an order, a loop's initial state) becomes one function, one named value or a call
   to the module that owns it.
-- **No utils module:** a helper two modules need lives in the module that owns its fact.
+- **Shared helpers:** a helper two modules need lives in `utils`.
 - **No pass-throughs:** call the target directly, not through a method that forwards its
   arguments unchanged.
 - **Pull complexity down:** the module absorbs the awkward case so callers stay simple; a fixed
