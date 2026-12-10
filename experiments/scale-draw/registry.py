@@ -60,7 +60,7 @@ from candidates import (
 )
 from mixedbench import registry
 from mixedbench.frequentist import lme4
-from mixedbench.registry.row import Row, readCsv
+from mixedbench.registry.row import Row, read_csv
 
 from tabdgp import Glmm, likelihood
 from tabdgp.field import Distribution
@@ -82,7 +82,6 @@ ESTIMATED = ['ok', 'singular', 'warning']  # the statuses of a fit with estimate
 # the drawn y's column, beside the documented response, which a covariate may read
 # (rabe_hesketh's pups counts it per dam), and named apart from a covariate y (SASmixed's Demand)
 RESPONSE = 'y_drawn'
-NO_COLUMNS = ['rethinking/data/PrussianHorses.csv/1']  # `kicks ~ 0 + (1 | corps) + (1 | year)`
 # the arms refitted here, in the records' order: the joint prior at Glmm's defaults,
 # its logit arm on the Bernoulli fits, and the rivals at its intercept
 REFIT_ARMS: list[Arm] = [
@@ -101,7 +100,7 @@ REFIT_ARMS: list[Arm] = [
 def select(tables: registry.Tables) -> pd.DataFrame:
     """Every model the registry fitted, a task, the design's sizes and the real y's mean
     per kept fit, a reason per dropped one."""
-    fits = readCsv(registry.path('fits.csv'))
+    fits = read_csv(registry.path('fits.csv'))
     # fits.csv has a row per factor
     models = fits.drop_duplicates(['source', 'object', 'model_index'])
     rows = {row.id: row for row in registry.rows()}
@@ -131,10 +130,7 @@ def _screen_fit(row: Row, fit: dict, tables: registry.Tables) -> dict:
     # a fit without estimates (an error, a model in words) leaves nothing to compare
     if fit['status'] not in ESTIMATED:
         return {'reason': 'no estimates'}
-    # mixedbench 1.0.13's design fails on an X without columns, which has no intercept
-    if row.id in NO_COLUMNS:
-        return {'reason': 'no intercept'}
-    design = _read_design(tables.loadFitted(row), row.formula, fit['family'])
+    design = _read_design(tables.load_fitted(row), row.formula, fit['family'])
     # the design holds the rows the registry's fit read (a subset or weighted copies included)
     if len(design['rows']) != int(fit['n_obs']):
         raise ValueError(
@@ -160,7 +156,7 @@ def _read_design(table: pd.DataFrame, formula: str, family: str) -> dict:
     """lme4's design of the formula on the table: the rows it keeps, y's mean over them,
     X's column names and X standardized, the offset, and per factor in lme4's order
     its random columns and codes, its groups, and whether lme4 correlates its random effects."""
-    built = lme4.buildDesign(table, formula, family)
+    built = lme4.build_design(table, formula, family)
 
     # a continuous column, a transform or a product z-scored over the rows, as the contract
     # scales a continuous covariate, and a 0/1 column (the intercept, a dummy) as is,
@@ -220,7 +216,7 @@ def run(
         return  # every arm has its refits
 
     row = {row.id: row for row in registry.rows()}[fit['id']]
-    table = tables.loadFitted(row)
+    table = tables.load_fitted(row)
     family = fit['family']
     factor_columns = int(kept['factors'].max())  # a column per factor of the widest fit
     dir.mkdir(parents=True, exist_ok=True)
