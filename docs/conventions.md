@@ -95,8 +95,8 @@ After Ousterhout, *A Philosophy of Software Design*.
   community's convention (`np`, `pd`).
 - **Whole modules:** a module that names nothing by its caller (`likelihood.draw`) is imported
   whole, `from <package> import <module>`, so each call says whose it is.
-- **Packages:** `__init__.py` holds no code: it imports the public names from their modules and
-  lists them in `__all__`.
+- **Packages:** `__init__.py` holds no code and at most a one-line docstring: it imports the
+  public names from their modules and lists them in `__all__`.
 - **Modern typing:** `X | Y`, built-in generics, `from __future__ import annotations`.
 - **Fixed options:** `Literal[...]`, a type alias once it repeats.
 - **Config models:** Pydantic, rejecting unknown fields (`extra='forbid'`).
