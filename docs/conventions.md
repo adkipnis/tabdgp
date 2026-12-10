@@ -186,12 +186,13 @@ Prior             draws fixed effects and variance components
 - **Banners:** `# ====` for globals, classes and main, `# ----` for subsections, named in plain
   words, plus one comment line on why the section exists if neither the name nor a class
   docstring below says it.
-- **Order:** the constants, aliases and data classes the steps use come first, each after any
-  function it is built from. Then the classes and public functions bottom up, each after the ones
-  it uses, and each followed by the steps it calls in run order, under a `# ----` banner naming
-  the pipeline or its stage (`url -> archive -> tree`). A step two public functions call follows
-  its first caller, or, in a module without a pipeline, joins the other shared steps under their
-  own banner after the public functions.
+- **Order:** the constants, aliases and data classes several steps use come first, each after any
+  function it is built from, but a data class that one function returns sits just before it.
+  Then the classes and public functions bottom up, each after the ones it uses, and each followed
+  by the steps it calls in run order, under a `# ----` banner naming the pipeline or its stage
+  (`url -> archive -> tree`). A step two public functions call follows its first caller, or, in a
+  module without a pipeline, joins the other shared steps under their own banner after the public
+  functions.
 - **Scripts:** `__main__` reads as the run's table of contents; for a pipeline class it creates
   the class and calls its steps (`puller = Puller(); puller.get_survset(); ...; puller.flush()`).
 
