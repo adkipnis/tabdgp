@@ -7,7 +7,7 @@ last heading. The [ADRs](adr) give the reasons behind the larger ones.
 ## Tooling
 
 - **uv:** for all Python; `uv run` everything from the repository root, without `cd`.
-- **CI:** `ruff format` (100 columns, single quotes) and `pytest`.
+- **CI:** `ruff format` (100 columns, single quotes) and `pytest`, the slow tests included.
 - **argparse:** blocks wrapped in `# fmt: off` / `# fmt: on`.
 - **Dependencies:** an issue before adding a heavyweight one.
 
@@ -232,6 +232,9 @@ Prior             draws fixed effects and variance components
 - **Tables:** cases of one check are one parametrized table, each case's reason in its id.
 - **Cross-checks:** names listed in two modules (a `Literal`, a catalog, a table's columns) are
   checked against each other by a test, never at import.
+- **Slow tests:** a test of a second or more is marked `slow`, which a plain `pytest` deselects
+  (`addopts = "-m 'not slow'"`) and CI runs with `-m slow`. A test that needs the cluster's data
+  or compute is marked `cluster` instead, deselected alike, and runs there.
 - **Coverage:** no gate.
 
 ## Docs
