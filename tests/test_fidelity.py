@@ -112,6 +112,7 @@ def test_containment_is_the_share_inside_the_other_band_on_each_axis_and_on_all(
     assert precision.per_axis.tolist() == [1.0, 1.0] and precision.every_axis == 1.0
 
 
+@pytest.mark.slow
 def test_two_samples_of_one_distribution_score_at_chance_inside_the_c2st_null() -> None:
     rng = np.random.default_rng(3)
     a, b = _normal(rng), _normal(rng)
@@ -120,6 +121,7 @@ def test_two_samples_of_one_distribution_score_at_chance_inside_the_c2st_null() 
     assert _inside_null(comparison)
 
 
+@pytest.mark.slow
 def test_a_shifted_sample_is_told_apart_above_its_whole_c2st_null() -> None:
     rng = np.random.default_rng(4)
     a, b = _normal(rng), _normal(rng, shift=1.0)
@@ -137,6 +139,7 @@ def _comparisons_at(a: np.ndarray, b: np.ndarray, seed: int) -> list[float]:
     return values
 
 
+@pytest.mark.slow
 def test_one_generator_seed_gives_one_comparison() -> None:
     """Every draw comes from the generator: the shuffles, and the forest's and the folds' seeds."""
     rng = np.random.default_rng(5)

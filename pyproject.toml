@@ -73,5 +73,5 @@ testpaths = ["tests"]
 addopts = "-m 'not slow' --import-mode=importlib"
 pythonpath = ["."]
 markers = [
-    "slow: draws thousands of datasets (the proofs against mixedbench's registry); runs by `-m slow`",
+    "slow: takes a second or more; runs by `-m slow`",
 ]

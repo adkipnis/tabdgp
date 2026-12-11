@@ -24,7 +24,7 @@ git clone https://github.com/adkipnis/tabdgp
 cd tabdgp
 uv sync
 uv run pytest               # the fast tests
-uv run pytest -m slow       # the proofs against mixedbench's registry, once they exist
+uv run pytest -m slow       # the tests of a second or more
 ```
 
 ## Find your way
@@ -42,7 +42,7 @@ axis, outcome node) and the covariate terms it shares with metabeta's glossary.
 ## Pull requests
 
 - Branch off `main`, one change per pull request, linked to its issue.
-- Add a test with each change; mark a test that draws thousands of datasets `slow`.
+- Add a test with each change; mark a test of a second or more `slow`.
 - Run `uv run ruff format .` and `uv run pytest`. CI runs both.
 - Please follow the style [conventions](docs/conventions.md).
 - No AI slop allowed. If you use AI to assist you in coding (which you are welcome to), always

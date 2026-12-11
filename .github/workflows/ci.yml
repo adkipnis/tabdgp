@@ -1,6 +1,5 @@
-# Format and lint checks and the fast tests,
-# on three operating systems and on the oldest and newest supported Python;
-# the slow proofs run by hand or on the cluster (`uv run pytest -m slow`).
+# Format and lint checks, the fast tests and the slow ones,
+# on three operating systems and on the oldest and newest supported Python.
 name: CI
 
 # a change to the docs alone runs nothing, but the tests read the README and CITATION.cff
@@ -34,3 +33,4 @@ jobs:
       - run: uv run ruff format --check .
       - run: uv run ruff check .
       - run: uv run pytest -rs
+      - run: uv run pytest -rs -m slow
