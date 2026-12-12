@@ -145,7 +145,8 @@ After Ousterhout, *A Philosophy of Software Design*.
 ### Arrays and tensors
 
 - **Shapes:** commented inline on the line that returns them (`# (b, n, d)` for b datasets of n
-  rows and d columns), never in a docstring.
+  rows and d columns), never in a docstring, and left out where the line spells them out
+  (`np.full((b, n), np.nan)`).
 - **Reshaping:** `einops` where the package depends on it; never mutate a reused array in place.
 - **Vectorization:** broadcasting and advanced indexing, not loops; batch over datasets.
 - **Shape letters:** one lowercase letter per counted quantity, in shape comments and count
