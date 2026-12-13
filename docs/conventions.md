@@ -83,6 +83,7 @@ After Ousterhout, *A Philosophy of Software Design*.
   prefix.
 - **Directories:** `dir`, not `folder`.
 - **DataFrames:** `table` and `tables`, never `df` or `frame`.
+- **Rows:** a row is one observation of a dataset, never one dataset of a batch.
 - **Leading underscore:** a pipeline step, or anything no other module imports.
 
 ## Code
