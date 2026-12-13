@@ -299,6 +299,8 @@ Markdown meets the same bar as code: simple, read top to bottom.
   caveats that leave the result unchanged belong in the code or the issue.
 - **Sentences:** short and plain, one per line, `<br>` between them in a paragraph.
 - **Bullets:** a bold label and one fact; a second fact is a second bullet, never a `<br>`.
+- **Summaries:** a result's verdict and its reason, without the numbers its table or figure
+  shows, which the conclusion's table carries.
 <!-- end of shared conventions -->
 
 ## In tabdgp
