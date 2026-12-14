@@ -10,6 +10,8 @@ last heading. The [ADRs](adr) give the reasons behind the larger ones.
 - **CI:** `ruff format` (100 columns, single quotes) and `pytest`, the slow tests included.
 - **argparse:** blocks wrapped in `# fmt: off` / `# fmt: on`.
 - **Dependencies:** an issue before adding a heavyweight one.
+- **Language bar:** `.gitattributes` sets `*.ipynb linguist-detectable=false` where notebooks
+  exist, since their outputs outweigh the code in GitHub's language bar.
 
 ## Design
 
