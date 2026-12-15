@@ -1,8 +1,13 @@
+<h1>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/adkipnis/tabdgp/main/docs/logo/tabdgp-dark.png">
+    <img alt="TabDGP" src="https://raw.githubusercontent.com/adkipnis/tabdgp/main/docs/logo/tabdgp.png" width="350">
+  </picture>
+</h1>
+
 [![CI](https://github.com/adkipnis/tabdgp/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/adkipnis/tabdgp/actions/workflows/ci.yml)
 [![PyPI](https://img.shields.io/pypi/v/tabdgp)](https://pypi.org/project/tabdgp/)
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.23322845.svg)](https://doi.org/10.5281/zenodo.23322845)
-
-# TabDGP
 
 A data-generating process (DGP) for grouped and flat tables.
 
