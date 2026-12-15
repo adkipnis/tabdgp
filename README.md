@@ -37,8 +37,7 @@ generated it.
 pip install tabdgp
 ```
 
-Pin an exact version (e.g. `tabdgp==0.7.0`) and bump it on purpose: before 1.0, a release may
-change the dataset a key draws.
+Before 1.0, a release may change the dataset a key draws.
 
 ## Quickstart
 
