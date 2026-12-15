@@ -15,24 +15,21 @@ TabDGP simulates tabular datasets from a random structural causal model (SCM) an
 reproduce the quirks of real data. Each table comes with the graph and the settings that
 generated it.
 
-> **Alpha.** The SCM's defaults are round guesses, and `Glmm`'s are checked against real tables.
+> **Alpha.** The SCM's defaults are round guesses. `Glmm`'s defaults are tuned against real tables.
 
 ## Highlights
 
-- **Grouped or flat tables:** one to three grouping factors by default, nested or crossed, with
-  2 to 400 groups each, or none under `Scm.flat()`.
-- **Dependent or independent covariates:** `dependence='none'` draws each covariate from its
-  marginal alone, and `y` keeps its parents.
-- **Model-free outcome:** `y` is the SCM's last node, continuous, binary, categorical, ordered or
+- **Grouped or flat tables:** 1 - 3 grouping factors, nested or crossed, with 2 - 400 groups each (or none under `Scm.flat()`).
+- **Dependent covariates:** Dependence is induced by the DAG sampled structure. `dependence='none'` uses marginals instead.
+- **Model-free outcome:** `y` is the SCM's last node; continuous, binary, categorical, ordered or
   count.
-- **Model-based outcome:** `model_outcome` draws `y` from a generalized linear mixed model (GLMM)
-  on the covariates and returns its ground-truth parameters with their priors.
+- **Model-based outcome:** `model_outcome` draws `y` from a generalized linear mixed model (GLMM) and returns its priors and parameters.
 - **Likelihoods:** Gaussian, Bernoulli, Poisson, Student-t, negative binomial, latent-noise
-  Bernoulli, gamma and beta.
-- **Your own covariates:** `Covariates.from_pandas` reads a table for `model_outcome`, which gives
-  semi-synthetic data for oracle tests or power analysis.
-- **Reproducible draws:** a dataset is a pure function of its key (a seed and an index) and the
-  hyperprior, whatever batch or worker draws it.
+  Bernoulli, gamma and beta are supported.
+- **Your covariates:** `Covariates.from_pandas` reads a table for `model_outcome`, which gives
+  semi-synthetic data for oracle tests.
+- **Reproducibility:** a dataset is a pure function of its key (a seed and an index) and the
+  hyperprior.
 
 ## Install
 
