@@ -15,31 +15,26 @@ TabDGP simulates tabular datasets from a random structural causal model (SCM) an
 reproduce the quirks of real data. Each table comes with the graph and the settings that
 generated it.
 
-> **Alpha.** Release 0.7 draws grouped and flat tables with dependent or independent covariates
-> and an outcome `y`, from the SCM or from a model's outcome. The SCM's defaults are round guesses,
-> and `Glmm`'s are checked against real tables; the rest is planned below. Before 1.0, a release
-> may change the dataset a key draws.
+> **Alpha.** The SCM's defaults are round guesses, and `Glmm`'s are checked against real tables.
 
 ## Highlights
 
-- **Grouped or flat.** One to three grouping factors by default, nested or crossed, with 2 to
-  400 groups each. A covariate varies by row or is constant within the groups of one factor.
-  `Scm.flat()` draws none.
-- **White-box.** Each dataset carries its graph, latent nodes, column metadata and hyperparameters.
-- **Reproducible.** A dataset is a pure function of its key (a seed and an index) and the
+- **Grouped or flat tables:** one to three grouping factors by default, nested or crossed, with
+  2 to 400 groups each, or none under `Scm.flat()`.
+- **Covariates per row or per group:** each covariate varies by row or stays constant within the
+  groups of one factor.
+- **Dependent or independent covariates:** `dependence='none'` draws each covariate from its
+  marginal alone, and `y` keeps its parents.
+- **Model-free outcome:** `y` is the SCM's last node, continuous, binary, categorical, ordered or
+  count.
+- **Model-based outcome:** `model_outcome` draws `y` from a generalized linear mixed model (GLMM)
+  on the covariates and returns its ground-truth parameters with their priors.
+- **Likelihoods:** Gaussian, Bernoulli, Poisson, Student-t, negative binomial, latent-noise
+  Bernoulli, gamma and beta.
+- **Your own covariates:** `Covariates.from_pandas` reads a table for `model_outcome`, which gives
+  semi-synthetic data for oracle tests or power analysis.
+- **Reproducible draws:** a dataset is a pure function of its key (a seed and an index) and the
   hyperprior, whatever batch or worker draws it.
-- **Model-free outcome.** One node `y` is drawn by default as the last node of the SCM: continuous,
-  binary, categorical, ordered or count.
-- **Model-based outcome.** Instead of the SCM's node, `model_outcome` draws `y` from a
-  generalized linear mixed model (GLMM) on the covariates (e.g. `Glmm(family='bernoulli')`).
-  Supported likelihoods are Gaussian, Bernoulli, Poisson, Student-t, negative binomial,
-  latent-noise Bernoulli, Gamma, and Beta.
-  The true parameters are returned with the priors they were drawn from.
-- **Independent covariates.** `dependence='none'` draws each covariate from its marginal alone;
-  `y` keeps its parents.
-- **Bring your own covariates.** `Covariates.from_pandas` reads a table, and `model_outcome`
-  draws a model's outcome on it.
-  You can use this semi-synthetic data for oracle tests or power analysis.
 
 ## Install
 
@@ -53,7 +48,7 @@ change the dataset a key draws.
 ## Quickstart
 
 ```python
-from tabdgp import Glmm, Scm, draw_dataset, model_outcome
+from tabdgp import Scm, draw_dataset
 
 scm = Scm.grouped(rows=100, design_columns=5)
 dataset = draw_dataset(seed=0, index=0, scm=scm)  # the key: a seed and an index
@@ -61,11 +56,6 @@ unit = dict(zip(dataset.graph.names, dataset.graph.unit))  # per row, or per gro
 for name, column in dataset.metadata.items():
     values = dataset.columns[name][:3].round(2)
     print(f'{name:2} {column.type:11} per {unit[name]:3} {values}')
-glmm = Glmm(family='gaussian')
-outcome = model_outcome(seed=0, index=0, covariates=dataset.covariates, model=glmm)
-print(f'fixed: {" + ".join(outcome.fixed_terms)}')
-for factor, terms in outcome.random_terms.items():
-    print(f'random per {factor}: {" + ".join(terms)}')
 ```
 
 ```text
@@ -78,14 +68,10 @@ x2 continuous  per g2  [1.77 1.77 2.66]
 x3 binary      per row [0 0 1]
 x4 binary      per g2  [0 0 1]
 y  continuous  per row [0.76 0.62 0.93]
-fixed: intercept + x0 + x1 + x2 + x3 + x4
-random per g0: intercept + x2
-random per g1: intercept
-random per g2: intercept + x1
 ```
 
 An outcome `y` can also be sampled based on a model and the table's covariates.
-The built-in `Glmm` model also returns the drawn latent parameters.
+The built-in `Glmm` model also returns the drawn ground-truth parameters.
 
 ```python
 import pandas as pd
@@ -106,7 +92,7 @@ for term, beta in zip(outcome.fixed_terms, outcome.parameters.beta):
     print(f'{term:9} {beta:5.2f}')
 ```
 
-The true fixed effects:
+The ground-truth fixed effects:
 ```text
 intercept  2.63
 age       -0.00
@@ -117,10 +103,10 @@ books      0.30
 ## Planned
 
 - **Quirk axes:** group confounding, rare levels, ties, bounds, near dependence and more.
-- **Finetuning** the hyperprior's parameters to any batch of datasets, scored by
-  `tabdgp.fidelity` (`tabdgp[fidelity]`).
-  Group presets are tuned against [mixedbench](https://github.com/adkipnis/mixedbench).
-- **Within-group time and a binary treatment.**
+- **A fitted hyperprior:** the grouped preset fitted to
+  [MixedBench](https://github.com/adkipnis/mixedbench)'s real tables, and any preset to a batch of
+  datasets, scored by `tabdgp.fidelity` (`tabdgp[fidelity]`).
+- **Time and treatment:** within-group time and a binary treatment.
 
 ## Contributing
 
