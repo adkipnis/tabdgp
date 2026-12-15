@@ -21,8 +21,6 @@ generated it.
 
 - **Grouped or flat tables:** one to three grouping factors by default, nested or crossed, with
   2 to 400 groups each, or none under `Scm.flat()`.
-- **Covariates per row or per group:** each covariate varies by row or stays constant within the
-  groups of one factor.
 - **Dependent or independent covariates:** `dependence='none'` draws each covariate from its
   marginal alone, and `y` keeps its parents.
 - **Model-free outcome:** `y` is the SCM's last node, continuous, binary, categorical, ordered or
