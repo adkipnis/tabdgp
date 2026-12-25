@@ -30,7 +30,7 @@ The containment test returns the share of one sample inside the other's band.
    - there is one recipe and no classifier argument.
    - the caller's generator seeds the forest and the folds.
    - chance stays at 0.5 for any sample sizes, so the generated sample can be as large as the caller wants.
-   - BayesVet ranks a missing value below every observed one instead of at −1, which grows the same trees.
+   - the forest reads each axis's codes, a missing value at −1, since BayesVet refuses a missing value.
    - BayesVet is an optional dependency (`tabdgp[fidelity]`), which `fidelity` imports.
 5. `distances` computes the Wasserstein-1 distance per axis between the two samples' ranks, which is the area between their empirical distribution functions.
 6. Each statistic is tested against BayesVet's permutation null, `nulls.permutation_null` (2026-12-09):
