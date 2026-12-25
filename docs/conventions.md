@@ -7,9 +7,11 @@ last heading. The [ADRs](adr) give the reasons behind the larger ones.
 ## Tooling
 
 - **uv:** for all Python; `uv run` everything from the repository root, without `cd`.
-- **CI:** `ruff format` (100 columns, single quotes) and `pytest`.
+- **CI:** `ruff format` (100 columns, single quotes) and `pytest`, the slow tests included.
 - **argparse:** blocks wrapped in `# fmt: off` / `# fmt: on`.
 - **Dependencies:** an issue before adding a heavyweight one.
+- **Language bar:** `.gitattributes` sets `*.ipynb linguist-detectable=false` where notebooks
+  exist, since their outputs outweigh the code in GitHub's language bar.
 
 ## Design
 
@@ -23,7 +25,7 @@ After Ousterhout, *A Philosophy of Software Design*.
 - **One home per fact:** in code and docs, linked from everywhere else. A rule written twice (a
   truncation, an order, a loop's initial state) becomes one function, one named value or a call
   to the module that owns it.
-- **No utils module:** a helper two modules need lives in the module that owns its fact.
+- **Shared helpers:** a helper two modules need lives in `utils`.
 - **No pass-throughs:** call the target directly, not through a method that forwards its
   arguments unchanged.
 - **Pull complexity down:** the module absorbs the awkward case so callers stay simple; a fixed
@@ -83,6 +85,7 @@ After Ousterhout, *A Philosophy of Software Design*.
   prefix.
 - **Directories:** `dir`, not `folder`.
 - **DataFrames:** `table` and `tables`, never `df` or `frame`.
+- **Rows:** a row is one observation of a dataset, never one dataset of a batch.
 - **Leading underscore:** a pipeline step, or anything no other module imports.
 
 ## Code
@@ -95,8 +98,8 @@ After Ousterhout, *A Philosophy of Software Design*.
   community's convention (`np`, `pd`).
 - **Whole modules:** a module that names nothing by its caller (`likelihood.draw`) is imported
   whole, `from <package> import <module>`, so each call says whose it is.
-- **Packages:** `__init__.py` holds no code: it imports the public names from their modules and
-  lists them in `__all__`.
+- **Packages:** `__init__.py` holds no code and at most a one-line docstring: it imports the
+  public names from their modules and lists them in `__all__`.
 - **Modern typing:** `X | Y`, built-in generics, `from __future__ import annotations`.
 - **Fixed options:** `Literal[...]`, a type alias once it repeats.
 - **Config models:** Pydantic, rejecting unknown fields (`extra='forbid'`).
@@ -145,12 +148,14 @@ After Ousterhout, *A Philosophy of Software Design*.
 ### Arrays and tensors
 
 - **Shapes:** commented inline on the line that returns them (`# (b, n, d)` for b datasets of n
-  rows and d columns), never in a docstring.
+  rows and d columns), never in a docstring, and left out where the line spells them out
+  (`np.full((b, n), np.nan)`).
 - **Reshaping:** `einops` where the package depends on it; never mutate a reused array in place.
 - **Vectorization:** broadcasting and advanced indexing, not loops; batch over datasets.
-- **Shape letters:** one lowercase letter per counted quantity, in shape comments and count
-  variables: `b` datasets (the batch), `n` rows, `m` groups, `s` draws, `d` columns or fixed
-  effects, `q` random effects, `p` model parameters, `k` a categorical column's levels. No
+- **Shape letters:** one lowercase letter per counted quantity that recurs across modules and
+  reads clearly, in shape comments and count variables: `b` datasets (the batch), `n` rows, `m`
+  groups, `s` draws, `d` columns or fixed effects, `q` random effects, `p` model parameters, `k`
+  a categorical column's levels. Any other count takes a short name (`chunk`, `levels`). No
   letter counts two quantities; a repository lists its own letters in its part. A name a file
   format or outside convention fixes (Stan's `N` and `J`, a file's `K` column) keeps its
   spelling.
@@ -186,12 +191,13 @@ Prior             draws fixed effects and variance components
 - **Banners:** `# ====` for globals, classes and main, `# ----` for subsections, named in plain
   words, plus one comment line on why the section exists if neither the name nor a class
   docstring below says it.
-- **Order:** the constants, aliases and data classes the steps use come first, each after any
-  function it is built from. Then the classes and public functions bottom up, each after the ones
-  it uses, and each followed by the steps it calls in run order, under a `# ----` banner naming
-  the pipeline or its stage (`url -> archive -> tree`). A step two public functions call follows
-  its first caller, or, in a module without a pipeline, joins the other shared steps under their
-  own banner after the public functions.
+- **Order:** the constants, aliases and data classes several steps use come first, each after any
+  function it is built from, but a data class that one function returns sits just before it.
+  Then the classes and public functions bottom up, each after the ones it uses, and each followed
+  by the steps it calls in run order, under a `# ----` banner naming the pipeline or its stage
+  (`url -> archive -> tree`). A step two public functions call follows its first caller, or, in a
+  module without a pipeline, joins the other shared steps under their own banner after the public
+  functions.
 - **Scripts:** `__main__` reads as the run's table of contents; for a pipeline class it creates
   the class and calls its steps (`puller = Puller(); puller.get_survset(); ...; puller.flush()`).
 
@@ -199,8 +205,8 @@ Prior             draws fixed effects and variance components
 
 - **Sentences:** short and plain, one idea each, with a subject and a verb. Comments start in
   lower case; docstrings are capitalized.
-- **Line breaks:** a sentence that continues the previous one runs on in its line, and a new idea
-  starts a new line. A line breaks between phrases, within the column limit.
+- **Line breaks:** a docstring parts its ideas into paragraphs, and the sentences of a paragraph
+  run on. A line breaks between phrases, within the column limit.
 - **Docstrings:** only where behavior or design is not obvious: one or two plain sentences that
   start with what the function does or returns and leave out what the code shows, never a chain
   of `;` clauses. Detail goes into inline comments that say why.
@@ -231,6 +237,9 @@ Prior             draws fixed effects and variance components
 - **Tables:** cases of one check are one parametrized table, each case's reason in its id.
 - **Cross-checks:** names listed in two modules (a `Literal`, a catalog, a table's columns) are
   checked against each other by a test, never at import.
+- **Slow tests:** a test of a second or more is marked `slow`, which a plain `pytest` deselects
+  (`addopts = "-m 'not slow'"`) and CI runs with `-m slow`. A test that needs the cluster's data
+  or compute is marked `cluster` instead, deselected alike, and runs there.
 - **Coverage:** no gate.
 
 ## Docs
@@ -293,6 +302,8 @@ Markdown meets the same bar as code: simple, read top to bottom.
   caveats that leave the result unchanged belong in the code or the issue.
 - **Sentences:** short and plain, one per line, `<br>` between them in a paragraph.
 - **Bullets:** a bold label and one fact; a second fact is a second bullet, never a `<br>`.
+- **Summaries:** a result's verdict and its reason, without the numbers its table or figure
+  shows, which the conclusion's table carries.
 <!-- end of shared conventions -->
 
 ## In tabdgp
@@ -330,7 +341,7 @@ fidelity, summary (imported by nothing in src/)
 | `outcome` | what the SCM or a model returns: `Outcome` (the columns it writes and their metadata, a model's subclass adding its ground truth), what it guarantees, `Model`, and a model's outcome through `run_model`: a study's model called and its result checked at the covariates' rows, or the GLM or GLMM drawn (a GLMM only on covariates with a factor), on the covariates' design matrix, each factor's random terms within its budget, η, a deviation only on covariates with a score, and `GlmOutcome` or `GlmmOutcome`, holding y's family, link and shape, the prior and the parameters, with the parameters' raw-scale views | dataset, summary, the package's `__init__` |
 | `dataset` | the pipeline and its output: the key's seed sequence and its generator, threaded through the modules in a fixed order, the grouping before the graph, nodes joined to columns by name, every column and latent node broadcast to the rows last, and what one draw returns, its covariates with the score and the SCM's outcome, its columns the grouping factors first and y last, with the view `to_pandas`; `model_outcome`, a model's outcome on drawn or given covariates from the key's first child stream | the package's `__init__` |
 | `summary` | how a table becomes its summary vector, a real table like a drawn one: the axes by name and in order (the sizes, each type's shape statistics, the relations, y's), a statistic per column as its median and maximum over the columns of one type, a pair's relation (\|ρ\| on ranks, η of the ranks over a categorical's levels, Cramér's V), a column's pile at a bound (its larger end's share beyond 1/u), the condition index with each covariate as its span, the leverage (Mardia's kurtosis of the continuous and count columns' normal scores), NaN where a table cannot show an axis | the caller, outside `src/` |
-| `fidelity` | how two samples of summary vectors are compared: pooled ranks (missing value coded as −1), the permutation null, random-forest C2ST, Wasserstein-1 distance over ranks per axis, containment bands; how paired draws are compared with their real table: its rank among them per axis (the recall), a table's reach (its mean distance to the nearest real tables of other sources, each axis ranked among them, an axis only one of two tables shows at 1) and the share of draws within their real table's reach (the precision) | the caller, outside `src/` |
+| `fidelity` | how two samples of summary vectors are compared: pooled ranks (missing value coded as −1), BayesVet's random-forest C2ST and permutation null, Wasserstein-1 distance over ranks per axis, containment bands; how paired draws are compared with their real table: its rank among them per axis (the recall), a table's reach (its mean distance to the nearest real tables of other sources, each axis ranked among them, an axis only one of two tables shows at 1) and the share of draws within their real table's reach (the precision) | the caller, outside `src/` |
 
 ### Changing code
 

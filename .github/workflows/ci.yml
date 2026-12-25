@@ -1,12 +1,19 @@
-# Format and lint checks and the fast tests,
-# on three operating systems and on the oldest and newest supported Python;
-# the slow fidelity checks run by hand or on the cluster (`uv run pytest -m slow`).
+# Format and lint checks, the fast tests and the slow ones,
+# on three operating systems and on the oldest and newest supported Python.
 name: CI
 
+# a change to the docs alone runs nothing, but the tests read the README and CITATION.cff
 on:
   push:
     branches: [main]
+    paths-ignore: ['docs/**', 'CONTEXT.md', 'CONTRIBUTING.md']
   pull_request:
+    paths-ignore: ['docs/**', 'CONTEXT.md', 'CONTRIBUTING.md']
+
+# a new push cancels the branch's older runs, which would only wait for runners
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   test:
@@ -26,3 +33,4 @@ jobs:
       - run: uv run ruff format --check .
       - run: uv run ruff check .
       - run: uv run pytest -rs
+      - run: uv run pytest -rs -m slow

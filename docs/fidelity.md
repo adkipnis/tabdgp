@@ -9,7 +9,7 @@ They check the flat preset so far, and run by `uv run pytest -m slow` in a few m
 
 ## Real tables
 
-- **Source:** the flat sample of mixedbench 1.0.15.
+- **Source:** the flat sample of mixedbench 1.0.18.
 - **Measure:** one summary vector per table by `tabdgp.summary`, for real and drawn tables alike.
 - **Split:** half the sources to fit the hyperprior on and half to check it, by a fixed seed.
 - **Checked:** the tables of the second half whose sizes the defaults draw.

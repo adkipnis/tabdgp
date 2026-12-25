@@ -177,11 +177,9 @@ def test_the_schema_check_fails_only_on_its_named_gaps() -> None:
     drawn = flat.draw_schemas()
     rng = np.random.default_rng(flat.SEED)
     # the distances alone, without their null
-    comparisons = fidelity.distances(
-        inside[flat.MIX].to_numpy(), drawn[flat.MIX].to_numpy(), rng, 0
-    )
-    for axis, comparison in zip(flat.MIX, comparisons):
-        if comparison.statistic > flat.SCHEMA_DISTANCE:
+    comparison = fidelity.distances(inside[flat.MIX].to_numpy(), drawn[flat.MIX].to_numpy(), rng, 0)
+    for axis, distance in zip(flat.MIX, comparison.statistic):
+        if distance > flat.SCHEMA_DISTANCE:
             failing.add(axis)
     assert failing == set(NAMED_GAPS['schema'])
 

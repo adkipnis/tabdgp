@@ -58,7 +58,7 @@ A dataset never holds a model's outcome.
 | the table | pandas, a dependency | pandas as an extra, JSON |
 
 1. **The covariates:**
-   - A view (`Dataset.toCovariates()`) rebuilds what a field holds once.
+   - A view (`Dataset.to_covariates()`) rebuilds what a field holds once.
    - The score alone (`Dataset.y_score`) makes `model_outcome` take a `Dataset` too, a union input that hides the conversion, and a `Dataset` read from a table would fake most of its fields (no graph, latent nodes or resolved hyperprior).
    - On the outcome, they would be carried by every study's model, and `'none'` would still need them on the dataset.
 2. **Where a model runs:**
@@ -72,17 +72,17 @@ A dataset never holds a model's outcome.
    - A GLMM with `random_effects = 0` contradicts the glossary, and its type lets a user write the zero by accident.
 6. **The design matrix:**
    - On the dataset, a table's covariates would lack it, though the glossary derives it from the covariates alone.
-   - Codes as floats (`toNumpy()`) hide the coding the design matrix states.
+   - Codes as floats (`to_numpy()`) hide the coding the design matrix states.
 7. **The outcome:**
    - Dicts (`model`, `truth`, `context`) have no checks at construction, and string keys a consumer (a package that trains on the datasets) has to know.
 8. **y's family and shape:**
    - On the `Prior`, they would mix the model's specification into a prior over its parameters.
    - The resolved config on the outcome carries every field a fitter does not need.
 9. **A model's outcome:**
-   - Swapped into the dataset (`dataset.withOutcome(outcome)`), its record would say `outcome_source='scm'` above a GLMM's y.
+   - Swapped into the dataset (`dataset.with_outcome(outcome)`), its record would say `outcome_source='scm'` above a GLMM's y.
 10. **The table:**
    - pandas as an extra cannot serve `from_pandas`, which is on the main path.
-   - JSON (JavaScript Object Notation, `toDict`) has no caller, since a dataset is never written to a file and a fitter in R reads `to_pandas()` from parquet (a columnar file format) more easily than JSON's lists.
+   - JSON (JavaScript Object Notation, `to_dict`) has no caller, since a dataset is never written to a file and a fitter in R reads `to_pandas()` from parquet (a columnar file format) more easily than JSON's lists.
 
 ## Consequences
 

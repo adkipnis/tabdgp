@@ -1,6 +1,6 @@
 [project]
 name = "tabdgp"
-version = "0.6.0"
+version = "0.7.0"
 description = "A data-generating process for grouped and flat tables, to be matched to a registry of real tables"
 readme = "README.md"
 license = "Apache-2.0"
@@ -28,7 +28,7 @@ Issues = "https://github.com/adkipnis/tabdgp/issues"
 
 [project.optional-dependencies]
 fidelity = [
-    "scikit-learn>=1.8,<2",
+    "bayesvet>=0.7",
 ]
 
 [dependency-groups]
@@ -43,7 +43,7 @@ experiments = [
     "matplotlib>=3.11.2",
 ]
 registry = [
-    "mixedbench==1.0.15",  # the registry's designs and lme4's refits, never imported by src/
+    "mixedbench==1.0.18",  # the registry's designs and lme4's refits, never imported by src/
 ]
 tabicl = [
     "tabicl==2.2.0",  # its prior as an arm of experiments/fidelity, never imported by src/
@@ -53,6 +53,11 @@ tabicl = [
 [build-system]
 requires = ["hatchling>=1.27"]  # PEP 639 license expression and license files
 build-backend = "hatchling.build"
+
+[tool.uv]
+override-dependencies = [
+    "bayesvet>=0.7",  # mixedbench 1.0.18 caps it below 0.2 but never imports it
+]
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/tabdgp"]
@@ -77,5 +82,5 @@ testpaths = ["tests"]
 addopts = "-m 'not slow' --import-mode=importlib"
 pythonpath = ["."]
 markers = [
-    "slow: draws thousands of datasets (the fidelity checks against real tables); runs by `-m slow`",
+    "slow: takes a second or more; runs by `-m slow`",
 ]

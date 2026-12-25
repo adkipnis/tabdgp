@@ -1,4 +1,4 @@
-"""flat.py compares what `Scm.flat()` draws with the real flat tables of mixedbench 1.0.15 (#93).
+"""flat.py compares what `Scm.flat()` draws with the real flat tables of mixedbench 1.0.18 (#93).
 
 Each real table is prepared (preparation.py) and measured into its summary vector.
 Each arm then draws 39 datasets at the real table's schema, measured the same way,
@@ -147,9 +147,9 @@ def measure(cache: Path, large: bool) -> None:
 def _split_sources() -> dict[str, Part]:
     """Half the sources to each part, so that no source's tables are in both."""
     from mixedbench import registry
-    from mixedbench.registry.row import readCsv
+    from mixedbench.registry.row import read_csv
 
-    flat = readCsv(registry.path('flat.csv'))
+    flat = read_csv(registry.path('flat.csv'))
     sources = sorted(set(flat['source']))
     rng = np.random.default_rng(SEED)
     shuffled = rng.permutation(sources)
@@ -166,12 +166,12 @@ def _prepare_tables(cache: Path) -> Iterator[tuple[int, dict, Prepared | Reason]
     # so that the slow tests import this module without it
     from mixedbench import registry
     from mixedbench.datasets import Loader
-    from mixedbench.registry.row import readCsv
+    from mixedbench.registry.row import read_csv
 
     loader = Loader(cache)
     sources = registry.sources()
-    flat = readCsv(registry.path('flat.csv'))
-    responses = readCsv(registry.path('flat_response_statistics.csv'))
+    flat = read_csv(registry.path('flat.csv'))
+    responses = read_csv(registry.path('flat_response_statistics.csv'))
     response_types = {}
     for response in responses.to_dict('records'):
         response_types[response['source'], response['object']] = response['response_type']
@@ -445,11 +445,9 @@ def _record_distances(
     cell: dict,
 ) -> list[dict]:
     """The distance per axis between two samples, and its p-value."""
-    comparisons = fidelity.distances(a, b, rng, PERMUTATIONS)
-    statistics = [comparison.statistic for comparison in comparisons]
-    p_values = [comparison.p_value for comparison in comparisons]
-    records = _record_axes(statistic, cell, axes, statistics)
-    records += _record_axes(f'{statistic}_p', cell, axes, p_values)
+    comparison = fidelity.distances(a, b, rng, PERMUTATIONS)
+    records = _record_axes(statistic, cell, axes, comparison.statistic)
+    records += _record_axes(f'{statistic}_p', cell, axes, comparison.p_value)
     return records
 
 
