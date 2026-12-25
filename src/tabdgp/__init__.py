@@ -1,7 +1,7 @@
 """TabDGP, a data-generating process for grouped and flat tables."""
 
 from tabdgp.covariates import Covariates
-from tabdgp.dataset import Dataset, drawDataset, modelOutcome
+from tabdgp.dataset import Dataset, draw_dataset, model_outcome
 from tabdgp.field import (
     Beta,
     Dirichlet,
@@ -27,6 +27,6 @@ __all__ = [
     'Scm',
     'Uniform',
     'UniformInt',
-    'drawDataset',
-    'modelOutcome',
+    'draw_dataset',
+    'model_outcome',
 ]

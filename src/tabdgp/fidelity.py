@@ -9,16 +9,16 @@ A table's reach is measured on ranks among the real tables of other sources.
 pipeline:
 ---------
 two samples, (s, p) each
--> each axis coded on the pooled ranks (a missing value at −1)        _rankPooled
+-> each axis coded on the pooled ranks (a missing value at −1)        _rank_pooled
 -> the statistic on the samples' labels                               c2st, distances
--> the same statistic on shuffled labels (its null)                   _drawNull
+-> the same statistic on shuffled labels (its null)                   _draw_null
 -> the share of one sample inside the other's band                    containment
 
 real tables (t, p) and their paired draws (t, s, p)
--> each real table's rank among its draws, per axis                   recall, _rankPaired
+-> each real table's rank among its draws, per axis                   recall, _rank_paired
 -> each table's reach, each axis ranked among the real tables
-   of other sources                                                   precision, _measureReach
--> the share of the draws within their real table's reach             _rankPaired
+   of other sources                                                   precision, _measure_reach
+-> the share of the draws within their real table's reach             _rank_paired
 """
 
 from __future__ import annotations
@@ -113,7 +113,7 @@ def c2st(
     from sklearn.ensemble import RandomForestClassifier
     from sklearn.model_selection import StratifiedKFold, cross_val_score
 
-    def scoreForest(ranks: np.ndarray, labels: np.ndarray) -> float:
+    def score_forest(ranks: np.ndarray, labels: np.ndarray) -> float:
         forest = RandomForestClassifier(random_state=int(rng.integers(2**32)))
         folds = StratifiedKFold(n_splits=5, shuffle=True, random_state=int(rng.integers(2**32)))
         scores = cross_val_score(
@@ -121,11 +121,11 @@ def c2st(
         )
         return float(scores.mean())
 
-    statistic, null = _drawNull(scoreForest, a, b, rng, permutations)
+    statistic, null = _draw_null(score_forest, a, b, rng, permutations)
     return Comparison(statistic=statistic, null=null)
 
 
-def _drawNull(
+def _draw_null(
     score: Callable[[np.ndarray, np.ndarray], float | np.ndarray],
     a: np.ndarray,
     b: np.ndarray,
@@ -135,7 +135,7 @@ def _drawNull(
     """The score on the samples' labels, and its null
     (the score on shuffled labels, the ranks unchanged).
     """
-    ranks, labels = _rankPooled(a, b)
+    ranks, labels = _rank_pooled(a, b)
     statistic = score(ranks, labels)
     null = np.empty((permutations, *np.shape(statistic)))  # (permutations,) or (permutations, p)
     for permutation in range(permutations):
@@ -144,19 +144,19 @@ def _drawNull(
     return statistic, null
 
 
-def _rankPooled(a: np.ndarray, b: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+def _rank_pooled(a: np.ndarray, b: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     """Ranks all values per axis by (r − 1/2)/N,
     where r is a value's rank among the N observed values of both samples.
     Tied values get their average rank. Missingness is denoted with −1.
     """
     pooled = np.concatenate([a, b])  # (s, p)
     labels = np.repeat([0, 1], [len(a), len(b)])  # (s,)
-    ranks = _rankAmong(pooled, pooled)  # (s, p)
+    ranks = _rank_among(pooled, pooled)  # (s, p)
     ranks[np.isnan(ranks)] = -1.0
     return ranks, labels
 
 
-def _rankAmong(values: np.ndarray, reference: np.ndarray) -> np.ndarray:
+def _rank_among(values: np.ndarray, reference: np.ndarray) -> np.ndarray:
     """Each value's share of the reference's values below it, per axis (a tie counts half).
     It is NaN where the value is missing or the reference shows no value on its axis.
     """
@@ -183,7 +183,7 @@ def distances(
 ) -> tuple[Comparison, ...]:
     """The Wasserstein-1 distance per axis between two samples' ranks."""
     # the distances (p,) and their null (permutations, p)
-    statistics, null = _drawNull(_measureWasserstein, a, b, rng, permutations)
+    statistics, null = _draw_null(_measure_wasserstein, a, b, rng, permutations)
     comparisons = []
     for statistic, axis_null in zip(statistics, null.T):
         comparison = Comparison(statistic=float(statistic), null=axis_null)
@@ -191,7 +191,7 @@ def distances(
     return tuple(comparisons)
 
 
-def _measureWasserstein(ranks: np.ndarray, labels: np.ndarray) -> np.ndarray:
+def _measure_wasserstein(ranks: np.ndarray, labels: np.ndarray) -> np.ndarray:
     """The area between two samples' empirical distribution functions (separately per axis)."""
     order = np.argsort(ranks, axis=0)  # (s, p)
     ordered_ranks = np.take_along_axis(ranks, order, axis=0)  # (s, p)
@@ -214,7 +214,7 @@ def containment(
     """The share of `sample`'s rows inside `reference`'s percentile `band` per axis.
     It compares two unpaired samples (paired draws are read by `recall` and `precision`).
     """
-    ranks, labels = _rankPooled(sample, reference)
+    ranks, labels = _rank_pooled(sample, reference)
     sample_ranks = ranks[labels == 0]  # (s, p)
     reference_ranks = ranks[labels == 1]  # (s, p)
     # the band ends at observed values ('nearest') -> ranks and raw values agree on which rows are inside
@@ -232,11 +232,11 @@ def containment(
 
 def recall(real: np.ndarray, draws: np.ndarray) -> Recall:
     """Ranks each real table (t, p) among its own draws (t, s, p), per axis."""
-    ranks = _rankPaired(real, draws)
+    ranks = _rank_paired(real, draws)
     return Recall(ranks=ranks)
 
 
-def _rankPaired(real: np.ndarray, draws: np.ndarray) -> np.ndarray:
+def _rank_paired(real: np.ndarray, draws: np.ndarray) -> np.ndarray:
     """A real value's rank is the share of its draws below it (a tied draw counts half)."""
     value = real[:, None]  # (t, 1, p)
     below = np.sum(draws < value, axis=1)  # (t, p)
@@ -276,18 +276,18 @@ def precision(
     for table in range(t):
         others = real[sources != sources[table]]  # (others, p)
         pair = np.concatenate([real[[table]], draws[table]])  # (1 + s, p)
-        reaches[table] = _measureReach(pair, others, neighbors)
+        reaches[table] = _measure_reach(pair, others, neighbors)
     # a draw within reach lies below its real table on the reach, read as a single axis
-    per_table = _rankPaired(reaches[:, :1], reaches[:, 1:, None])[:, 0]
+    per_table = _rank_paired(reaches[:, :1], reaches[:, 1:, None])[:, 0]
     return Precision(per_table=per_table)
 
 
-def _measureReach(tables: np.ndarray, others: np.ndarray, neighbors: int) -> np.ndarray:
+def _measure_reach(tables: np.ndarray, others: np.ndarray, neighbors: int) -> np.ndarray:
     """Each table's mean distance to its nearest `others`
     (a distance is the mean absolute difference over the axes, each ranked among the `others`).
     """
-    codes = _rankAmong(tables, others)  # (tables, p)
-    other_codes = _rankAmong(others, others)  # (others, p)
+    codes = _rank_among(tables, others)  # (tables, p)
+    other_codes = _rank_among(others, others)  # (others, p)
     gaps = np.abs(codes[:, None] - other_codes[None])  # (tables, others, p)
     # an axis only one of two tables shows costs the largest gap between two ranks,
     # and an axis neither shows costs 0

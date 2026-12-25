@@ -13,7 +13,7 @@ from pydantic import ValidationError
 from tabdgp.column import Column, Grouping, assign
 from tabdgp.graph import Graph, connect
 from tabdgp.scm import Scm
-from tests.fixtures.build import columnsOf, graphOf, groupingOf, point
+from tests.fixtures.build import columns_of, graph_of, grouping_of, point
 
 
 @pytest.mark.parametrize(('child', 'parent'), [(0, 1), (1, 1)], ids=['above', 'on'])
@@ -22,7 +22,7 @@ def test_a_parent_on_or_above_the_diagonal_fails(child: int, parent: int) -> Non
     parents = [[], []]
     parents[child].append(parent)
     with pytest.raises(ValidationError):
-        graphOf(parents)
+        graph_of(parents)
 
 
 # x0 -> x1 -> x2: a root, a linear node and an MLP node, each with exactly the fields it draws
@@ -163,7 +163,7 @@ def test_a_node_at_an_unknown_unit_fails(change: dict) -> None:
         Graph(**GROUPED | change)
 
 
-def _parentsOf(*edges: tuple[int, int]) -> np.ndarray:
+def _parents_of(*edges: tuple[int, int]) -> np.ndarray:
     """(3, 3) bool: the adjacency of three nodes with the given (child, parent) edges."""
     parents = np.zeros((3, 3), dtype=bool)
     for child, parent in edges:
@@ -174,18 +174,18 @@ def _parentsOf(*edges: tuple[int, int]) -> np.ndarray:
 FACTOR_EDGES = [
     pytest.param(
         {
-            'parents': _parentsOf((1, 0), (2, 1)),
+            'parents': _parents_of((1, 0), (2, 1)),
             'mechanism': [None, 'linear', 'linear'],
             'noise_scale': [None, 0.1, 0.1],
         },
         id='a parent of a group-level node',
     ),
-    pytest.param({'parents': _parentsOf((2, 0), (2, 1))}, id='a parent of a row-unit node'),
+    pytest.param({'parents': _parents_of((2, 0), (2, 1))}, id='a parent of a row-unit node'),
     pytest.param(
         {
             'names': ['g0', 'g1', 'x2'],
             'unit': ['g0', 'g1', 'row'],
-            'parents': _parentsOf((1, 0)),
+            'parents': _parents_of((1, 0)),
             'mechanism': [None, 'linear', None],
             'noise_scale': [None, 0.1, None],
         },
@@ -209,7 +209,7 @@ FACTOR_UNITS = [
         {
             'names': ['g0', 'g1', 'x2'],
             'unit': ['g0', 'g0', 'row'],
-            'parents': _parentsOf(),
+            'parents': _parents_of(),
             'mechanism': [None] * 3,
             'noise_scale': [None] * 3,
         },
@@ -250,7 +250,7 @@ MISSING_PARTS = [
     pytest.param({'group_factor': [None] * 3}, id='a row-unit node without a group factor'),
     pytest.param(
         {
-            'parents': _parentsOf(),
+            'parents': _parents_of(),
             'mechanism': [None] * 3,
             'noise_scale': [None] * 3,
             'group_share': [None] * 3,
@@ -288,7 +288,7 @@ OUT_OF_ORDER = [
     pytest.param(
         {
             'unit': ['g0', 'row', 'g0'],
-            'parents': _parentsOf(),
+            'parents': _parents_of(),
             'mechanism': [None] * 3,
             'noise_scale': [None] * 3,
             'group_share': [None, 0.3, None],
@@ -301,7 +301,7 @@ OUT_OF_ORDER = [
         {
             'names': ['x0', 'g1', 'x2'],
             'unit': ['g1', 'g1', 'row'],
-            'parents': _parentsOf((2, 0)),
+            'parents': _parents_of((2, 0)),
             'group_factor': [None, None, 'g1'],
         },
         id='a factor after another node',
@@ -321,7 +321,7 @@ def test_units_out_of_order_fail(change: dict) -> None:
 # connect carries whatever names the plan gives it; letters show that it mints none of its own,
 # skipping g and z, the prefixes of grouping factors and latent nodes
 OBSERVED = list('abcdefhijk')
-FLAT = groupingOf([])
+FLAT = grouping_of([])
 
 
 def _connect(
@@ -334,8 +334,8 @@ def _connect(
     """A graph over a plan of continuous columns, with y under the SCM, else without y."""
     rng = np.random.default_rng(seed)
     source = {'outcome_source': 'scm' if with_y else 'none'}
-    resolved = Scm(**source | overrides).resolveDataset(rng)
-    columns = columnsOf(OBSERVED[:observed_nodes])
+    resolved = Scm(**source | overrides).resolve_dataset(rng)
+    columns = columns_of(OBSERVED[:observed_nodes])
     return connect(resolved, grouping, columns, rng)
 
 
@@ -356,7 +356,7 @@ def test_connect_on_a_flat_grouping_is_spec_1s_graph() -> None:
 
 
 # g1 nests in g0, g2 is crossed with both; connect reads the factors and their chains, not the codes
-GROUPING = groupingOf(
+GROUPING = grouping_of(
     [[0, 0, 1, 1], [0, 1, 2, 3], [0, 1, 0, 1]],
     nests_in=[None, 'g0', None],
 )
@@ -376,7 +376,7 @@ def test_connect_puts_the_grouping_factors_first_and_a_node_at_every_unit() -> N
     assert units_seen == set(UNITS)
 
 
-def _latentAt(graph: Graph, unit: str) -> list[bool]:
+def _latent_at(graph: Graph, unit: str) -> list[bool]:
     """The latent mask of the nodes at one unit, in the graph's order, the g nodes left out."""
     return [bool(graph.latent[j]) for j in range(3, len(graph.names)) if graph.unit[j] == unit]
 
@@ -388,7 +388,7 @@ def test_latent_nodes_precede_observed_ones_within_a_unit() -> None:
     for seed in range(20):
         graph = _connect(seed, 8, GROUPING, latent_nodes=4)
         for unit in UNITS:
-            assert _latentAt(graph, unit) == sorted(_latentAt(graph, unit), reverse=True)
+            assert _latent_at(graph, unit) == sorted(_latent_at(graph, unit), reverse=True)
         latent_names = [name for name in graph.names if name.startswith('z')]
         assert latent_names == ['z0', 'z1', 'z2', 'z3']
 
@@ -407,7 +407,7 @@ READS = {
 }
 
 
-def _unitPairs(graph: Graph) -> set[tuple[str, str]]:
+def _unit_pairs(graph: Graph) -> set[tuple[str, str]]:
     """The (child's unit, parent's unit) of every edge."""
     child, parent = np.nonzero(graph.parents)
     return {(graph.unit[j], graph.unit[i]) for j, i in zip(child, parent)}
@@ -429,8 +429,8 @@ def test_no_edge_crosses_out_of_a_chain() -> None:
             edge_offset=30.0,
             hub_scale=0.0,
         )
-        assert _unitPairs(graph) <= READS
-        pairs_seen |= _unitPairs(graph)
+        assert _unit_pairs(graph) <= READS
+        pairs_seen |= _unit_pairs(graph)
     assert pairs_seen == READS
 
 
@@ -484,7 +484,7 @@ def test_group_level_share_1_puts_every_node_at_a_factor_and_0_at_the_row() -> N
         assert within_group.unit[3:] == ['row'] * 11
 
 
-def _rowShares(graph: Graph) -> list[float]:
+def _row_shares(graph: Graph) -> list[float]:
     """The group shares of the row-unit nodes, in the graph's order."""
     return [share for share, unit in zip(graph.group_share, graph.unit) if unit == 'row']
 
@@ -492,7 +492,7 @@ def _rowShares(graph: Graph) -> list[float]:
 def test_every_row_unit_node_draws_its_own_group_share() -> None:
     """Real tables mix strongly and weakly confounded columns, so the nodes of one dataset differ."""
     graph = _connect(0, 8, GROUPING, latent_nodes=3, group_level_share=0.5)
-    shares = _rowShares(graph)
+    shares = _row_shares(graph)
     assert len(shares) >= 2
     assert len(set(shares)) == len(shares)
     assert all(0 <= share <= 1 for share in shares)
@@ -502,7 +502,7 @@ def test_a_point_group_share_gives_every_row_unit_node_its_value() -> None:
     """A study that wants one confounding strength for the whole dataset passes it as a point."""
     graph = _connect(0, 8, GROUPING, latent_nodes=3, group_share=0.25)
     assert graph.unit.count('row') >= 1
-    assert _rowShares(graph) == [0.25] * graph.unit.count('row')
+    assert _row_shares(graph) == [0.25] * graph.unit.count('row')
 
 
 def test_group_factor_is_drawn_among_the_factors() -> None:
@@ -639,7 +639,7 @@ def test_a_column_with_more_levels_than_its_factors_groups_stays_at_the_row() ->
     """A group-level column takes one value per group, so it shows at most m of its levels;
     one with more would leave a level no row has, an all-zero dummy column.
     """
-    grouping = groupingOf([[0, 0, 1, 1, 2, 2]])  # one factor of 3 groups
+    grouping = grouping_of([[0, 0, 1, 1, 2, 2]])  # one factor of 3 groups
     alpha = {'level_alpha': 1.0}
     columns = {
         'a': Column(type='binary', levels=2, parameters=alpha),
@@ -648,7 +648,7 @@ def test_a_column_with_more_levels_than_its_factors_groups_stays_at_the_row() ->
     }
     for seed in range(10):
         rng = np.random.default_rng(seed)
-        resolved = Scm(group_level_share=1.0).resolveDataset(rng)
+        resolved = Scm(group_level_share=1.0).resolve_dataset(rng)
         graph = connect(resolved, grouping, columns, rng)
         unit = dict(zip(graph.names, graph.unit))
         assert [unit['a'], unit['b'], unit['c']] == ['g0', 'g0', 'row']
@@ -660,15 +660,15 @@ def test_the_units_a_graph_accepts_are_the_groupings_factors_and_the_row() -> No
     """
     for seed in range(20):
         rng = np.random.default_rng(seed)
-        resolved = Scm.grouped(rows=200).resolveDataset(rng)
+        resolved = Scm.grouped(rows=200).resolve_dataset(rng)
         grouping = assign(resolved, rng)
-        graph = connect(resolved, grouping, columnsOf(OBSERVED[:5]), rng)
+        graph = connect(resolved, grouping, columns_of(OBSERVED[:5]), rng)
         factors = [name for name in graph.names if name.startswith('g')]
-        assert [*factors, 'row'] == grouping.traceChain('row')
+        assert [*factors, 'row'] == grouping.trace_chain('row')
 
 
 # one factor of two groups; seed 2 puts nodes at both units and draws both families
-ONE_FACTOR = groupingOf([[0, 0, 1, 1]])
+ONE_FACTOR = grouping_of([[0, 0, 1, 1]])
 
 
 def test_connect_without_y_is_spec_22s_graph() -> None:
@@ -698,9 +698,9 @@ def test_y_is_drawn_under_every_grouping(seed: int, factors: int) -> None:
     scm = Scm.grouped(
         rows=100, factors=factors, group_level_share=1.0, edge_offset=30.0, hub_scale=0.0
     )
-    resolved = scm.resolveDataset(rng)
+    resolved = scm.resolve_dataset(rng)
     grouping = assign(resolved, rng)
-    columns = columnsOf(OBSERVED[:5])
+    columns = columns_of(OBSERVED[:5])
     graph = connect(resolved, grouping, columns, rng)
     assert graph.names[-1] == 'y'
 
@@ -758,7 +758,7 @@ def test_y_draws_a_group_share_and_group_factor_only_in_a_grouped_graph() -> Non
     assert (flat.group_share[-1], flat.group_factor[-1]) == (None, None)
 
 
-def _degreeSpread(hub_scale: float) -> float:
+def _degree_spread(hub_scale: float) -> float:
     """The mean over 50 graphs of 10 nodes of the standard deviation of the nodes' degrees."""
     spreads = []
     for seed in range(50):
@@ -772,4 +772,4 @@ def _degreeSpread(hub_scale: float) -> float:
 
 def test_a_larger_hub_scale_spreads_the_degrees() -> None:
     """hub_scale scales the Cauchy node terms, so a large one makes a few nodes hubs."""
-    assert _degreeSpread(2.0) > 1.2 * _degreeSpread(0.0)
+    assert _degree_spread(2.0) > 1.2 * _degree_spread(0.0)

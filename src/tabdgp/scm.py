@@ -23,10 +23,10 @@ pipeline:
 the (optional) overrides
 -> a preset with the overrides                           grouped, flat
 -> validation at construction                            Scm
--> a point for one field, in the bounds it is given      resolveField
--> a point for each field drawn once per dataset         resolveDataset
-   (a column, node or factor resolves its own fields later, by resolveField)
--> a factor's groups (point or a draw)                   resolveGroups
+-> a point for one field, in the bounds it is given      resolve_field
+-> a point for each field drawn once per dataset         resolve_dataset
+   (a column, node or factor resolves its own fields later, by resolve_field)
+-> a factor's groups (point or a draw)                   resolve_groups
 """
 
 from __future__ import annotations
@@ -74,7 +74,7 @@ LeveledType = Literal['categorical', 'ordered']  # a column type whose k is free
 StatedColumn = PlainType | tuple[LeveledType, Levels]  # a column's type, with k if free
 
 
-def readStated(stated: StatedColumn) -> tuple[PlainType | LeveledType, int | None]:
+def read_stated(stated: StatedColumn) -> tuple[PlainType | LeveledType, int | None]:
     """A stated column's type and k: a bare type has no k, unless it is binary."""
     if isinstance(stated, tuple):
         return stated
@@ -243,7 +243,7 @@ class Scm(Hyperprior):
         return cls(factors=0, **overrides)
 
     @model_validator(mode='after')
-    def _checkOnePointPerFactor(self) -> Scm:
+    def _check_one_point_per_factor(self) -> Scm:
         """Checks that a tuple of groups gives every factor one point."""
         if isinstance(self.groups, tuple) and self.factors != len(self.groups):
             raise ValueError(
@@ -252,7 +252,7 @@ class Scm(Hyperprior):
         return self
 
     @model_validator(mode='after')
-    def _checkGroupsCanNest(self) -> Scm:
+    def _check_groups_can_nest(self) -> Scm:
         """Checks that groups has enough values for the longest chain the fields allow:
         its bottom factor must reach its floor, and a tuple must rise from each point to the next.
         """
@@ -270,14 +270,14 @@ class Scm(Hyperprior):
         _, most_factors = self._support(self.factors)
         longest = most_factors if most_nested > 0 else 1
         _, highest = self._support(self.groups)
-        if self._floorGroups(longest - 1) > highest:
+        if self._floor_groups(longest - 1) > highest:
             raise ValueError(
                 f'groups = {self.groups} cannot nest {longest} factors: set nested_share = 0, '
                 'fewer factors, or give groups a wider range'
             )
         return self  # pydantic's after-validator returns the model
 
-    def _floorGroups(self, depth: int) -> int:
+    def _floor_groups(self, depth: int) -> int:
         """The smallest number of groups a factor can have at this depth.
         Each factor above it (in its chain) has fewer groups.
         """
@@ -285,7 +285,7 @@ class Scm(Hyperprior):
         return lowest + depth
 
     @model_validator(mode='after')
-    def _checkStatedColumns(self) -> Scm:
+    def _check_stated_columns(self) -> Scm:
         """Checks that the covariates and y are stated whole, and nothing stated is drawn."""
         # y's column comes with the covariates' under the SCM, and never without a y
         stated = self.columns is not None
@@ -304,7 +304,7 @@ class Scm(Hyperprior):
             raise ValueError(f'the stated columns replace {overridden}: drop the override')
         return self
 
-    def resolveDataset(self, rng: np.random.Generator) -> Scm:
+    def resolve_dataset(self, rng: np.random.Generator) -> Scm:
         """Resolves each field drawn once per dataset."""
         points = {}
         stated = self.columns is not None
@@ -314,30 +314,30 @@ class Scm(Hyperprior):
             elif stated and name in self.REPLACED_BY_COLUMNS:
                 continue  # never drawn, so it keeps its default
             elif name == 'rows' and stated:
-                floor = self._findMostLevels()
-                points[name] = self.resolveField(name, rng, low=floor)  # a row per level
+                floor = self._find_most_levels()
+                points[name] = self.resolve_field(name, rng, low=floor)  # a row per level
             elif name == 'design_columns':
-                points[name] = self.resolveField(name, rng, high=points['rows'] // 2)  # n >= 2d
+                points[name] = self.resolve_field(name, rng, high=points['rows'] // 2)  # n >= 2d
             else:
-                points[name] = self.resolveField(name, rng)
+                points[name] = self.resolve_field(name, rng)
         return Scm(**points)
 
-    def _findMostLevels(self) -> int:
+    def _find_most_levels(self) -> int:
         """The most levels a stated column has, y's included."""
         stated = list(self.columns)
         if self.outcome_column is not None:
             stated.append(self.outcome_column)
         most = 2  # a column takes two values at least
         for column in stated:
-            _, levels = readStated(column)
+            _, levels = read_stated(column)
             if levels is not None:
                 most = max(most, levels)
         return most
 
-    def resolveGroups(self, factor: int, depth: int, rng: np.random.Generator, high: int) -> int:
+    def resolve_groups(self, factor: int, depth: int, rng: np.random.Generator, high: int) -> int:
         """A factor's m: its own point of a tuple, else a draw from its depth's floor to high."""
         if isinstance(self.groups, tuple):
             groups = self.groups[factor]
-            self._checkBounds('groups', groups, None, high)
+            self._check_bounds('groups', groups, None, high)
             return groups
-        return self.resolveField('groups', rng, low=self._floorGroups(depth), high=high)
+        return self.resolve_field('groups', rng, low=self._floor_groups(depth), high=high)

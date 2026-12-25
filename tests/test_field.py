@@ -125,17 +125,17 @@ def test_the_order_an_override_lists_its_categories_in_changes_no_draw(
     """A category is chosen by its place in the shares,
     so an override listed in another order must not reorder them.
     """
-    listed = Toy(colors=shares).resolveField('colors', np.random.default_rng(0))
-    reversed_listed = Toy(colors=reversed_shares).resolveField('colors', np.random.default_rng(0))
+    listed = Toy(colors=shares).resolve_field('colors', np.random.default_rng(0))
+    reversed_listed = Toy(colors=reversed_shares).resolve_field('colors', np.random.default_rng(0))
     assert list(reversed_listed.items()) == list(listed.items())
 
 
 @given(seed=st.integers(0, 2**32 - 1))
 def test_resolving_one_field_gives_its_point_or_one_draw_inside_its_support(seed: int) -> None:
-    """A column or node takes its own value of a field through resolveField, whatever it holds."""
+    """A column or node takes its own value of a field through resolve_field, whatever it holds."""
     rng = np.random.default_rng(seed)
-    assert Toy(scale=0.5).resolveField('scale', rng) == 0.5
-    assert 2 <= Toy(scale=LogUniform(2, 3)).resolveField('scale', rng) <= 3
+    assert Toy(scale=0.5).resolve_field('scale', rng) == 0.5
+    assert 2 <= Toy(scale=LogUniform(2, 3)).resolve_field('scale', rng) <= 3
 
 
 @pytest.mark.parametrize('distribution', [UniformInt, LogUniformInt])
@@ -153,7 +153,7 @@ def test_a_bounded_distribution_resolves_at_or_below_its_bound(
     """
     toy = Toy(count=distribution(low, low + width))
     bound = low + margin
-    count = toy.resolveField('count', np.random.default_rng(seed), high=bound)
+    count = toy.resolve_field('count', np.random.default_rng(seed), high=bound)
     assert low <= count <= min(bound, low + width)
 
 
@@ -172,7 +172,7 @@ def test_a_distribution_resolves_at_or_above_its_floor(
     """
     assume(floor <= low + width)
     toy = Toy(count=distribution(low, low + width))
-    count = toy.resolveField('count', np.random.default_rng(seed), low=floor)
+    count = toy.resolve_field('count', np.random.default_rng(seed), low=floor)
     assert max(low, floor) <= count <= low + width
 
 
@@ -193,7 +193,7 @@ def test_a_truncated_draw_piles_no_mass_on_its_bound(
     """
     toy = Toy(count=distribution)
     rng = np.random.default_rng(0)
-    draws = [toy.resolveField('count', rng, high=bound) for _ in range(10_000)]
+    draws = [toy.resolve_field('count', rng, high=bound) for _ in range(10_000)]
     assert draws.count(bound) / len(draws) == pytest.approx(share, abs=0.01)
 
 
@@ -208,7 +208,7 @@ def test_a_truncated_support_of_one_value_draws_it(
     """
     toy = Toy(count=distribution)
     rng = np.random.default_rng(0)
-    draws = {toy.resolveField('count', rng, high=2) for _ in range(100)}
+    draws = {toy.resolve_field('count', rng, high=2) for _ in range(100)}
     assert draws == {2}
 
 
@@ -223,7 +223,7 @@ def test_a_bound_below_the_distributions_low_fails_naming_the_field_and_its_boun
     """
     toy = Toy(count=distribution)
     with pytest.raises(ValueError, match=r'count.*\b7\b'):
-        toy.resolveField('count', np.random.default_rng(0), high=7)
+        toy.resolve_field('count', np.random.default_rng(0), high=7)
 
 
 OUT_OF_REACH = [
@@ -242,7 +242,7 @@ def test_a_floor_out_of_reach_fails_naming_the_field_and_its_floor(
     """
     toy = Toy(count=distribution)
     with pytest.raises(ValueError, match=r'count.*\b4\b'):
-        toy.resolveField('count', np.random.default_rng(0), low=4, high=bound)
+        toy.resolve_field('count', np.random.default_rng(0), low=4, high=bound)
 
 
 def test_a_point_above_its_bound_fails_naming_the_field_and_its_bound() -> None:
@@ -250,29 +250,29 @@ def test_a_point_above_its_bound_fails_naming_the_field_and_its_bound() -> None:
     50 groups cannot be assigned to 30 rows.
     """
     with pytest.raises(ValueError, match=r'count.*\b30\b'):
-        Toy(count=50).resolveField('count', np.random.default_rng(0), high=30)
+        Toy(count=50).resolve_field('count', np.random.default_rng(0), high=30)
 
 
 def test_resolved_shares_choose_a_category_by_its_share() -> None:
     """column and graph choose a type, family or activation from resolved shares."""
     rng = np.random.default_rng(0)
     toy = Toy(colors={'red': 0.0, 'green': 1.0, 'blue': 0.0})
-    assert toy.resolveField('colors', rng).choose(rng) == 'green'
+    assert toy.resolve_field('colors', rng).choose(rng) == 'green'
 
 
 def test_resolving_one_shares_field_gives_shares_that_choose() -> None:
-    """resolveField hands back shares that choose,
+    """resolve_field hands back shares that choose,
     whether the field holds a Dirichlet or a point.
     """
     rng = np.random.default_rng(0)
-    assert Toy().resolveField('colors', rng).choose(rng) in {'red', 'green', 'blue'}
-    assert Toy().resolveField('sizes', rng).choose(rng) in {'small', 'large'}
+    assert Toy().resolve_field('colors', rng).choose(rng) in {'red', 'green', 'blue'}
+    assert Toy().resolve_field('sizes', rng).choose(rng) in {'small', 'large'}
 
 
 def test_resolve_field_is_deterministic_under_a_fixed_generator() -> None:
     """A dataset is a pure function of its key, so the same generator gives the same point."""
     toy = Toy()
     for field in Toy.model_fields:
-        first = toy.resolveField(field, np.random.default_rng(7))
-        second = toy.resolveField(field, np.random.default_rng(7))
+        first = toy.resolve_field(field, np.random.default_rng(7))
+        second = toy.resolve_field(field, np.random.default_rng(7))
         assert first == second

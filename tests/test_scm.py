@@ -17,7 +17,7 @@ from tabdgp.graph import Activation, Graph, Mechanism
 from tabdgp.mechanism import ACTIVATIONS
 from tabdgp.prior import Glmm
 from tabdgp.scm import MARGINAL_FIELDS, LeveledType, Marginal, PlainType, Scm
-from tests.fixtures.build import STATED, drawNothing, point
+from tests.fixtures.build import STATED, draw_nothing, point
 
 
 def test_the_defaults_validate() -> None:
@@ -71,7 +71,7 @@ NOT_A_SOURCE = [
     pytest.param('glm', id="a model's name, which states no family"),
     pytest.param('glmm', id="a glmm's name"),
     pytest.param(Glmm(family='gaussian'), id='a model, drawn after the dataset'),
-    pytest.param(drawNothing, id="a study's model"),
+    pytest.param(draw_nothing, id="a study's model"),
     pytest.param({'none': 0.3, 'scm': 0.7}, id='shares'),
     pytest.param(Dirichlet({'none': 1, 'scm': 1}), id='a dirichlet'),
     pytest.param({'signal_share': 0.5}, id="a dict of a glm's fields"),
@@ -85,7 +85,7 @@ def test_a_source_other_than_none_or_scm_fails_at_construction(
 ) -> None:
     """A dataset of each source returns different things, so no corpus mixes them:
     each fails where it is written, like a typo, not at a draw.
-    A model is no source: modelOutcome draws its outcome after the dataset.
+    A model is no source: model_outcome draws its outcome after the dataset.
     """
     with pytest.raises(ValidationError):
         Scm(outcome_source=source)
@@ -139,10 +139,10 @@ def test_flat_rejects_an_override_of_factors() -> None:
 
 
 def test_a_point_override_resolves_to_itself() -> None:
-    """metabeta passes its sizes as points; resolveDataset must hand them back untouched."""
+    """metabeta passes its sizes as points; resolve_dataset must hand them back untouched."""
     shares = {'continuous': 1.0, 'binary': 0.0, 'categorical': 0.0, 'ordered': 0.0}
     scm = Scm(rows=500, type_shares=shares, edge_offset=-1.5)
-    resolved = scm.resolveDataset(np.random.default_rng(0))
+    resolved = scm.resolve_dataset(np.random.default_rng(0))
     assert (resolved.rows, resolved.type_shares, resolved.edge_offset) == (500, shares, -1.5)
 
 
@@ -150,8 +150,8 @@ def test_resolving_twice_changes_nothing() -> None:
     """Dataset.hyperparameters holds the resolved hyperprior, which a caller reads as final.
     A per-dataset distribution left over would be drawn again, so resolving twice would change it.
     """
-    resolved = Scm().resolveDataset(np.random.default_rng(0))
-    assert resolved.resolveDataset(np.random.default_rng(1)) == resolved
+    resolved = Scm().resolve_dataset(np.random.default_rng(0))
+    assert resolved.resolve_dataset(np.random.default_rng(1)) == resolved
 
 
 def test_resolve_leaves_the_fields_drawn_per_column_node_or_factor_as_given() -> None:
@@ -160,7 +160,7 @@ def test_resolve_leaves_the_fields_drawn_per_column_node_or_factor_as_given() ->
     """
     # each of these fields defaults to a distribution, so a draw would show as a point
     scm = Scm()
-    resolved = scm.resolveDataset(np.random.default_rng(0))
+    resolved = scm.resolve_dataset(np.random.default_rng(0))
     for field in Scm.PER_COLUMN + Scm.PER_NODE + Scm.PER_FACTOR:
         assert getattr(resolved, field) == getattr(scm, field)
 
@@ -170,7 +170,7 @@ def test_a_design_columns_point_above_half_the_rows_fails_naming_the_field_and_i
     19 design columns under 10 rows break n >= 2d.
     """
     with pytest.raises(ValueError, match=r'design_columns.*\b5\b'):
-        Scm(rows=10, design_columns=19).resolveDataset(np.random.default_rng(0))
+        Scm(rows=10, design_columns=19).resolve_dataset(np.random.default_rng(0))
 
 
 def test_a_point_groups_fails_at_construction_when_factors_can_nest() -> None:
@@ -229,12 +229,12 @@ def test_a_tuple_of_groups_that_cannot_nest_fails_at_construction() -> None:
 @given(rows=st.integers(2, 60), seed=st.integers(0, 2**32 - 1))
 def test_design_columns_resolves_at_or_below_half_the_rows(rows: int, seed: int) -> None:
     """A table has at least two rows per design column (metabeta's rule 8, n >= 2d)."""
-    resolved = Scm(rows=rows).resolveDataset(np.random.default_rng(seed))
+    resolved = Scm(rows=rows).resolve_dataset(np.random.default_rng(seed))
     assert resolved.design_columns <= rows // 2
 
 
 def test_rows_precedes_design_columns_in_field_order() -> None:
-    """resolveDataset resolves in field order and bounds design_columns by the resolved rows."""
+    """resolve_dataset resolves in field order and bounds design_columns by the resolved rows."""
     fields = list(Scm.model_fields)
     assert fields.index('rows') < fields.index('design_columns')
 
@@ -242,8 +242,8 @@ def test_rows_precedes_design_columns_in_field_order() -> None:
 def test_resolve_is_deterministic_under_a_fixed_generator() -> None:
     """A dataset is a pure function of its key, so the same generator gives the same points."""
     scm = Scm()
-    first = scm.resolveDataset(np.random.default_rng(7))
-    second = scm.resolveDataset(np.random.default_rng(7))
+    first = scm.resolve_dataset(np.random.default_rng(7))
+    second = scm.resolve_dataset(np.random.default_rng(7))
     assert first == second
 
 
@@ -365,7 +365,7 @@ def test_ys_column_is_stated_with_the_covariates_under_scm_and_never_under_none(
 def test_resolve_keeps_the_stated_columns_and_leaves_the_fields_they_replace_as_given() -> None:
     """Dataset.hyperparameters records the stated columns, and nothing draws what they replace."""
     scm = Scm.flat(columns=STATED, outcome_column='binary')
-    resolved = scm.resolveDataset(np.random.default_rng(0))
+    resolved = scm.resolve_dataset(np.random.default_rng(0))
     assert (resolved.columns, resolved.outcome_column) == (STATED, 'binary')
     for field in Scm.REPLACED_BY_COLUMNS:
         assert getattr(resolved, field) == getattr(scm, field)
@@ -394,16 +394,16 @@ def test_a_rows_point_below_the_most_stated_levels_fails_naming_rows_and_its_bou
     STATED takes 8 of them.
     """
     rng = np.random.default_rng(0)
-    Scm.flat(rows=floor, **stated).resolveDataset(rng)
+    Scm.flat(rows=floor, **stated).resolve_dataset(rng)
     with pytest.raises(ValueError, match=rf'rows.*\b{floor}\b'):
-        Scm.flat(rows=floor - 1, **stated).resolveDataset(rng)
+        Scm.flat(rows=floor - 1, **stated).resolve_dataset(rng)
 
 
 @given(seed=st.integers(0, 2**32 - 1))
 def test_a_rows_range_resolves_at_or_above_the_most_stated_levels(seed: int) -> None:
     """A range that starts below the floor of 4 rows is truncated to it, never failing at random."""
     scm = Scm.flat(rows=UniformInt(2, 6), columns=STATED, outcome_column='binary')
-    resolved = scm.resolveDataset(np.random.default_rng(seed))
+    resolved = scm.resolve_dataset(np.random.default_rng(seed))
     assert 4 <= resolved.rows <= 6
 
 
@@ -424,7 +424,7 @@ def test_a_distribution_override_resolves_inside_its_support(
     A budget of 0 admits every row count, a single row included.
     """
     scm = Scm(**{field: distribution(low, low + width)}, design_columns=0)
-    resolved = scm.resolveDataset(np.random.default_rng(seed))
+    resolved = scm.resolve_dataset(np.random.default_rng(seed))
     assert low <= getattr(resolved, field) <= low + width
 
 
@@ -441,7 +441,7 @@ def test_the_fields_drawn_per_factor_are_exactly_those_a_factor_column_records()
     groups is recorded as the column's levels, size_alpha among the parameters of an unbalanced one.
     """
     rng = np.random.default_rng(0)
-    resolved = Scm.grouped(factors=2, balanced_share=0).resolveDataset(rng)
+    resolved = Scm.grouped(factors=2, balanced_share=0).resolve_dataset(rng)
     recorded = {'groups'}
     for column in assign(resolved, rng).metadata.values():
         recorded.update(column.parameters)

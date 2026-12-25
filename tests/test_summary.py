@@ -12,21 +12,21 @@ import pytest
 
 from tabdgp.column import Column, Grouping
 from tabdgp.covariates import Covariates
-from tabdgp.dataset import Dataset, drawDataset
+from tabdgp.dataset import Dataset, draw_dataset
 from tabdgp.outcome import Outcome
 from tabdgp.scm import Scm
 from tabdgp.summary import AXES, measure
-from tests.fixtures.build import groupingOf
+from tests.fixtures.build import grouping_of
 
 
-def _flatCovariates(columns: dict[str, tuple[Column, list[float]]]) -> Covariates:
+def _flat_covariates(columns: dict[str, tuple[Column, list[float]]]) -> Covariates:
     """Flat covariates of hand-written columns, each in its type's dtype."""
     arrays: dict[str, np.ndarray] = {}
     metadata: dict[str, Column] = {}
     for name, (column, values) in columns.items():
         arrays[name] = np.array(values, dtype=column.dtype)  # (n,)
         metadata[name] = column
-    return Covariates(columns=arrays, metadata=metadata, grouping=groupingOf([]), y_score=None)
+    return Covariates(columns=arrays, metadata=metadata, grouping=grouping_of([]), y_score=None)
 
 
 def _measured(covariates: Covariates, outcome: Outcome | None) -> dict[str, float]:
@@ -34,7 +34,7 @@ def _measured(covariates: Covariates, outcome: Outcome | None) -> dict[str, floa
     return dict(zip(AXES, measure(covariates, outcome).tolist()))
 
 
-def _measuredAt(
+def _measured_at(
     covariates: Covariates, outcome: Outcome | None, axes: dict[str, float]
 ) -> dict[str, float]:
     """The summary vector at the axes of `axes`, by name."""
@@ -46,7 +46,7 @@ def test_sizes_count_the_rows_the_design_columns_the_columns_and_the_levels() ->
     """A coded column counts its k − 1 dummies as design columns.
     The levels are read over the categorical and ordered columns, since binary's k = 2 is its type.
     """
-    covariates = _flatCovariates(
+    covariates = _flat_covariates(
         {
             'x0': (Column(type='continuous'), [0.0, 1.0, 2.0, 3.0]),
             'x1': (Column(type='binary', levels=2), [0, 1, 0, 1]),
@@ -66,7 +66,7 @@ def test_sizes_count_the_rows_the_design_columns_the_columns_and_the_levels() ->
         'levels_median': 3.5,
         'levels_max': 4,
     }
-    assert _measuredAt(covariates, None, expected) == expected
+    assert _measured_at(covariates, None, expected) == expected
 
 
 # central moments of [0, 0, 1, 2, 7] about its mean 2, worked by hand
@@ -80,7 +80,7 @@ def test_a_continuous_or_count_column_enters_by_its_moments_tails_ties_and_dispe
     Quartiles 0 and 2 put the fences at −3 and 5, so 7 is x0's one outlier, and 0 is x1's.
     The count's dispersion is its variance 34/5 over its mean 2.
     """
-    covariates = _flatCovariates(
+    covariates = _flat_covariates(
         {
             'x0': (Column(type='continuous'), [0.0, 0.0, 1.0, 2.0, 7.0]),
             'x1': (Column(type='continuous'), [7.0, 7.0, 6.0, 5.0, 0.0]),
@@ -115,7 +115,7 @@ def test_a_continuous_or_count_column_enters_by_its_moments_tails_ties_and_dispe
         'count_dispersion_median': 3.4,
         'count_dispersion_max': 3.4,
     }
-    assert _measuredAt(covariates, None, expected) == pytest.approx(expected)
+    assert _measured_at(covariates, None, expected) == pytest.approx(expected)
 
 
 def test_a_column_piled_at_its_floor_or_ceiling_enters_by_the_excess_over_a_typical_value() -> None:
@@ -123,7 +123,7 @@ def test_a_column_piled_at_its_floor_or_ceiling_enters_by_the_excess_over_a_typi
     so the excess at its larger end is 0.6 − 1/3 for x0's floor and 0.4 − 1/4 for x1's ceiling.
     x2's distinct values hold 1/u at each end, which is no pile.
     """
-    covariates = _flatCovariates(
+    covariates = _flat_covariates(
         {
             'x0': (Column(type='continuous'), [0.0, 0.0, 0.0, 1.0, 2.0]),
             'x1': (Column(type='continuous'), [1.0, 2.0, 3.0, 4.0, 4.0]),
@@ -131,14 +131,14 @@ def test_a_column_piled_at_its_floor_or_ceiling_enters_by_the_excess_over_a_typi
         }
     )
     expected = {'continuous_bound_excess_median': 0.15, 'continuous_bound_excess_max': 4 / 15}
-    assert _measuredAt(covariates, None, expected) == pytest.approx(expected)
+    assert _measured_at(covariates, None, expected) == pytest.approx(expected)
 
 
 def test_a_coded_column_enters_by_its_largest_and_smallest_level_share() -> None:
     """A binary column enters by its largest level share alone, its majority,
     so the maximum over several binary columns finds the rarest indicator.
     """
-    covariates = _flatCovariates(
+    covariates = _flat_covariates(
         {
             'x0': (Column(type='binary', levels=2), [0, 0, 0, 1]),
             'x1': (Column(type='binary', levels=2), [0, 1, 0, 1]),
@@ -158,7 +158,7 @@ def test_a_coded_column_enters_by_its_largest_and_smallest_level_share() -> None
         'ordered_smallest_level_share_median': 0.25,
         'ordered_smallest_level_share_max': 0.25,
     }
-    assert _measuredAt(covariates, None, expected) == expected
+    assert _measured_at(covariates, None, expected) == expected
 
 
 CONTINUOUS = Column(type='continuous')
@@ -211,7 +211,7 @@ def test_a_column_enters_by_its_largest_relation_with_another_column(
     columns: dict[str, tuple[Column, list[float]]], expected: dict[str, float]
 ) -> None:
     """Each measure is |ρ| when both columns have two levels, so the three share one scale."""
-    assert _measuredAt(_flatCovariates(columns), None, expected) == pytest.approx(expected)
+    assert _measured_at(_flat_covariates(columns), None, expected) == pytest.approx(expected)
 
 
 # two unit blocks at canonical correlation r have the singular values √(1 ± r),
@@ -243,7 +243,7 @@ def test_the_condition_index_reads_the_relations_between_covariates_alone(
     and replaced by an orthonormal basis of their span,
     so neither a column's scale nor a categorical's dropped level moves the index.
     """
-    measured = _measured(_flatCovariates(columns), None)
+    measured = _measured(_flat_covariates(columns), None)
     assert measured['condition_index'] == pytest.approx(expected)
 
 
@@ -252,7 +252,7 @@ def test_the_leverage_is_mardias_kurtosis_of_the_normal_scores_over_its_normal_v
     The squared distances (z0² − 2ρ·z0·z1 + z1²) / (1 − ρ²), in units of the scores' variance,
     are 2.11, 0.16, 2.86 and 2.86, and their mean square 5.22 over its normal value 2 · 4 is 0.652.
     """
-    covariates = _flatCovariates(
+    covariates = _flat_covariates(
         {'x0': (CONTINUOUS, [1.0, 2.0, 3.0, 4.0]), 'x1': (CONTINUOUS, [1.0, 2.0, 4.0, 3.0])}
     )
     measured = _measured(covariates, None)
@@ -265,14 +265,14 @@ def test_the_leverage_is_blind_to_each_columns_marginal() -> None:
     """
     x0 = [0.3, 1.2, -0.5, 2.0, 0.9, -1.4]
     x1 = [1.0, 0.0, 2.0, 5.0, 3.0, 4.0]
-    plain = _flatCovariates({'x0': (CONTINUOUS, x0), 'x1': (CONTINUOUS, x1)})
-    transformed = _flatCovariates(
+    plain = _flat_covariates({'x0': (CONTINUOUS, x0), 'x1': (CONTINUOUS, x1)})
+    transformed = _flat_covariates(
         {'x0': (CONTINUOUS, np.exp(x0).tolist()), 'x1': (CONTINUOUS, np.power(x1, 3).tolist())}
     )
     assert _measured(transformed, None)['leverage'] == _measured(plain, None)['leverage']
 
 
-def _continuousOutcome(values: list[float]) -> Outcome:
+def _continuous_outcome(values: list[float]) -> Outcome:
     """A model's continuous y."""
     y = Column(type='continuous', role='outcome')
     return Outcome(columns={'y': np.array(values, dtype=np.float32)}, metadata={'y': y})
@@ -282,7 +282,7 @@ def test_y_enters_by_its_shape_once_and_its_largest_relation_with_a_covariate() 
     """y's ranks relate to x0's by |ρ| √0.95 and to x1's by 0.67, so y's relation is √0.95.
     x0 and x1 relate by 0.6 alone, since a covariate's relations leave y out.
     """
-    covariates = _flatCovariates(
+    covariates = _flat_covariates(
         {
             'x0': (CONTINUOUS, [1.0, 2.0, 3.0, 4.0, 5.0]),
             'x1': (CONTINUOUS, [2.0, 1.0, 5.0, 3.0, 4.0]),
@@ -298,12 +298,12 @@ def test_y_enters_by_its_shape_once_and_its_largest_relation_with_a_covariate() 
         'y_continuous_mode_share': 0.4,
         'y_relation': 0.95**0.5,
     }
-    measured = _measured(covariates, _continuousOutcome([0.0, 0.0, 1.0, 2.0, 7.0]))
+    measured = _measured(covariates, _continuous_outcome([0.0, 0.0, 1.0, 2.0, 7.0]))
     assert {axis: measured[axis] for axis in expected} == pytest.approx(expected)
     assert np.isnan(measured['y_count_dispersion'])
 
 
-def _axesOf(prefix: str) -> list[str]:
+def _axes_of(prefix: str) -> list[str]:
     """The axes whose names start with prefix."""
     return [axis for axis in AXES if axis.startswith(prefix)]
 
@@ -314,11 +314,11 @@ TWO_CONTINUOUS = {
 }
 # what a table cannot show is missing, never 0, which a table could show
 MISSING = [
-    pytest.param(TWO_CONTINUOUS, None, _axesOf('y_'), id='without y, every axis of y'),
+    pytest.param(TWO_CONTINUOUS, None, _axes_of('y_'), id='without y, every axis of y'),
     pytest.param(
         TWO_CONTINUOUS,
-        _continuousOutcome([0.0, 0.0, 1.0, 2.0]),
-        [axis for axis in _axesOf('count_') if axis != 'count_share'],
+        _continuous_outcome([0.0, 0.0, 1.0, 2.0]),
+        [axis for axis in _axes_of('count_') if axis != 'count_share'],
         id='without a count column, every count axis but its share',
     ),
     pytest.param(
@@ -340,7 +340,7 @@ MISSING = [
 def test_an_axis_the_table_cannot_show_is_missing(
     columns: dict[str, tuple[Column, list[float]]], outcome: Outcome | None, missing: list[str]
 ) -> None:
-    measured = _measured(_flatCovariates(columns), outcome)
+    measured = _measured(_flat_covariates(columns), outcome)
     assert all(np.isnan(measured[axis]) for axis in missing)
 
 
@@ -378,14 +378,14 @@ def test_the_vector_is_blind_to_the_order_of_rows_and_columns_and_to_nominal_lab
     """A table's rows and columns have no order and a nominal column's labels name no quantity,
     so a summary that moved with them would tell two copies of one table apart.
     """
-    dataset = drawDataset(0, index, getattr(Scm, preset)())
+    dataset = draw_dataset(0, index, getattr(Scm, preset)())
     permuted = _permute(dataset, np.random.default_rng(index))
     np.testing.assert_allclose(
         measure(*permuted), measure(dataset.covariates, dataset.outcome), rtol=1e-9
     )
 
 
-def _readOutcome(table: pd.DataFrame, column: Column) -> Outcome:
+def _read_outcome(table: pd.DataFrame, column: Column) -> Outcome:
     """y read back from a table, a coded y by its categorical's codes."""
     values = table['y']
     if column.levels is not None:
@@ -396,13 +396,13 @@ def _readOutcome(table: pd.DataFrame, column: Column) -> Outcome:
 @pytest.mark.parametrize('index', range(3))
 @pytest.mark.parametrize('preset', ['flat', 'grouped'])
 def test_a_drawn_dataset_and_its_table_read_back_give_one_vector(preset: str, index: int) -> None:
-    """The fidelity checks measure real tables through fromPandas and draws as they come,
+    """The fidelity checks measure real tables through from_pandas and draws as they come,
     so the two routes have to agree bit for bit.
     """
-    dataset = drawDataset(0, index, getattr(Scm, preset)())
-    table = dataset.toPandas()
-    covariates = Covariates.fromPandas(table, metadata=dataset.metadata)
-    outcome = _readOutcome(table, dataset.metadata['y'])
+    dataset = draw_dataset(0, index, getattr(Scm, preset)())
+    table = dataset.to_pandas()
+    covariates = Covariates.from_pandas(table, metadata=dataset.metadata)
+    outcome = _read_outcome(table, dataset.metadata['y'])
     np.testing.assert_array_equal(
         measure(covariates, outcome), measure(dataset.covariates, dataset.outcome)
     )
@@ -410,7 +410,7 @@ def test_a_drawn_dataset_and_its_table_read_back_give_one_vector(preset: str, in
 
 def test_a_table_of_15000_rows_and_19_design_columns_is_measured_in_under_a_second() -> None:
     """The largest table Scm.flat() draws, for the content check's thousands of draws."""
-    dataset = drawDataset(0, 0, Scm.flat(rows=15000, design_columns=19))
+    dataset = draw_dataset(0, 0, Scm.flat(rows=15000, design_columns=19))
     start = time.perf_counter()
     measure(dataset.covariates, dataset.outcome)
     assert time.perf_counter() - start < 1

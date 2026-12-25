@@ -10,13 +10,13 @@ simulated.ipynb reads the records and draws the curves.
 pipeline:
 ---------
 the arms, the survey's data directory and the datasets per cell
--> each arm's candidate                                                 buildCandidate
+-> each arm's candidate                                                 build_candidate
 -> each cell's SCM hyperprior and GLMM overrides, one size at a point,
-   at the joint arm's defaults                                           _buildHyperpriors
--> per dataset, the covariates                                           drawDataset
--> per family, the joint prior over the covariates' blocks               modelOutcome
--> per arm, the prior at its scales and the parameters drawn from it     _measureArms
--> eta's saturation and sd, and the variance partition                   measureTruth
+   at the joint arm's defaults                                           _build_hyperpriors
+-> per dataset, the covariates                                           draw_dataset
+-> per family, the joint prior over the covariates' blocks               model_outcome
+-> per arm, the prior at its scales and the parameters drawn from it     _measure_arms
+-> eta's saturation and sd, and the variance partition                   measure_truth
 -> simulated.csv.gz, one row per cell, dataset, family and arm, with what the prior drew
    (simulated-light.csv.gz under light tails)
 
@@ -38,11 +38,11 @@ from candidates import (
     Arm,
     Candidate,
     Factors,
-    buildCandidate,
-    measureTruth,
+    build_candidate,
+    measure_truth,
 )
 
-from tabdgp import Covariates, Glmm, LogUniformInt, Scm, UniformInt, drawDataset, modelOutcome
+from tabdgp import Covariates, Glmm, LogUniformInt, Scm, UniformInt, draw_dataset, model_outcome
 
 # =====================================================================================
 # the cells
@@ -83,17 +83,17 @@ def sweep(candidates: dict[str, Candidate], datasets: int, tails: dict) -> pd.Da
     records = []
     for field, values in SWEEP.items():
         for value in values:
-            hyperpriors = _buildHyperpriors(field, value)
+            hyperpriors = _build_hyperpriors(field, value)
             overrides = {**OVERRIDES['joint'], **hyperpriors['glmm'], **tails}
             cell = {'field': field, 'value': value}
             for index in range(datasets):
-                covariates = drawDataset(SEED, index, hyperpriors['scm']).covariates
-                dataset_records = _measureArms(cell, index, covariates, overrides, candidates)
+                covariates = draw_dataset(SEED, index, hyperpriors['scm']).covariates
+                dataset_records = _measure_arms(cell, index, covariates, overrides, candidates)
                 records.extend(dataset_records)
     return pd.DataFrame(records)
 
 
-def _buildHyperpriors(field: str, value: int) -> dict:
+def _build_hyperpriors(field: str, value: int) -> dict:
     """The cell's SCM hyperprior and GLMM overrides, one size set to a point."""
     match field:
         case 'rank':
@@ -113,7 +113,7 @@ def _buildHyperpriors(field: str, value: int) -> dict:
     return {'scm': Scm.grouped(outcome_source='none', **scm), 'glmm': glmm}
 
 
-def _measureArms(
+def _measure_arms(
     cell: dict,
     index: int,
     covariates: Covariates,
@@ -121,10 +121,10 @@ def _measureArms(
     candidates: dict[str, Candidate],
 ) -> list[dict]:
     """Each family's joint prior rescaled by each arm and measured, one row per family and arm."""
-    design = covariates.toDesign()
+    design = covariates.to_design()
     records = []
     for family in FAMILIES:
-        joint = modelOutcome(SEED, index, covariates, Glmm(family=family, **overrides))
+        joint = model_outcome(SEED, index, covariates, Glmm(family=family, **overrides))
         factors: Factors = {}
         for factor, terms in joint.random_terms.items():
             positions = [design.names.index(term) for term in terms]
@@ -132,8 +132,8 @@ def _measureArms(
         for arm, candidate in candidates.items():
             # every arm draws its parameters from the same stream, so arms differ by their scales
             prior = candidate.rescale(joint.prior, family, np.random.default_rng([SEED, index, 1]))
-            parameters = prior.drawParameters(np.random.default_rng([SEED, index, 2]))
-            measures = measureTruth(family, design.matrix, factors, parameters, ICC_COLUMNS)
+            parameters = prior.draw_parameters(np.random.default_rng([SEED, index, 2]))
+            measures = measure_truth(family, design.matrix, factors, parameters, ICC_COLUMNS)
             # what the prior drew, so that a curve splits by tail, τ or the intercept
             drawn = {
                 'beta_family': prior.beta_family,
@@ -170,7 +170,7 @@ if __name__ == '__main__':
 
     candidates = {}
     for arm in args.arms:
-        candidates[arm] = buildCandidate(arm, args.survey)
+        candidates[arm] = build_candidate(arm, args.survey)
     tails = {}
     name = 'simulated.csv.gz'
     if args.light_tails:

@@ -67,7 +67,7 @@ The parameters are returned on the standardized scale and on the raw columns.
 1. Given the prior, every parameter follows its stated family exactly, and none is clipped, rerolled or rescaled after its draw:
    - each factor's random effects are N(0, Σ_k) per group, Σ_k = diag(σ_k) Ω_k diag(σ_k) with Ω_k their correlation matrix, independent of the other factors', crossed and nested alike.
    - Ω_k is drawn by the C-vine (partial correlations drawn from Beta distributions, then combined) of Lewandowski, Kurowicka and Joe (2009, section 3.2) in NumPy.
-   - `Prior.drawParameters` draws them without the hyperprior, so a ground truth can be resampled under a fixed prior.
+   - `Prior.draw_parameters` draws them without the hyperprior, so a ground truth can be resampled under a fixed prior.
 2. The linear predictor adds the deviation, η = Xβ + Σ_k Z_k α_k + λ · sd(Xβ + Σ_k Z_k α_k) · score, with X the design matrix and Z_k its columns with factor k's random effects:
    - λ is `deviation_scale`, 0 by default.
    - a nonzero λ fails on covariates without a score.

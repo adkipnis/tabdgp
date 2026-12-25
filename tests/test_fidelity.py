@@ -53,7 +53,7 @@ def test_a_shift_on_one_axis_is_named_by_its_distance() -> None:
     assert min(p_values[0], p_values[2]) > 0.01
 
 
-def _insideNull(comparison: Comparison) -> bool:
+def _inside_null(comparison: Comparison) -> bool:
     """The statistic lies between the smallest and the largest value of its null."""
     return comparison.null.min() <= comparison.statistic <= comparison.null.max()
 
@@ -62,7 +62,7 @@ def test_two_samples_of_one_distribution_stay_inside_their_distances_null() -> N
     rng = np.random.default_rng(2)
     a, b = _normal(rng), _normal(rng)
     comparisons = distances(a, b, rng, permutations=199)
-    assert all(_insideNull(comparison) for comparison in comparisons)
+    assert all(_inside_null(comparison) for comparison in comparisons)
 
 
 # any sample of 1 to 20 datasets by 1 to 4 summaries, missing and infinite values included
@@ -96,7 +96,7 @@ def test_two_samples_of_one_distribution_score_at_chance_inside_the_c2st_null() 
     a, b = _normal(rng), _normal(rng)
     comparison = c2st(a, b, rng, permutations=9)
     assert comparison.statistic == pytest.approx(0.5, abs=0.1)
-    assert _insideNull(comparison)
+    assert _inside_null(comparison)
 
 
 def test_a_shifted_sample_is_told_apart_above_its_whole_c2st_null() -> None:
@@ -141,7 +141,7 @@ def test_recall_counts_per_axis_the_tables_it_ranks_and_those_outside_their_draw
     assert paired.mean_rank.tolist() == pytest.approx([0.25, 0.5])
 
 
-def _pairedNormal(rng: np.random.Generator, spread: float = 1.0) -> tuple[np.ndarray, np.ndarray]:
+def _paired_normal(rng: np.random.Generator, spread: float = 1.0) -> tuple[np.ndarray, np.ndarray]:
     """2,000 real tables by 3 standard normal summaries, and 39 draws each, `spread` times as wide."""
     real = rng.standard_normal((2000, 3))  # (t, p)
     draws = spread * rng.standard_normal((2000, 39, 3))  # (t, s, p)
@@ -154,12 +154,12 @@ def test_draws_from_the_real_tables_distribution_leave_5_percent_outside_at_a_me
     """A real table is the smallest or the largest of itself and its s draws with chance 2/(s + 1),
     5 % at 39 draws.
     """
-    paired = recall(*_pairedNormal(np.random.default_rng(7)))
+    paired = recall(*_paired_normal(np.random.default_rng(7)))
     assert paired.outside / paired.tables == pytest.approx(0.05, abs=0.02)
     assert paired.mean_rank == pytest.approx(0.5, abs=0.03)
 
 
-def _distanceFromMiddle(ranks: np.ndarray) -> float:
+def _distance_from_middle(ranks: np.ndarray) -> float:
     """The ranks' mean distance from 1/2, 1/4 when they are uniform."""
     return float(np.mean(np.abs(ranks - 0.5)))
 
@@ -171,13 +171,13 @@ def test_narrow_draws_leave_more_tables_outside_and_wide_draws_pile_the_ranks_in
     and draws twice as wide leave fewer and rank them near 1/2.
     """
     rng = np.random.default_rng(8)
-    calibrated = recall(*_pairedNormal(rng))
-    narrow = recall(*_pairedNormal(rng, spread=0.5))
-    wide = recall(*_pairedNormal(rng, spread=2.0))
+    calibrated = recall(*_paired_normal(rng))
+    narrow = recall(*_paired_normal(rng, spread=0.5))
+    wide = recall(*_paired_normal(rng, spread=2.0))
     assert np.all(narrow.outside > 2 * calibrated.outside)
     assert np.all(2 * wide.outside < calibrated.outside)
-    assert _distanceFromMiddle(calibrated.ranks) == pytest.approx(0.25, abs=0.02)
-    assert _distanceFromMiddle(wide.ranks) < 0.2
+    assert _distance_from_middle(calibrated.ranks) == pytest.approx(0.25, abs=0.02)
+    assert _distance_from_middle(wide.ranks) < 0.2
 
 
 # worked by hand on one axis: a table is coded by its share of the real tables of other sources
@@ -240,7 +240,7 @@ def test_an_axis_only_one_of_two_tables_shows_costs_1_and_one_neither_shows_cost
     assert measured.per_table.tolist() == [0.75, 0.5]
 
 
-def _shareAt(rng: np.random.Generator, spread: float) -> float:
+def _share_at(rng: np.random.Generator, spread: float) -> float:
     """The precision of 39 draws per real table, `spread` times as wide as the real tables are
     around their centers: 200 tables by 4 summaries, each table its own source.
     """
@@ -255,7 +255,7 @@ def test_precision_is_half_for_draws_from_the_real_tables_distribution_and_falls
 ):
     """A real table and its draws are then exchangeable, so each draw is within reach with chance 1/2."""
     rng = np.random.default_rng(9)
-    calibrated, wide, wider = _shareAt(rng, 1.0), _shareAt(rng, 2.0), _shareAt(rng, 4.0)
+    calibrated, wide, wider = _share_at(rng, 1.0), _share_at(rng, 2.0), _share_at(rng, 4.0)
     assert calibrated == pytest.approx(0.5, abs=0.06)
     assert calibrated - 0.1 > wide > wider
 
@@ -284,7 +284,7 @@ def test_precision_refuses_a_source_that_leaves_fewer_real_tables_than_neighbors
         precision(real, draws, np.array([0, 0, 1]), neighbors=2)
 
 
-def _comparisonsAt(a: np.ndarray, b: np.ndarray, seed: int) -> list[tuple[float, list[float]]]:
+def _comparisons_at(a: np.ndarray, b: np.ndarray, seed: int) -> list[tuple[float, list[float]]]:
     """c2st's and the distances' statistics and nulls, drawn from a generator of `seed`."""
     rng = np.random.default_rng(seed)
     comparisons = [c2st(a, b, rng, permutations=1), *distances(a, b, rng, permutations=1)]
@@ -295,7 +295,7 @@ def test_one_generator_seed_gives_one_comparison() -> None:
     """Every draw comes from the generator: the shuffles, and the forest's and the folds' seeds."""
     rng = np.random.default_rng(5)
     a, b = _normal(rng), _normal(rng)
-    assert _comparisonsAt(a, b, seed=6) == _comparisonsAt(a, b, seed=6)
+    assert _comparisons_at(a, b, seed=6) == _comparisons_at(a, b, seed=6)
 
 
 def test_only_c2st_needs_scikit_learn(monkeypatch: pytest.MonkeyPatch) -> None:

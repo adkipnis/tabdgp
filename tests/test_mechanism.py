@@ -11,10 +11,10 @@ from tabdgp.column import Grouping
 from tabdgp.graph import Graph, connect
 from tabdgp.mechanism import ACTIVATIONS, propagate
 from tabdgp.scm import Scm
-from tests.fixtures.build import betweenShare, columnsOf, graphOf, groupingOf, point
+from tests.fixtures.build import between_share, columns_of, graph_of, grouping_of, point
 
 OBSERVED = list('abcdefhijklm')  # no g, a grouping factor's prefix
-FLAT = groupingOf([])
+FLAT = grouping_of([])
 
 
 def _balanced(n: int, groups: list[int], nests_in: list[str | None] | None = None) -> Grouping:
@@ -36,7 +36,7 @@ def _balanced(n: int, groups: list[int], nests_in: list[str | None] | None = Non
             rows = np.flatnonzero(superior == group)
             subordinate[rows] = group * ratio + np.arange(len(rows)) % ratio
         codes.append(subordinate)
-    return groupingOf([codes_of_i.tolist() for codes_of_i in codes], nests_in)
+    return grouping_of([codes_of_i.tolist() for codes_of_i in codes], nests_in)
 
 
 def _size(grouping: Grouping, unit: str, n: int) -> int:
@@ -53,19 +53,19 @@ def _matrix(nodes: dict[str, np.ndarray]) -> np.ndarray:
     return np.stack(list(nodes.values()), axis=1)
 
 
-def _propagateOver(
+def _propagate_over(
     grouping: Grouping, seed: int, observed_nodes: int, n: int, **overrides: object
 ) -> dict[str, np.ndarray]:
     """Node values over a graph drawn by connect on the grouping, each at its unit, without y."""
     rng = np.random.default_rng(seed)
-    resolved = Scm(rows=n, outcome_source='none', **overrides).resolveDataset(rng)
-    graph = connect(resolved, grouping, columnsOf(OBSERVED[:observed_nodes]), rng)
+    resolved = Scm(rows=n, outcome_source='none', **overrides).resolve_dataset(rng)
+    graph = connect(resolved, grouping, columns_of(OBSERVED[:observed_nodes]), rng)
     return propagate(graph, resolved, grouping, rng)
 
 
 def _propagate(seed: int, observed_nodes: int, n: int, **overrides: object) -> np.ndarray:
     """Node values over a flat graph drawn by connect, as one matrix."""
-    return _matrix(_propagateOver(FLAT, seed, observed_nodes, n, **overrides))
+    return _matrix(_propagate_over(FLAT, seed, observed_nodes, n, **overrides))
 
 
 def test_propagate_names_every_node_with_its_own_contiguous_array() -> None:
@@ -74,8 +74,8 @@ def test_propagate_names_every_node_with_its_own_contiguous_array() -> None:
     A view into every node's values would keep them all alive and read strided.
     """
     rng = np.random.default_rng(0)
-    resolved = Scm(rows=100, latent_nodes=2).resolveDataset(rng)
-    graph = connect(resolved, FLAT, columnsOf(OBSERVED[:4]), rng)
+    resolved = Scm(rows=100, latent_nodes=2).resolve_dataset(rng)
+    graph = connect(resolved, FLAT, columns_of(OBSERVED[:4]), rng)
     nodes = propagate(graph, resolved, FLAT, rng)
     assert list(nodes) == graph.names
     for values in nodes.values():
@@ -98,13 +98,13 @@ def _run(
 ) -> np.ndarray:
     """Node values over a hand-built graph, as one matrix."""
     rng = np.random.default_rng(seed)
-    resolved = Scm(rows=n, **overrides).resolveDataset(rng)
+    resolved = Scm(rows=n, **overrides).resolve_dataset(rng)
     return _matrix(propagate(graph, resolved, grouping, rng))
 
 
 def test_a_root_is_noise() -> None:
     """A root's values are its own standard-normal noise."""
-    graph = graphOf([[], [], [], []])
+    graph = graph_of([[], [], [], []])
     values = _run(graph, 20000)
     correlations = np.corrcoef(values.T)  # (4, 4)
     off_diagonal = correlations[~np.eye(4, dtype=bool)]
@@ -117,7 +117,7 @@ def test_a_node_with_parents_correlates_with_them_at_low_noise() -> None:
     """The mechanism carries the parent's signal:
     with little noise, a linear map stays a linear map.
     """
-    graph = graphOf([[], [0]], noise_scale=0.01)
+    graph = graph_of([[], [0]], noise_scale=0.01)
     for seed in range(10):
         values = _run(graph, 2000, seed)
         correlation = np.corrcoef(values.T)[0, 1]
@@ -128,7 +128,7 @@ def test_each_node_takes_its_own_noise_scale() -> None:
     """Two children of one root differ only in their noise: the quiet one follows the root,
     the loud one barely (R² = 1 / (1 + 10²), a correlation of 0.1).
     """
-    graph = replace(graphOf([[], [0], [0]]), noise_scale=[None, 0.01, 10.0])
+    graph = replace(graph_of([[], [0], [0]]), noise_scale=[None, 0.01, 10.0])
     correlations = np.corrcoef(_run(graph, 2000).T)[0]  # (3,)
     assert abs(correlations[1]) > 0.99
     assert abs(correlations[2]) < 0.2
@@ -142,7 +142,7 @@ def test_a_constant_mechanism_output_z_scores_to_zeros() -> None:
     At this width and row count the readout's BLAS sums would leave rows a last bit apart, so
     the constant must be caught before the readout.
     """
-    graph = graphOf([[], [0], [1]], [None, 'mlp', 'linear'], init_scale=0.0, noise_scale=0.0)
+    graph = graph_of([[], [0], [1]], [None, 'mlp', 'linear'], init_scale=0.0, noise_scale=0.0)
     for seed in range(10):
         values = _run(graph, 1001, seed, hidden=64)
         assert (values[:, 1:] == 0).all()
@@ -154,7 +154,7 @@ def test_a_deep_mlp_at_a_small_init_scale_never_goes_constant() -> None:
     a guard by tolerance, 1000 eps of the largest value, zeroed three tanh layers of width 8
     in 101 of 500 seeds.
     """
-    graph = graphOf([[], [0]], [None, 'mlp'], noise_scale=0.0, init_scale=0.1)
+    graph = graph_of([[], [0]], [None, 'mlp'], noise_scale=0.0, init_scale=0.1)
     for seed in range(20):
         values = _run(graph, 2000, seed, layers=3, hidden=8)
         assert values[:, 1].std() > 0
@@ -176,7 +176,9 @@ def test_values_are_finite_for_every_family(grouping: Grouping) -> None:
                 'group_level_share': 0.5,
             }
             for seed in range(5):
-                nodes = _propagateOver(grouping, seed, 12, 1000, edge_offset=2.0, **steep, **shares)
+                nodes = _propagate_over(
+                    grouping, seed, 12, 1000, edge_offset=2.0, **steep, **shares
+                )
                 for values in nodes.values():
                     assert np.isfinite(values).all()
 
@@ -184,8 +186,8 @@ def test_values_are_finite_for_every_family(grouping: Grouping) -> None:
 @pytest.mark.parametrize('grouping', GROUPINGS)
 def test_propagate_is_deterministic_under_a_fixed_generator(grouping: Grouping) -> None:
     """A key reproduces its dataset bitwise only if every step draws from the generator alone."""
-    first = _propagateOver(grouping, 7, 9, 1000, group_level_share=0.5)
-    second = _propagateOver(grouping, 7, 9, 1000, group_level_share=0.5)
+    first = _propagate_over(grouping, 7, 9, 1000, group_level_share=0.5)
+    second = _propagate_over(grouping, 7, 9, 1000, group_level_share=0.5)
     assert list(first) == list(second)
     for name in first:
         assert np.array_equal(first[name], second[name])
@@ -199,8 +201,8 @@ def test_every_node_is_z_scored_at_its_unit_and_has_its_units_length() -> None:
     grouping = _balanced(600, [20, 60, 15], nests_in=[None, 'g0', None])
     for seed in range(10):
         rng = np.random.default_rng(seed)
-        resolved = Scm(rows=600, latent_nodes=2, group_level_share=0.5).resolveDataset(rng)
-        graph = connect(resolved, grouping, columnsOf(OBSERVED[:8]), rng)
+        resolved = Scm(rows=600, latent_nodes=2, group_level_share=0.5).resolve_dataset(rng)
+        graph = connect(resolved, grouping, columns_of(OBSERVED[:8]), rng)
         nodes = propagate(graph, resolved, grouping, rng)
         assert list(nodes) == graph.names[3:]
         for name, values in nodes.items():
@@ -216,7 +218,7 @@ def _nodes(
 ) -> dict[str, np.ndarray]:
     """Node values over a hand-built grouped graph, each at its unit."""
     rng = np.random.default_rng(seed)
-    resolved = Scm(rows=n, **overrides).resolveDataset(rng)
+    resolved = Scm(rows=n, **overrides).resolve_dataset(rng)
     return propagate(graph, resolved, grouping, rng)
 
 
@@ -227,7 +229,7 @@ def test_a_group_level_nodes_parents_are_read_at_its_unit() -> None:
     """
     grouping = _balanced(600, [20, 60], nests_in=[None, 'g0'])
     # x2 is a root at g0's unit, x3 its linear child at g1's
-    graph = graphOf([[], [], [], [2]], unit=['g0', 'g1', 'g0', 'g1'], noise_scale=0.01)
+    graph = graph_of([[], [], [], [2]], unit=['g0', 'g1', 'g0', 'g1'], noise_scale=0.01)
     for seed in range(10):
         nodes = _nodes(graph, 600, grouping, seed)
         parent = grouping.broadcast(nodes['x2'], 'g0', 'g1')  # (60,)
@@ -241,7 +243,7 @@ def test_a_row_unit_node_at_group_share_1_is_constant_within_its_group_factors_g
     """
     grouping = _balanced(600, [20, 15])
     # x2 and x3 are roots at the row, x4 a linear child of x3; the group factor is g1
-    graph = graphOf(
+    graph = graph_of(
         [[], [], [], [], [3]],
         unit=['g0', 'g1', 'row', 'row', 'row'],
         group_share=1.0,
@@ -251,7 +253,7 @@ def test_a_row_unit_node_at_group_share_1_is_constant_within_its_group_factors_g
         nodes = _nodes(graph, 600, grouping, seed)
         for name in ['x2', 'x4']:
             assert nodes[name].shape == (600,)
-            assert betweenShare(nodes[name], grouping.codes['g1']) == pytest.approx(1.0)
+            assert between_share(nodes[name], grouping.codes['g1']) == pytest.approx(1.0)
             assert len(np.unique(nodes[name])) == 15
 
 
@@ -262,11 +264,11 @@ def test_a_row_unit_node_at_group_share_0_has_a_between_group_share_at_chance_le
     """
     grouping = _balanced(4000, [20])
     # x1 is a root at the row, x2 a linear child of it
-    graph = graphOf([[], [], [1]], unit=['g0', 'row', 'row'], group_share=0.0)
+    graph = graph_of([[], [], [1]], unit=['g0', 'row', 'row'], group_share=0.0)
     for seed in range(10):
         nodes = _nodes(graph, 4000, grouping, seed)
         for name in ['x1', 'x2']:
-            assert betweenShare(nodes[name], grouping.codes['g0']) < 0.02
+            assert between_share(nodes[name], grouping.codes['g0']) < 0.02
 
 
 @pytest.mark.parametrize('share', [0.2, 0.5, 0.8])
@@ -281,14 +283,16 @@ def test_the_between_group_share_over_rows_is_near_the_group_share_under_balance
     """
     grouping = _balanced(4000, [20])
     # x1 is a root at g0 and x2 its linear child at the row; x3 is a root at the row, x4 its child
-    graph = graphOf(
+    graph = graph_of(
         [[], [], [1], [], [3]], unit=['g0', 'g0', 'row', 'row', 'row'], group_share=share
     )
     for seed in range(10):
         nodes = _nodes(graph, 4000, grouping, seed)
         for name in ['x2', 'x3']:
-            assert betweenShare(nodes[name], grouping.codes['g0']) == pytest.approx(share, abs=0.03)
-        assert betweenShare(nodes['x4'], grouping.codes['g0']) > share + 0.03
+            assert between_share(nodes[name], grouping.codes['g0']) == pytest.approx(
+                share, abs=0.03
+            )
+        assert between_share(nodes['x4'], grouping.codes['g0']) > share + 0.03
 
 
 def test_the_group_part_follows_a_group_level_parent_at_low_noise() -> None:
@@ -297,7 +301,7 @@ def test_the_group_part_follows_a_group_level_parent_at_low_noise() -> None:
     """
     grouping = _balanced(600, [20])
     # x1 is a root at g0, x2 its linear child at the row
-    graph = graphOf([[], [], [1]], unit=['g0', 'g0', 'row'], group_share=1.0, noise_scale=0.01)
+    graph = graph_of([[], [], [1]], unit=['g0', 'g0', 'row'], group_share=1.0, noise_scale=0.01)
     for seed in range(10):
         nodes = _nodes(graph, 600, grouping, seed)
         parent = grouping.broadcast(nodes['x1'], 'g0', 'row')  # (600,)
@@ -313,7 +317,7 @@ def test_a_crossed_factors_parent_goes_into_the_row_part() -> None:
 
     # x2 is a root at g1, x3 its linear child at the row with the group factor g0
     def _graph(share: float) -> Graph:
-        return graphOf(
+        return graph_of(
             [[], [], [], [2]],
             unit=['g0', 'g1', 'g1', 'row'],
             group_share=share,
@@ -327,7 +331,7 @@ def test_a_crossed_factors_parent_goes_into_the_row_part() -> None:
         row_only = at_share_0['x3']
         assert abs(np.corrcoef(parent, row_only)[0, 1]) > 0.99
         group_only = _nodes(_graph(1.0), 600, grouping, seed)['x3']
-        assert betweenShare(group_only, grouping.codes['g0']) == pytest.approx(1.0)
+        assert between_share(group_only, grouping.codes['g0']) == pytest.approx(1.0)
         assert abs(np.corrcoef(parent, group_only)[0, 1]) < 0.2
 
 
@@ -337,7 +341,7 @@ def test_a_parentless_group_part_is_group_level_noise() -> None:
     """
     grouping = _balanced(40000, [20000])
     # x1 and x2 are roots at the row
-    graph = graphOf([[], [], []], unit=['g0', 'row', 'row'], group_share=1.0)
+    graph = graph_of([[], [], []], unit=['g0', 'row', 'row'], group_share=1.0)
     nodes = _nodes(graph, 40000, grouping)
     first_rows = np.unique(grouping.codes['g0'], return_index=True)[1]  # (20000,)
     groups = np.stack([nodes['x1'][first_rows], nodes['x2'][first_rows]], axis=1)  # (20000, 2)
@@ -348,10 +352,10 @@ def test_a_parentless_group_part_is_group_level_noise() -> None:
 
 def test_propagate_skips_the_grouping_factors() -> None:
     """A grouping factor's values are its codes, which Grouping holds; it has no mechanism."""
-    grouping = groupingOf([[0, 0, 1, 1], [0, 1, 0, 1]])
-    graph = graphOf([[], [], [], [2]], unit=['g0', 'g1', 'g0', 'row'])
+    grouping = grouping_of([[0, 0, 1, 1], [0, 1, 0, 1]])
+    graph = graph_of([[], [], [], [2]], unit=['g0', 'g1', 'g0', 'row'])
     rng = np.random.default_rng(0)
-    resolved = Scm(rows=4).resolveDataset(rng)
+    resolved = Scm(rows=4).resolve_dataset(rng)
     assert list(propagate(graph, resolved, grouping, rng)) == ['x2', 'x3']
 
 
@@ -416,7 +420,7 @@ def test_the_flat_case_is_spec_1s_propagation(seed: int) -> None:
 def test_an_empty_graph_propagates_to_no_nodes() -> None:
     """A budget of 0 with no latent nodes is a dataset of rows alone, as draw expects."""
     rng = np.random.default_rng(0)
-    resolved = Scm(rows=50, latent_nodes=0, outcome_source='none').resolveDataset(rng)
+    resolved = Scm(rows=50, latent_nodes=0, outcome_source='none').resolve_dataset(rng)
     graph = connect(resolved, FLAT, {}, rng)
     assert propagate(graph, resolved, FLAT, rng) == {}
 
@@ -434,7 +438,7 @@ def test_every_activation_is_non_linear() -> None:
 
 def test_an_mlp_node_is_non_linear_in_its_parent() -> None:
     """At low noise, a linear map keeps the parent's correlation near 1; a sin MLP must lose it."""
-    graph = graphOf([[], [0]], [None, 'mlp'], activation='sin', noise_scale=0.01, init_scale=3.0)
+    graph = graph_of([[], [0]], [None, 'mlp'], activation='sin', noise_scale=0.01, init_scale=3.0)
     for seed in range(10):
         values = _run(graph, 2000, seed)
         assert abs(np.corrcoef(values.T)[0, 1]) < 0.9

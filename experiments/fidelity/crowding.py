@@ -22,12 +22,12 @@ beside the precision.
 pipeline:
 ---------
 the certifying tables inside the default sizes, and the committed draws per arm (flat.py)
--> the defaults' draws sorted per axis                              _shuffleDraws
+-> the defaults' draws sorted per axis                              _shuffle_draws
 -> per real table, 2,000 draws, their reaches to the fitting
-   part's tables, 39 picked per dose                                 _dialTable, _pickDraws
--> per real table, the stand-ins                                     _drawStandIns
+   part's tables, 39 picked per dose                                _dial_table, _pick_draws
+-> per real table, the stand-ins                                    _draw_stand_ins
 -> per arm and dose: recall, the precision, its tables at the top,
-   the odd one out                                                   _reportDraws, _rankOddOneOut
+   the odd one out                                                  _report_draws, _rank_odd_one_out
 -> crowding-report.csv
 
 Run from the repository root, in about 20 minutes on a laptop:
@@ -45,7 +45,7 @@ from typing import Literal, get_args
 
 import numpy as np
 import pandas as pd
-from flat import AXES, DRAWS, REAL, SEED, gateRecall, measureDraw, pairDraws, pathDraws
+from flat import AXES, DRAWS, REAL, SEED, gate_recall, measure_draw, pair_draws, path_draws
 from scipy.stats import binom
 
 from tabdgp import Scm, fidelity
@@ -84,9 +84,9 @@ def compare(arms: list[Arm]) -> list[dict]:
     sources = tables['source'].to_numpy()  # (t,)
     committed = {}
     for arm in COMMITTED:
-        committed[arm] = pairDraws(pd.read_csv(pathDraws(arm, 'inside')), tables)  # (t, s, p)
+        committed[arm] = pair_draws(pd.read_csv(path_draws(arm, 'inside')), tables)  # (t, s, p)
     # the axes the defaults fail are the named gaps, as long as the slow tests pass
-    named_gaps = _failRecall(fidelity.recall(real_vectors, committed['default']))
+    named_gaps = _fail_recall(fidelity.recall(real_vectors, committed['default']))
     # a calibrated generator puts each real table at the top with chance 1 / (DRAWS + 1)
     top_gate = binom.ppf(0.99, len(tables), 1 / (DRAWS + 1))
     records = [_record('top_gate', {}, top_gate)]
@@ -96,24 +96,24 @@ def compare(arms: list[Arm]) -> list[dict]:
         match arm:
             case 'default' | 'independent' | 'tabicl':
                 draws = committed[arm]
-                records += _reportDraws(cell, real_vectors, draws, sources, named_gaps)
+                records += _report_draws(cell, real_vectors, draws, sources, named_gaps)
             case 'shuffle':
-                draws = _shuffleDraws(committed['default'])
-                records += _reportDraws(cell, real_vectors, draws, sources, named_gaps)
+                draws = _shuffle_draws(committed['default'])
+                records += _report_draws(cell, real_vectors, draws, sources, named_gaps)
             case 'dial':
                 fitting = inside[inside['part'] == 'fitting'][AXES].to_numpy()  # (others, p)
-                picked = _dialTables(tables, fitting)  # (doses, t, s, p)
+                picked = _dial_tables(tables, fitting)  # (doses, t, s, p)
                 for dose, draws in zip(DOSES, picked):
                     cell = {'arm': arm, 'dose': dose}
-                    records += _reportDraws(cell, real_vectors, draws, sources, named_gaps)
+                    records += _report_draws(cell, real_vectors, draws, sources, named_gaps)
             case 'control':
-                stand_ins, replicates = _drawStandIns(tables)  # (t, p), (REPLICATES, t, p)
+                stand_ins, replicates = _draw_stand_ins(tables)  # (t, p), (REPLICATES, t, p)
                 draws = committed['default']
-                records += _reportDraws(cell, stand_ins, draws, sources, named_gaps)
+                records += _report_draws(cell, stand_ins, draws, sources, named_gaps)
                 for replicate, replicate_ins in enumerate(replicates):
                     cell = {'arm': arm, 'replicate': replicate}
                     precision = fidelity.precision(replicate_ins, draws, sources)
-                    records += _recordPrecision(cell, precision)
+                    records += _record_precision(cell, precision)
     return records
 
 
@@ -122,7 +122,7 @@ def compare(arms: list[Arm]) -> list[dict]:
 # -------------------------------------------------------------------------------------
 
 
-def _shuffleDraws(draws: np.ndarray) -> np.ndarray:
+def _shuffle_draws(draws: np.ndarray) -> np.ndarray:
     """Each table's draws sorted on every axis, so that a draw low on one axis is low on all.
     Every draw of a table shows the same axes (its schema fixes them), so no gap moves.
     """
@@ -134,37 +134,37 @@ def _shuffleDraws(draws: np.ndarray) -> np.ndarray:
 # -------------------------------------------------------------------------------------
 
 
-def _dialTables(tables: pd.DataFrame, fitting: np.ndarray) -> np.ndarray:
+def _dial_tables(tables: pd.DataFrame, fitting: np.ndarray) -> np.ndarray:
     """The DRAWS picked per dose and real table, a process per table at a time."""
     tasks = []
     for table in tables.to_dict('records'):
         tasks.append((table['position'], json.loads(table['schema']), fitting))
     with ProcessPoolExecutor() as pool:
-        picked = list(pool.map(_dialTable, tasks))  # t × (doses, s, p)
+        picked = list(pool.map(_dial_table, tasks))  # t × (doses, s, p)
     return np.stack(picked, axis=1)  # (doses, t, s, p)
 
 
-def _dialTable(task: tuple[int, dict, np.ndarray]) -> np.ndarray:
+def _dial_table(task: tuple[int, dict, np.ndarray]) -> np.ndarray:
     """CANDIDATES draws of the defaults at a real table's schema and the DRAWS picked per dose."""
     position, schema, fitting = task
     scm = Scm.flat(**schema)
     candidates = []
     for draw in range(CANDIDATES):
-        candidates.append(measureDraw(scm, DIAL_SEED, position * CANDIDATES + draw))
+        candidates.append(measure_draw(scm, DIAL_SEED, position * CANDIDATES + draw))
     candidates = np.stack(candidates)  # (CANDIDATES, p)
     reaches = []
     for start in range(0, CANDIDATES, CHUNK):
         chunk = candidates[start : start + CHUNK]  # (CHUNK, p)
-        reaches.append(fidelity._measureReach(chunk, fitting, neighbors=5))
+        reaches.append(fidelity._measure_reach(chunk, fitting, neighbors=5))
     reach = np.concatenate(reaches)  # (CANDIDATES,)
     noise = np.random.default_rng([DIAL_SEED, position]).gumbel(size=CANDIDATES)
     picked = []
     for dose in DOSES:
-        picked.append(candidates[_pickDraws(reach, noise, dose)])  # (s, p)
+        picked.append(candidates[_pick_draws(reach, noise, dose)])  # (s, p)
     return np.stack(picked)  # (doses, s, p)
 
 
-def _pickDraws(reach: np.ndarray, noise: np.ndarray, dose: float) -> np.ndarray:
+def _pick_draws(reach: np.ndarray, noise: np.ndarray, dose: float) -> np.ndarray:
     """DRAWS candidates picked with weight exp(−dose × reach), without replacement:
     those with the largest log weight plus Gumbel noise (Kool et al. 2019, the Gumbel-top-k
     trick, https://arxiv.org/abs/1903.06059).
@@ -179,13 +179,13 @@ def _pickDraws(reach: np.ndarray, noise: np.ndarray, dose: float) -> np.ndarray:
 # -------------------------------------------------------------------------------------
 
 
-def _drawStandIns(tables: pd.DataFrame) -> tuple[np.ndarray, np.ndarray]:
+def _draw_stand_ins(tables: pd.DataFrame) -> tuple[np.ndarray, np.ndarray]:
     """A table of the defaults at each real table's schema: the slow test's, and REPLICATES more."""
     tasks = []
     for table in tables.to_dict('records'):
         tasks.append((table['position'], json.loads(table['schema'])))
     with ProcessPoolExecutor() as pool:
-        drawn = list(pool.map(_drawStandIn, tasks))  # t × ((p,), (REPLICATES, p))
+        drawn = list(pool.map(_draw_stand_in, tasks))  # t × ((p,), (REPLICATES, p))
     stand_ins = []
     replicates = []
     for test_in, replicate_ins in drawn:
@@ -194,17 +194,17 @@ def _drawStandIns(tables: pd.DataFrame) -> tuple[np.ndarray, np.ndarray]:
     return np.stack(stand_ins), np.stack(replicates, axis=1)  # (t, p), (REPLICATES, t, p)
 
 
-def _drawStandIn(task: tuple[int, dict]) -> tuple[np.ndarray, np.ndarray]:
+def _draw_stand_in(task: tuple[int, dict]) -> tuple[np.ndarray, np.ndarray]:
     """A real table's stand-in at the slow test's key (tests/test_fidelity_flat.py),
     and REPLICATES more.
     """
     position, schema = task
     scm = Scm.flat(**schema)
-    test_in = measureDraw(scm, SEED + 2, position)  # (p,)
+    test_in = measure_draw(scm, SEED + 2, position)  # (p,)
     replicate_ins = []
     for replicate in range(REPLICATES):
         index = position * REPLICATES + replicate
-        replicate_ins.append(measureDraw(scm, REPLICATE_SEED, index))
+        replicate_ins.append(measure_draw(scm, REPLICATE_SEED, index))
     return test_in, np.stack(replicate_ins)  # (p,), (REPLICATES, p)
 
 
@@ -213,7 +213,7 @@ def _drawStandIn(task: tuple[int, dict]) -> tuple[np.ndarray, np.ndarray]:
 # -------------------------------------------------------------------------------------
 
 
-def _reportDraws(
+def _report_draws(
     cell: dict, real: np.ndarray, draws: np.ndarray, sources: np.ndarray, named_gaps: set[str]
 ) -> list[dict]:
     """Recall per axis and the axes it fails, the precision and its tables at the top,
@@ -221,29 +221,29 @@ def _reportDraws(
     """
     recall = fidelity.recall(real, draws)
     records = []
-    for axis, outside, gate in zip(AXES, recall.outside, gateRecall(recall.tables)):
+    for axis, outside, gate in zip(AXES, recall.outside, gate_recall(recall.tables)):
         records.append(_record('outside', cell | {'axis': axis}, outside))
         records.append(_record('gate', cell | {'axis': axis}, gate))
-    failing = _failRecall(recall)
+    failing = _fail_recall(recall)
     records.append(_record('failing', cell, len(failing)))
     records.append(_record('failing_beyond_gaps', cell, len(failing - named_gaps)))
-    records += _recordPrecision(cell, fidelity.precision(real, draws, sources))
-    odd = _rankOddOneOut(real, draws, sources)  # (t,)
+    records += _record_precision(cell, fidelity.precision(real, draws, sources))
+    odd = _rank_odd_one_out(real, draws, sources)  # (t,)
     records.append(_record('odd_one_out', cell, odd.mean()))
     records.append(_record('odd_one_out_top', cell, np.sum(odd == 1)))
     return records
 
 
-def _failRecall(recall: fidelity.Recall) -> set[str]:
+def _fail_recall(recall: fidelity.Recall) -> set[str]:
     """The axes on which more real tables lie outside their draws than recall's gate allows."""
     failing = set()
-    for axis, outside, gate in zip(AXES, recall.outside, gateRecall(recall.tables)):
+    for axis, outside, gate in zip(AXES, recall.outside, gate_recall(recall.tables)):
         if outside > gate:
             failing.add(axis)
     return failing
 
 
-def _recordPrecision(cell: dict, precision: fidelity.Precision) -> list[dict]:
+def _record_precision(cell: dict, precision: fidelity.Precision) -> list[dict]:
     """The precision, and the real tables at its top and at its bottom."""
     return [
         _record('precision', cell, precision.share),
@@ -252,7 +252,7 @@ def _recordPrecision(cell: dict, precision: fidelity.Precision) -> list[dict]:
     ]
 
 
-def _rankOddOneOut(real: np.ndarray, draws: np.ndarray, sources: np.ndarray) -> np.ndarray:
+def _rank_odd_one_out(real: np.ndarray, draws: np.ndarray, sources: np.ndarray) -> np.ndarray:
     """Each real table's mean distance to its draws, ranked among each draw's mean distance
     to the other 39 tables of the pair (a tie counts half).
     Each axis is ranked among the real tables of other sources, as for the reach.
@@ -261,7 +261,7 @@ def _rankOddOneOut(real: np.ndarray, draws: np.ndarray, sources: np.ndarray) -> 
     for table in range(len(real)):
         others = real[sources != sources[table]]  # (others, p)
         pair = np.concatenate([real[[table]], draws[table]])  # (1 + s, p)
-        codes = fidelity._rankAmong(pair, others)  # (1 + s, p)
+        codes = fidelity._rank_among(pair, others)  # (1 + s, p)
         gaps = np.abs(codes[:, None] - codes[None])  # (1 + s, 1 + s, p)
         # an axis only one of two tables shows costs 1, as for the reach
         shown = ~np.isnan(pair)  # (1 + s, p)

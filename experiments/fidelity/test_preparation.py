@@ -121,7 +121,7 @@ COVARIATES = [
 def test_a_real_table_loses_the_columns_and_rows_its_measure_cannot_read(
     columns: dict, rows: int, kept: dict
 ) -> None:
-    """Each rule was read off a table of mixedbench's flat sample that `fromPandas` refused
+    """Each rule was read off a table of mixedbench's flat sample that `from_pandas` refused
     or that lost most of its rows to a single column.
     """
     table = TABLE.copy()

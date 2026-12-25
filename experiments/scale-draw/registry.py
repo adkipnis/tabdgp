@@ -13,18 +13,18 @@ registry.ipynb reads the records against the registry's fits.
 pipeline:
 ---------
 the registry's fits
--> a task per kept fit, a reason per dropped one                      select, _screenFit
+-> a task per kept fit, a reason per dropped one                      select, _screen_fit
 -> registry-fits.csv, the array job's tasks, with the real y's mean
 per task and range of draws:
 -> each arm's refits with estimates before the range                  run
--> lme4's design of the documented formula, X standardized            _readDesign
--> the blocks TabDGP's draw builds on it                              _measureBlocks
+-> lme4's design of the documented formula, X standardized            _read_design
+-> the blocks TabDGP's draw builds on it                              _measure_blocks
 -> per draw and arm still short, the joint prior under the arm's
-   overrides, each factor correlated as lme4 fits it                   _drawJointPrior
+   overrides, each factor correlated as lme4 fits it                   _draw_joint_prior
 -> the prior at the arm's scales, the parameters, y
-   and the ground truth's measures                                     measureTruth
+   and the ground truth's measures                                     measure_truth
 -> lme4's refit of y and its measures                                  _refit
--> what the prior drew                                                 _describePrior
+-> what the prior drew                                                 _describe_prior
 -> a record per refit, in the task's run directory
 -> registry.csv.gz, each arm's draws until REFITS refits have estimates,
    the arms not collected as registry.csv.gz held them                 collect
@@ -54,9 +54,9 @@ from candidates import (
     Arm,
     Candidate,
     Factors,
-    buildCandidate,
-    buildEta,
-    measureTruth,
+    build_candidate,
+    build_eta,
+    measure_truth,
 )
 from mixedbench import registry
 from mixedbench.frequentist import lme4
@@ -109,7 +109,7 @@ def select(tables: registry.Tables) -> pd.DataFrame:
     task = 0
     for fit in models.to_dict('records'):
         row = rows[f'{fit["source"]}/{fit["object"]}/{fit["model_index"]}']
-        screened = _screenFit(row, fit, tables)
+        screened = _screen_fit(row, fit, tables)
         record = {'task': None, 'id': row.id, 'family': fit['family'], 'status': fit['status']}
         if screened['reason'] is None:
             record['task'] = task
@@ -126,7 +126,7 @@ def select(tables: registry.Tables) -> pd.DataFrame:
     return pd.DataFrame(records).astype(sizes)
 
 
-def _screenFit(row: Row, fit: dict, tables: registry.Tables) -> dict:
+def _screen_fit(row: Row, fit: dict, tables: registry.Tables) -> dict:
     """Why a fit is dropped (None if kept), and a kept fit's sizes and real y's mean."""
     # a fit without estimates (an error, a model in words) leaves nothing to compare
     if fit['status'] not in ESTIMATED:
@@ -134,7 +134,7 @@ def _screenFit(row: Row, fit: dict, tables: registry.Tables) -> dict:
     # mixedbench 1.0.13's design fails on an X without columns, which has no intercept
     if row.id in NO_COLUMNS:
         return {'reason': 'no intercept'}
-    design = _readDesign(tables.loadFitted(row), row.formula, fit['family'])
+    design = _read_design(tables.loadFitted(row), row.formula, fit['family'])
     # the design holds the rows the registry's fit read (a subset or weighted copies included)
     if len(design['rows']) != int(fit['n_obs']):
         raise ValueError(
@@ -156,7 +156,7 @@ def _screenFit(row: Row, fit: dict, tables: registry.Tables) -> dict:
     }
 
 
-def _readDesign(table: pd.DataFrame, formula: str, family: str) -> dict:
+def _read_design(table: pd.DataFrame, formula: str, family: str) -> dict:
     """lme4's design of the formula on the table: the rows it keeps, y's mean over them,
     X's column names and X standardized, the offset, and per factor in lme4's order
     its random columns and codes, its groups, and whether lme4 correlates its random effects."""
@@ -214,7 +214,7 @@ def run(
         estimated[arm] = 0
         if draws.stop > REFITS:
             for draw in range(draws.start):
-                record = _readRecord(dir, arm, draw)
+                record = _read_record(dir, arm, draw)
                 estimated[arm] += record['fit_status'] in ESTIMATED
     if draws.start >= REFITS and min(estimated.values()) >= REFITS:
         return  # every arm has its refits
@@ -224,8 +224,8 @@ def run(
     family = fit['family']
     factor_columns = int(kept['factors'].max())  # a column per factor of the widest fit
     dir.mkdir(parents=True, exist_ok=True)
-    design = _readDesign(table, row.formula, family)
-    blocks = _measureBlocks(design)
+    design = _read_design(table, row.formula, family)
+    blocks = _measure_blocks(design)
     formula = f'{RESPONSE} ~' + row.formula.split('~', 1)[1]  # the documented right side
 
     for draw in draws:
@@ -235,7 +235,7 @@ def run(
                 continue  # the arm has its refits
 
             # every arm draws from the same streams, so arms differ by their overrides and scales
-            joint = _drawJointPrior(
+            joint = _draw_joint_prior(
                 family,
                 blocks,
                 design['correlated'],
@@ -243,8 +243,8 @@ def run(
                 np.random.default_rng([*streams, 0]),
             )
             prior = candidate.rescale(joint, family, np.random.default_rng([*streams, 1]))
-            parameters = prior.drawParameters(np.random.default_rng([*streams, 2]))
-            eta = buildEta(
+            parameters = prior.draw_parameters(np.random.default_rng([*streams, 2]))
+            eta = build_eta(
                 design['matrix'], design['factors'], parameters, design['offset']
             )  # (n,)
             scale = None
@@ -252,7 +252,7 @@ def run(
                 scale = np.full(len(eta), parameters.sigma_eps)  # (n,)
             # y's three families have no shape
             y = likelihood.draw(family, eta, scale, None, np.random.default_rng([*streams, 3]))
-            truth = measureTruth(
+            truth = measure_truth(
                 family,
                 design['matrix'],
                 design['factors'],
@@ -271,7 +271,7 @@ def run(
             # what the prior drew, so that a margin splits by any of its draws,
             # and y's mean, which flags a y of a few ones or counts that lme4 cannot refit
             record = {'task': task, 'draw': draw, 'arm': arm}
-            record |= _describePrior(prior, factor_columns)
+            record |= _describe_prior(prior, factor_columns)
             record['intercept'] = float(parameters.beta[0])
             record['y_mean'] = float(y.mean())
             for name, value in truth.items():
@@ -281,12 +281,12 @@ def run(
             (dir / f'{arm}-{draw}.json').write_text(json.dumps(record, indent=2))
 
 
-def _readRecord(dir: Path, arm: str, draw: int) -> dict:
+def _read_record(dir: Path, arm: str, draw: int) -> dict:
     """An arm's record at a draw in the task's run directory; raises where it never ran."""
     return json.loads((dir / f'{arm}-{draw}.json').read_text())
 
 
-def _measureBlocks(design: dict) -> list[Block]:
+def _measure_blocks(design: dict) -> list[Block]:
     """The blocks TabDGP's draw builds on the design, from what each coefficient adds
     to var(eta) at scale 1."""
     # a fixed effect adds its column's variance (the intercept nothing)
@@ -299,7 +299,7 @@ def _measureBlocks(design: dict) -> list[Block]:
     return blocks
 
 
-def _drawJointPrior(
+def _draw_joint_prior(
     family: str,
     blocks: list[Block],
     correlated: list[str],
@@ -310,7 +310,7 @@ def _drawJointPrior(
     each factor's random effects correlated as lme4 fits them:
     an LKJ for a factor in one term, independent for `(x || g)`."""
     hyperprior = Glmm(family=family, correlated_share=1.0, **overrides)
-    prior = hyperprior.resolveDataset(rng).drawPrior(blocks, rng)
+    prior = hyperprior.resolve_dataset(rng).draw_prior(blocks, rng)
     lkj_eta = {}
     for factor, shape in prior.lkj_eta.items():
         lkj_eta[factor] = shape if factor in correlated else None
@@ -353,7 +353,7 @@ def _refit(table: pd.DataFrame, formula: str, family: str, factor_columns: int) 
     return measures
 
 
-def _describePrior(prior: Prior, factor_columns: int) -> dict:
+def _describe_prior(prior: Prior, factor_columns: int) -> dict:
     """What the prior drew: β's and σ_α's families, τ, the intercept's location and scale,
     Xβ's share of τ², and per factor in lme4's order its share, the spread of its σ_α scales
     and its LKJ shape, in `factor_columns` columns, NaN past the fit's factors."""
@@ -398,7 +398,7 @@ def collect(runs: Path, arms: list[Arm]) -> pd.DataFrame:
                 continue  # a task the arm never ran on
             estimated = 0
             for draw in range(DRAWS):
-                record = _readRecord(dir, arm, draw)
+                record = _read_record(dir, arm, draw)
                 records.append(record)
                 estimated += record['fit_status'] in ESTIMATED
                 if estimated == REFITS:
@@ -441,7 +441,7 @@ if __name__ == '__main__':
                 parser.error('the survey arm reads --survey')
             candidates = {}
             for arm in args.arms:
-                candidates[arm] = buildCandidate(arm, args.survey)
+                candidates[arm] = build_candidate(arm, args.survey)
             run(args.task, range(*args.draws), registry.Tables(args.cache), candidates, args.runs)
         case 'collect':
             records = collect(args.runs, args.arms)

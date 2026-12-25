@@ -22,11 +22,11 @@ pipeline:
 ---------
 each half of the real tables inside the default sizes, and their draws per arm (flat.py)
 -> per candidate, each table's and each draw's distances to its nearest
-   real tables of other sources, sorted                               compareReal, _measureNearest
--> the precision per number of neighbors and reach                    _rankReaches
--> the checks                                                         _scoreCandidates, _measureGap
-the toy's real tables and draws, per case and seed                    compareToy, _drawToy
--> the same precision                                                 _scoreToy
+   real tables of other sources, sorted                              compare_real, _measure_nearest
+-> the precision per number of neighbors and reach                   _rank_reaches
+-> the checks                                                        _score_candidates, _measure_gap
+the toy's real tables and draws, per case and seed                   compare_toy, _draw_toy
+-> the same precision                                                _score_toy
 -> distance-report.csv
 
 Run from the repository root, in about half an hour on a laptop:
@@ -46,7 +46,7 @@ from typing import Literal
 
 import numpy as np
 import pandas as pd
-from flat import ARMS, AXES, DRAWS, REAL, SEED, pairDraws, pathDraws
+from flat import ARMS, AXES, DRAWS, REAL, SEED, pair_draws, path_draws
 
 from tabdgp import fidelity
 
@@ -90,7 +90,7 @@ CANDIDATES: dict[Candidate, Distance] = {
 }
 
 
-def _nameBlock(axis: str) -> str:
+def _name_block(axis: str) -> str:
     """An axis's block: the sizes, a type's shape (categorical and ordered together),
     the relations or y.
     """
@@ -114,17 +114,17 @@ def _nameBlock(axis: str) -> str:
 # =====================================================================================
 
 
-def compareReal() -> list[dict]:
+def compare_real() -> list[dict]:
     """Every candidate on each half of the real tables inside the default sizes, under each arm.
     The neighbors are the real tables of the same half.
     """
     real = pd.read_csv(REAL)
     draws = {}
     for arm in ARMS:
-        draws[arm] = pd.read_csv(pathDraws(arm, 'inside'))
+        draws[arm] = pd.read_csv(path_draws(arm, 'inside'))
     blocks = []
     for axis in AXES:
-        blocks.append(_nameBlock(axis))
+        blocks.append(_name_block(axis))
 
     records = []
     for part in PARTS:
@@ -133,26 +133,26 @@ def compareReal() -> list[dict]:
         sources = tables['source'].to_numpy()  # (t,)
         draw_vectors = {}
         for arm in ARMS:
-            draw_vectors[arm] = pairDraws(draws[arm], tables)
-        records += _scoreCandidates(part, real_vectors, draw_vectors, sources, blocks)
+            draw_vectors[arm] = pair_draws(draws[arm], tables)
+        records += _score_candidates(part, real_vectors, draw_vectors, sources, blocks)
     return records
 
 
-def _scoreCandidates(
+def _score_candidates(
     part: str, real: np.ndarray, draws: dict[str, np.ndarray], sources: np.ndarray, blocks: list
 ) -> list[dict]:
     """The precision of every candidate and arm on one half, and the checks."""
     rng = np.random.default_rng([SEED, PARTS.index(part)])
-    resamples = _resampleSources(sources, rng)
+    resamples = _resample_sources(sources, rng)
     records = []
     neighbors = {}
     for candidate in CANDIDATES:
         precision = {}
         for arm in ARMS:
-            measured = _measureNearest(candidate, real, draws[arm], sources, blocks)
-            precision[arm] = _rankReaches(measured['nearest'])
+            measured = _measure_nearest(candidate, real, draws[arm], sources, blocks)
+            precision[arm] = _rank_reaches(measured['nearest'])
             cell = {'data': part, 'arm': arm, 'candidate': candidate}
-            records += _recordReaches(cell, precision[arm])
+            records += _record_reaches(cell, precision[arm])
             if arm == 'default':
                 neighbors[candidate] = measured['neighbors']
                 excess = np.sort(measured['excess'])[::-1]  # (p,), the largest first
@@ -178,28 +178,28 @@ def _scoreCandidates(
             'candidate': candidate,
         }
         for (count, reach), default in precision['default'].items():
-            gap = _measureGap(default, precision['independent'][count, reach], resamples)
+            gap = _measure_gap(default, precision['independent'][count, reach], resamples)
             records.append({**cell, 'neighbors': count, 'reach': reach, 'value': gap})
 
         # the same gap without the relation axes, at the chosen reach
         bare = {}
         for arm in ['default', 'independent']:
-            measured = _measureNearest(candidate, real, draws[arm], sources, blocks, 'relations')
-            bare[arm] = _rankReaches(measured['nearest'])[CHOSEN]
-        gap = _measureGap(bare['default'], bare['independent'], resamples)
+            measured = _measure_nearest(candidate, real, draws[arm], sources, blocks, 'relations')
+            bare[arm] = _rank_reaches(measured['nearest'])[CHOSEN]
+        gap = _measure_gap(bare['default'], bare['independent'], resamples)
         count, reach = CHOSEN
         cell = {**cell, 'statistic': 'gap_without_relations', 'neighbors': count, 'reach': reach}
         records.append({**cell, 'value': gap})
 
     # the real tables' nearest real tables under two candidates, at the defaults
     for first, second in combinations(CANDIDATES, 2):
-        shared = _countShared(neighbors[first], neighbors[second])
+        shared = _count_shared(neighbors[first], neighbors[second])
         cell = {'data': part, 'arm': 'default', 'candidate': f'{first}, {second}'}
         records.append({'statistic': 'shared_neighbors', **cell, 'value': shared})
 
     # a real table's pooled rank between the defaults' pool and TabICL's
-    default_codes, _ = _rankPooled(real, draws['default'])
-    tabicl_codes, _ = _rankPooled(real, draws['tabicl'])
+    default_codes, _ = _rank_pooled(real, draws['default'])
+    tabicl_codes, _ = _rank_pooled(real, draws['tabicl'])
     moved = float(np.nanmean(np.abs(default_codes - tabicl_codes)))
     cell = {'data': part, 'arm': 'default, tabicl', 'candidate': 'A'}
     records.append({'statistic': 'pooled_rank_moved', **cell, 'value': moved})
@@ -211,7 +211,7 @@ def _scoreCandidates(
 # -------------------------------------------------------------------------------------
 
 
-def _measureNearest(
+def _measure_nearest(
     candidate: Candidate,
     real: np.ndarray,
     draws: np.ndarray,
@@ -224,9 +224,9 @@ def _measureNearest(
     of their 5 nearest distances over the real table's. A block `without` weighs nothing.
     """
     distance = CANDIDATES[candidate]
-    weights = _weighAxes(blocks, distance.blocks_alike, without)  # (p,)
+    weights = _weigh_axes(blocks, distance.blocks_alike, without)  # (p,)
     if distance.coding == 'pooled':
-        real, draws = _rankPooled(real, draws)
+        real, draws = _rank_pooled(real, draws)
     t, s, p = draws.shape
     nearest = np.empty((t, 1 + s, max(NEIGHBORS)))
     neighbors = np.empty((t, CHOSEN[0]), dtype=int)
@@ -234,7 +234,7 @@ def _measureNearest(
     for table in range(t):
         elsewhere = np.flatnonzero(sources != sources[table])  # (o,)
         pair = np.concatenate([real[[table]], draws[table]])  # (1 + s, p)
-        parts = _measureParts(distance, pair, real[elsewhere], weights)  # (1 + s, o, p)
+        parts = _measure_parts(distance, pair, real[elsewhere], weights)  # (1 + s, o, p)
         apart = (parts.sum(axis=2) / weights.sum()) ** (1 / distance.order)  # (1 + s, o)
         order = np.argsort(apart, axis=1)
         nearest[table] = np.take_along_axis(apart, order[:, : max(NEIGHBORS)], axis=1)
@@ -245,7 +245,7 @@ def _measureNearest(
     return {'nearest': nearest, 'neighbors': neighbors, 'excess': excess / t}
 
 
-def _weighAxes(blocks: list[str], alike: bool, without: str | None) -> np.ndarray:
+def _weigh_axes(blocks: list[str], alike: bool, without: str | None) -> np.ndarray:
     """Each axis's weight: 1, or 1 over its block's size if blocks weigh alike."""
     weights = np.ones(len(blocks))
     if alike:
@@ -257,7 +257,7 @@ def _weighAxes(blocks: list[str], alike: bool, without: str | None) -> np.ndarra
     return weights  # (p,)
 
 
-def _measureParts(
+def _measure_parts(
     distance: Distance, pair: np.ndarray, others: np.ndarray, weights: np.ndarray
 ) -> np.ndarray:
     """Each axis's weighted part of the distance between each table of the pair and each other."""
@@ -266,11 +266,11 @@ def _measureParts(
             # the values are pooled ranks already
             pair_codes, other_codes, costs = pair, others, np.ones(len(weights))
         case 'among':
-            pair_codes = _rankAmong(pair, others)
-            other_codes = _rankAmong(others, others)
+            pair_codes = _rank_among(pair, others)
+            other_codes = _rank_among(others, others)
             costs = np.ones(len(weights))
         case 'robust':
-            pair_codes, other_codes, costs = _scaleRobust(pair, others)
+            pair_codes, other_codes, costs = _scale_robust(pair, others)
     gaps = np.abs(pair_codes[:, None] - other_codes[None])  # (1 + s, o, p)
     # an axis only one of two tables shows costs the axis's cost, and one neither shows 0
     shown = ~np.isnan(pair)[:, None]
@@ -280,15 +280,15 @@ def _measureParts(
     return weights * gaps**distance.order
 
 
-def _rankPooled(real: np.ndarray, draws: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+def _rank_pooled(real: np.ndarray, draws: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     """The real tables (t, p) and their draws (t, s, p), ranked among all of them per axis."""
     t, s, p = draws.shape
     pooled = np.concatenate([real, draws.reshape(t * s, p)])
-    codes = _rankAmong(pooled, pooled)
+    codes = _rank_among(pooled, pooled)
     return codes[:t], codes[t:].reshape(t, s, p)
 
 
-def _rankAmong(values: np.ndarray, reference: np.ndarray) -> np.ndarray:
+def _rank_among(values: np.ndarray, reference: np.ndarray) -> np.ndarray:
     """Each value's share of the reference's values below it, per axis (a tie counts half).
     It is NaN where the value is missing or the reference shows no value on its axis.
     """
@@ -304,7 +304,7 @@ def _rankAmong(values: np.ndarray, reference: np.ndarray) -> np.ndarray:
     return ranks  # (n, p)
 
 
-def _scaleRobust(pair: np.ndarray, others: np.ndarray) -> tuple[np.ndarray, ...]:
+def _scale_robust(pair: np.ndarray, others: np.ndarray) -> tuple[np.ndarray, ...]:
     """The pair and the others as (x - median) / IQR of the others per axis,
     and the others' range on that scale, the cost of a mismatched axis.
     """
@@ -328,7 +328,7 @@ def _scaleRobust(pair: np.ndarray, others: np.ndarray) -> tuple[np.ndarray, ...]
     return (capped_pair - median) / scale, other_codes, costs
 
 
-def _rankReaches(nearest: np.ndarray) -> dict[tuple[int, str], np.ndarray]:
+def _rank_reaches(nearest: np.ndarray) -> dict[tuple[int, str], np.ndarray]:
     """The precision per table, for each number of neighbors and reach."""
     precision = {}
     for count in NEIGHBORS:
@@ -346,7 +346,7 @@ def _rankReaches(nearest: np.ndarray) -> dict[tuple[int, str], np.ndarray]:
     return precision
 
 
-def _recordReaches(cell: dict, precision: dict[tuple[int, str], np.ndarray]) -> list[dict]:
+def _record_reaches(cell: dict, precision: dict[tuple[int, str], np.ndarray]) -> list[dict]:
     records = []
     for (count, reach), per_table in precision.items():
         value = float(per_table.mean())
@@ -361,7 +361,7 @@ def _recordReaches(cell: dict, precision: dict[tuple[int, str], np.ndarray]) -> 
 # -------------------------------------------------------------------------------------
 
 
-def _resampleSources(sources: np.ndarray, rng: np.random.Generator) -> list[np.ndarray]:
+def _resample_sources(sources: np.ndarray, rng: np.random.Generator) -> list[np.ndarray]:
     """RESAMPLES sets of the tables, each the tables of as many sources drawn with replacement."""
     names = np.unique(sources)
     members = {}
@@ -374,7 +374,7 @@ def _resampleSources(sources: np.ndarray, rng: np.random.Generator) -> list[np.n
     return resamples
 
 
-def _measureGap(first: np.ndarray, second: np.ndarray, resamples: list[np.ndarray]) -> float:
+def _measure_gap(first: np.ndarray, second: np.ndarray, resamples: list[np.ndarray]) -> float:
     """The difference of two arms' mean precision, in its standard errors over the resamples."""
     differences = []
     for rows in resamples:
@@ -382,7 +382,7 @@ def _measureGap(first: np.ndarray, second: np.ndarray, resamples: list[np.ndarra
     return float((first.mean() - second.mean()) / np.std(differences))
 
 
-def _countShared(first: np.ndarray, second: np.ndarray) -> float:
+def _count_shared(first: np.ndarray, second: np.ndarray) -> float:
     """How many of a real table's nearest real tables two candidates share, on average."""
     shared = []
     for row_first, row_second in zip(first.tolist(), second.tolist()):
@@ -416,7 +416,7 @@ TOY_CASES = {
 }
 
 
-def compareToy() -> list[dict]:
+def compare_toy() -> list[dict]:
     """Every candidate on each case of the toy and each seed."""
     tasks = []
     for case in TOY_CASES:
@@ -424,25 +424,25 @@ def compareToy() -> list[dict]:
             tasks.append((case, seed))
     records = []
     with ProcessPoolExecutor() as pool:
-        for result in pool.map(_scoreToy, tasks):
+        for result in pool.map(_score_toy, tasks):
             records += result
     return records
 
 
-def _scoreToy(task: tuple[str, int]) -> list[dict]:
+def _score_toy(task: tuple[str, int]) -> list[dict]:
     case, seed = task
-    real, draws = _drawToy(np.random.default_rng(seed), **TOY_CASES[case])
+    real, draws = _draw_toy(np.random.default_rng(seed), **TOY_CASES[case])
     sources = np.arange(TOY_TABLES)
-    blocks = _nameToyBlocks()
+    blocks = _name_toy_blocks()
     records = []
     for candidate in CANDIDATES:
-        measured = _measureNearest(candidate, real, draws, sources, blocks)
+        measured = _measure_nearest(candidate, real, draws, sources, blocks)
         cell = {'data': 'toy', 'arm': case, 'candidate': candidate, 'seed': seed}
-        records += _recordReaches(cell, _rankReaches(measured['nearest']))
+        records += _record_reaches(cell, _rank_reaches(measured['nearest']))
     return records
 
 
-def _drawToy(
+def _draw_toy(
     rng: np.random.Generator, spread: float = 1.0, broken: float = 0.0, piled: bool = False
 ) -> tuple[np.ndarray, np.ndarray]:
     """The real tables (t, p) and their draws (t, s, p).
@@ -457,12 +457,12 @@ def _drawToy(
     mask = np.repeat(shown, TOY_WIDTH, axis=1)  # (t, content axes)
     copies = np.repeat(schema[:, None], DRAWS, axis=1)  # (t, s, schema axes)
 
-    real_content = _drawToyContent(rng, schema, loading, tilt, spread=1.0, broken=0.0)
-    draw_content = _drawToyContent(rng, copies, loading, tilt, spread, broken)
+    real_content = _draw_toy_content(rng, schema, loading, tilt, spread=1.0, broken=0.0)
+    draw_content = _draw_toy_content(rng, copies, loading, tilt, spread, broken)
     # the piled axis belongs to the second block
     piled_shown = mask[:, TOY_WIDTH]  # (t,)
-    real_pile = _drawToyPile(rng, (TOY_TABLES,), piled=False)
-    draw_pile = _drawToyPile(rng, (TOY_TABLES, DRAWS), piled)
+    real_pile = _draw_toy_pile(rng, (TOY_TABLES,), piled=False)
+    draw_pile = _draw_toy_pile(rng, (TOY_TABLES, DRAWS), piled)
 
     real = [
         schema,
@@ -477,7 +477,7 @@ def _drawToy(
     return np.concatenate(real, axis=1), np.concatenate(draws, axis=2)
 
 
-def _drawToyContent(
+def _draw_toy_content(
     rng: np.random.Generator,
     schema: np.ndarray,
     loading: np.ndarray,
@@ -499,7 +499,7 @@ def _drawToyContent(
     return np.concatenate([heavy, values[..., TOY_WIDTH:]], axis=-1)
 
 
-def _drawToyPile(rng: np.random.Generator, shape: tuple[int, ...], piled: bool) -> np.ndarray:
+def _draw_toy_pile(rng: np.random.Generator, shape: tuple[int, ...], piled: bool) -> np.ndarray:
     """Uniform on [0, 1] with 14 % at 1, or if `piled` 84 % at 1 and the rest above 0.9."""
     if piled:
         at_edge = rng.random(shape) < 0.84
@@ -508,8 +508,8 @@ def _drawToyPile(rng: np.random.Generator, shape: tuple[int, ...], piled: bool) 
     return np.where(at_edge, 1.0, rng.random(shape))
 
 
-def _nameToyBlocks() -> list[str]:
-    """The toy's blocks of axes, in the order `_drawToy` concatenates them."""
+def _name_toy_blocks() -> list[str]:
+    """The toy's blocks of axes, in the order `_draw_toy` concatenates them."""
     blocks = ['schema'] * TOY_SCHEMA
     for block in range(TOY_BLOCKS):
         blocks += [f'content {block}'] * TOY_WIDTH
@@ -522,7 +522,7 @@ def _nameToyBlocks() -> list[str]:
 # =====================================================================================
 
 if __name__ == '__main__':
-    records = compareReal()
-    records += compareToy()
+    records = compare_real()
+    records += compare_toy()
     report = pd.DataFrame(records, columns=COLUMNS)
     report.to_csv(REPORT, index=False, lineterminator='\n')

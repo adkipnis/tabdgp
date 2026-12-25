@@ -76,11 +76,11 @@ def test_the_fields_take_their_defaults_and_an_override() -> None:
     assert (glm.beta_family_shares['cauchy'], glm.signal_share) == (1.0, 0.5)
 
 
-def _resolvePoints(model: Glm, field: str, datasets: int = 20) -> list[float]:
+def _resolve_points(model: Glm, field: str, datasets: int = 20) -> list[float]:
     """A field's points as `datasets` datasets resolve it."""
     points = []
     for seed in range(datasets):
-        resolved = model.resolveDataset(np.random.default_rng(seed))
+        resolved = model.resolve_dataset(np.random.default_rng(seed))
         points.append(getattr(resolved, field))
     return points
 
@@ -95,10 +95,10 @@ def test_a_contaminated_family_resolves_its_own_default_shape_per_dataset_and_an
     """
     support = SHAPES[family]
     for model in [Glm(family=family), Glmm(family=family, shape=None)]:
-        shapes = _resolvePoints(model, 'shape')
+        shapes = _resolve_points(model, 'shape')
         assert support.low <= min(shapes) < max(shapes) <= support.high
-    assert set(_resolvePoints(Glm(family=family, shape=4.0), 'shape')) == {4.0}
-    shapes = _resolvePoints(Glmm(family=family, shape=Uniform(5, 6)), 'shape')
+    assert set(_resolve_points(Glm(family=family, shape=4.0), 'shape')) == {4.0}
+    shapes = _resolve_points(Glmm(family=family, shape=Uniform(5, 6)), 'shape')
     assert 5 <= min(shapes) < max(shapes) <= 6
 
 
@@ -142,12 +142,12 @@ def test_a_family_without_a_residual_resolves_its_links_default_predictor_sd_and
     """
     support = PREDICTOR_SDS[family]
     for model in [Glm(family=family), Glmm(family=family, predictor_sd=None)]:
-        predictor_sds = np.array(_resolvePoints(model, 'predictor_sd', DRAWS))
+        predictor_sds = np.array(_resolve_points(model, 'predictor_sd', DRAWS))
         # a log-uniform draw is uniform on the log scale
         positions = np.log(predictor_sds / support.low) / math.log(support.high / support.low)
-        assert _ksDistance(positions.tolist(), _uniformCdf) < 1.63 / math.sqrt(DRAWS)
-    assert set(_resolvePoints(Glm(family=family, predictor_sd=2.0), 'predictor_sd')) == {2.0}
-    predictor_sds = _resolvePoints(Glmm(family=family, predictor_sd=Uniform(5, 6)), 'predictor_sd')
+        assert _ks_distance(positions.tolist(), _uniform_cdf) < 1.63 / math.sqrt(DRAWS)
+    assert set(_resolve_points(Glm(family=family, predictor_sd=2.0), 'predictor_sd')) == {2.0}
+    predictor_sds = _resolve_points(Glmm(family=family, predictor_sd=Uniform(5, 6)), 'predictor_sd')
     assert 5 <= min(predictor_sds) < max(predictor_sds) <= 6
 
 
@@ -156,7 +156,7 @@ def test_a_family_with_a_residual_draws_no_predictor_sd(family: str) -> None:
     """With a residual, τ² is the signal share r, so a dataset draws no τ of its own.
     Every family outside the table above has one, so a new family fails here until listed.
     """
-    resolved = Glm(family=family).resolveDataset(np.random.default_rng(0))
+    resolved = Glm(family=family).resolve_dataset(np.random.default_rng(0))
 
     assert resolved.predictor_sd is None
 
@@ -207,7 +207,7 @@ def test_resolve_gives_every_field_a_point_and_the_shares_fields_shares_that_cho
     and y's shape is a point like any other field.
     """
     uniform = Dirichlet({'half_normal': 1, 'half_student_t': 1, 'half_cauchy': 1, 'exponential': 1})
-    resolved = Glm(family='student_t', sigma_eps_family_shares=uniform).resolveDataset(
+    resolved = Glm(family='student_t', sigma_eps_family_shares=uniform).resolve_dataset(
         np.random.default_rng(0)
     )
     for field in Glm.model_fields:
@@ -221,7 +221,7 @@ def test_resolve_leaves_the_fields_each_factor_draws_as_given() -> None:
     """Each factor draws its own budget q_k, truncated at d, and its own η when correlated.
     A dataset's resolution keeps these distributions and gives every other field a point.
     """
-    resolved = Glmm(family='gaussian').resolveDataset(np.random.default_rng(0))
+    resolved = Glmm(family='gaussian').resolve_dataset(np.random.default_rng(0))
     assert (resolved.random_effects, resolved.lkj_eta) == (UniformInt(1, 6), UniformInt(1, 4))
     for field in Glmm.model_fields:
         if field not in ['random_effects', 'lkj_eta']:
@@ -299,8 +299,8 @@ def test_the_joint_draws_identities_hold(
         varying_scale_share=0.0,
     )
     blocks = [Block(name='fixed', variances=variances)]
-    resolved = glm.resolveDataset(np.random.default_rng(0))
-    prior = resolved.drawPrior(blocks, np.random.default_rng(0))
+    resolved = glm.resolve_dataset(np.random.default_rng(0))
+    prior = resolved.draw_prior(blocks, np.random.default_rng(0))
     slopes = len(variances) - 1
     assert prior.signal_share == signal_share
     assert (prior.sigma_alpha_family, prior.sigma_alpha_scales) == (None, {})
@@ -329,7 +329,7 @@ def test_a_glmms_fixed_block_takes_its_share_and_one_factor_the_rest() -> None:
         Block(name='fixed', variances=THREE_QUARTERS),
         Block(name='g0', variances=[1.0, 3.0], groups=3),
     ]
-    prior = glmm.drawPrior(blocks, np.random.default_rng(0))
+    prior = glmm.draw_prior(blocks, np.random.default_rng(0))
     assert prior.split == {'fixed': 0.64, 'g0': pytest.approx(0.36)}
     assert prior.beta_scales[1:] == pytest.approx([0.32] * 3)
     assert prior.sigma_alpha_scales == {'g0': pytest.approx([0.18] * 2)}
@@ -368,8 +368,8 @@ def test_the_blocks_of_a_glmm_share_all_of_var_eta(fixed: Block) -> None:
         Block(name='g0', variances=[1.0, 0.5], groups=3),
         Block(name='g1', variances=[1.0], groups=20),
     ]
-    resolved = glmm.resolveDataset(np.random.default_rng(0))
-    prior = resolved.drawPrior(blocks, np.random.default_rng(1))
+    resolved = glmm.resolve_dataset(np.random.default_rng(0))
+    prior = resolved.draw_prior(blocks, np.random.default_rng(1))
     assert list(prior.split) == ['fixed', 'g0', 'g1']
     assert sum(prior.split.values()) == pytest.approx(1)
     for block in blocks:
@@ -407,7 +407,7 @@ def test_each_blocks_scales_vary_at_varying_scale_share_1_and_share_one_at_0(
         location_share=0.0,
         fixed_share=0.5,
     )
-    prior = glmm.drawPrior(FACTOR_BLOCKS, np.random.default_rng(0))
+    prior = glmm.draw_prior(FACTOR_BLOCKS, np.random.default_rng(0))
     scales = [prior.beta_scales[1:], *prior.sigma_alpha_scales.values()]
     assert [len(set(block_scales)) for block_scales in scales] == distinct
 
@@ -432,44 +432,44 @@ def test_located_and_varying_scales_spend_each_blocks_budget_exactly() -> None:
     )
     blocks = [Block(name='fixed', variances=[0.0, 0.5, 1.0, 2.0, 0.0]), *FACTOR_BLOCKS[1:]]
     for seed in range(5):
-        prior = glmm.drawPrior(blocks, np.random.default_rng(seed))
+        prior = glmm.draw_prior(blocks, np.random.default_rng(seed))
         assert all(location != 0 for location in prior.beta_locations[1:])
         for block in blocks:
             assert _spent(prior, block) == pytest.approx(4.0 * prior.split[block.name])
 
 
-def _halfNormalCdf(x: float) -> float:
+def _half_normal_cdf(x: float) -> float:
     return math.erf(x / math.sqrt(2))
 
 
-def _halfStudentT3Cdf(x: float) -> float:
+def _half_student_t3_cdf(x: float) -> float:
     # twice Student's t CDF at df = 3 minus 1, in closed form
     t = x / math.sqrt(3)
     return 2 / math.pi * (t / (1 + t**2) + math.atan(t))
 
 
-def _halfCauchyCdf(x: float) -> float:
+def _half_cauchy_cdf(x: float) -> float:
     return 2 / math.pi * math.atan(x)
 
 
-def _exponentialCdf(x: float) -> float:
+def _exponential_cdf(x: float) -> float:
     return 1 - math.exp(-x)
 
 
-def _standardNormalCdf(x: float) -> float:
+def _standard_normal_cdf(x: float) -> float:
     return 0.5 * (1 + math.erf(x / math.sqrt(2)))
 
 
-def _uniformCdf(x: float) -> float:
+def _uniform_cdf(x: float) -> float:
     return x
 
 
-def _beta23Cdf(x: float) -> float:
+def _beta23_cdf(x: float) -> float:
     # the integral of Beta(2, 3)'s density 12 x (1 − x)²
     return 6 * x**2 - 8 * x**3 + 3 * x**4
 
 
-def _ksDistance(samples: list[float], cdf: Callable[[float], float]) -> float:
+def _ks_distance(samples: list[float], cdf: Callable[[float], float]) -> float:
     """The Kolmogorov-Smirnov distance between a sample and a distribution function."""
     n = len(samples)
     distance = 0.0
@@ -480,10 +480,10 @@ def _ksDistance(samples: list[float], cdf: Callable[[float], float]) -> float:
 
 
 SD_FAMILIES = [
-    pytest.param('half_normal', _halfNormalCdf, id='half_normal'),
-    pytest.param('half_student_t', _halfStudentT3Cdf, id='half_student_t'),
-    pytest.param('half_cauchy', _halfCauchyCdf, id='half_cauchy'),
-    pytest.param('exponential', _exponentialCdf, id='exponential'),
+    pytest.param('half_normal', _half_normal_cdf, id='half_normal'),
+    pytest.param('half_student_t', _half_student_t3_cdf, id='half_student_t'),
+    pytest.param('half_cauchy', _half_cauchy_cdf, id='half_cauchy'),
+    pytest.param('exponential', _exponential_cdf, id='exponential'),
 ]
 DRAWS = 2000
 
@@ -523,19 +523,19 @@ def test_each_parameter_follows_its_stated_family_at_its_scale_over_many_draws(
     slopes = []
     random_effects = []
     for _ in range(DRAWS):
-        parameters = glmm.drawPrior(blocks, rng).drawParameters(rng)
+        parameters = glmm.draw_prior(blocks, rng).draw_parameters(rng)
         residual_sds.append(parameters.sigma_eps / 0.8)
         random_sds.extend(parameters.sigma_alpha['g0'])
         intercepts.append(parameters.beta[0])
         slopes.extend(parameters.beta[1:])
         standardized = parameters.alpha['g0'] / parameters.sigma_alpha['g0']  # (m, q)
         random_effects.extend(standardized.ravel())
-    assert _ksDistance(residual_sds, cdf) < 1.63 / math.sqrt(DRAWS)
-    assert _ksDistance(random_sds, cdf) < 1.63 / math.sqrt(len(random_sds))
+    assert _ks_distance(residual_sds, cdf) < 1.63 / math.sqrt(DRAWS)
+    assert _ks_distance(random_sds, cdf) < 1.63 / math.sqrt(len(random_sds))
     assert np.var(intercepts) == pytest.approx(1.5**2, rel=0.1)
     assert np.var(slopes) == pytest.approx(1.0, rel=0.1)
     bound = 1.63 / math.sqrt(len(random_effects))
-    assert _ksDistance(random_effects, _standardNormalCdf) < bound
+    assert _ks_distance(random_effects, _standard_normal_cdf) < bound
 
 
 def test_a_slope_is_located_at_location_share_and_its_delta_is_normal_at_location_scale() -> None:
@@ -546,28 +546,28 @@ def test_a_slope_is_located_at_location_share_and_its_delta_is_normal_at_locatio
     rng = np.random.default_rng(1)  # seed 0's first 10,000 slopes land 3.8 sd above 0.1
     relative = []
     for _ in range(DRAWS):
-        resolved = Glm(family='poisson').resolveDataset(rng)
-        prior = resolved.drawPrior([fixed], rng)
+        resolved = Glm(family='poisson').resolve_dataset(rng)
+        prior = resolved.draw_prior([fixed], rng)
         for location, scale in zip(prior.beta_locations[1:], prior.beta_scales[1:]):
             relative.append(location / scale)
     located = [delta / 2 for delta in relative if delta != 0]
     three_sds = 3 * math.sqrt(0.1 * 0.9 / len(relative))
     assert len(located) / len(relative) == pytest.approx(0.1, abs=three_sds)
-    assert _ksDistance(located, _standardNormalCdf) < 1.63 / math.sqrt(len(located))
+    assert _ks_distance(located, _standard_normal_cdf) < 1.63 / math.sqrt(len(located))
 
 
-def _studentT3Cdf(x: float) -> float:
-    return (1 + _halfStudentT3Cdf(abs(x)) * math.copysign(1, x)) / 2
+def _student_t3_cdf(x: float) -> float:
+    return (1 + _half_student_t3_cdf(abs(x)) * math.copysign(1, x)) / 2
 
 
-def _cauchyCdf(x: float) -> float:
+def _cauchy_cdf(x: float) -> float:
     return 0.5 + math.atan(x) / math.pi
 
 
 BETA_FAMILIES = [
-    pytest.param('normal', _standardNormalCdf, id='normal'),
-    pytest.param('student_t', _studentT3Cdf, id='student_t'),
-    pytest.param('cauchy', _cauchyCdf, id='cauchy'),
+    pytest.param('normal', _standard_normal_cdf, id='normal'),
+    pytest.param('student_t', _student_t3_cdf, id='student_t'),
+    pytest.param('cauchy', _cauchy_cdf, id='cauchy'),
 ]
 
 
@@ -593,19 +593,19 @@ def test_each_fixed_effect_follows_the_beta_family_at_its_recorded_location_and_
     intercepts = []
     slopes = []
     for _ in range(DRAWS):
-        prior = glm.drawPrior([fixed], rng)
-        parameters = prior.drawParameters(rng)
+        prior = glm.draw_prior([fixed], rng)
+        parameters = prior.draw_parameters(rng)
         assert prior.beta_family == beta_family
         intercepts.append((parameters.beta[0] - 1.0) / 0.5)
         locations = np.array(prior.beta_locations[1:])  # (d − 1,)
         scales = np.array(prior.beta_scales[1:])
         standardized = (parameters.beta[1:] - locations) / scales
         slopes.extend(standardized)
-    assert _ksDistance(intercepts, cdf) < 1.63 / math.sqrt(DRAWS)
-    assert _ksDistance(slopes, cdf) < 1.63 / math.sqrt(len(slopes))
+    assert _ks_distance(intercepts, cdf) < 1.63 / math.sqrt(DRAWS)
+    assert _ks_distance(slopes, cdf) < 1.63 / math.sqrt(len(slopes))
 
 
-def _drawPriorAtBetaFamily(beta_family: str) -> Prior:
+def _draw_prior_at_beta_family(beta_family: str) -> Prior:
     """A GLM's prior at one β family, its slopes located and their scales varying."""
     glm = Glm(
         family='poisson',
@@ -614,9 +614,9 @@ def _drawPriorAtBetaFamily(beta_family: str) -> Prior:
         location_share=1.0,
         varying_scale_share=1.0,
     )
-    resolved = glm.resolveDataset(np.random.default_rng(0))
+    resolved = glm.resolve_dataset(np.random.default_rng(0))
     blocks = [Block(name='fixed', variances=[0.0, 0.5, 1.0, 2.0])]
-    return resolved.drawPrior(blocks, np.random.default_rng(1))
+    return resolved.draw_prior(blocks, np.random.default_rng(1))
 
 
 @pytest.mark.parametrize('beta_family', ['student_t', 'cauchy'])
@@ -626,8 +626,8 @@ def test_a_heavier_tailed_beta_family_keeps_the_normals_locations_and_scales(
     """τ_j stays the β family's scale parameter, so a heavier tail overshoots the budget
     (Student-t triples the variance, Cauchy has none) instead of shrinking the scales to meet it.
     """
-    normal = _drawPriorAtBetaFamily('normal')
-    heavier = _drawPriorAtBetaFamily(beta_family)
+    normal = _draw_prior_at_beta_family('normal')
+    heavier = _draw_prior_at_beta_family(beta_family)
     assert heavier.beta_family == beta_family
     assert heavier.beta_locations == normal.beta_locations
     assert heavier.beta_scales == normal.beta_scales
@@ -652,14 +652,14 @@ def test_the_log_ratio_of_two_scales_in_a_block_is_normal_at_root_2_scale_spread
     slopes = []
     effects = []
     for _ in range(DRAWS):
-        prior = glmm.drawPrior(FACTOR_BLOCKS, rng)
+        prior = glmm.draw_prior(FACTOR_BLOCKS, rng)
         first, second = prior.beta_scales[1:3]
         slopes.append(math.log(first / second))
         intercept, slope = prior.sigma_alpha_scales['g0'][:2]
         effects.append(math.log(intercept / slope))
     for log_ratios in [slopes, effects]:
         standardized = np.array(log_ratios) / ratio_sd  # (s,)
-        assert _ksDistance(standardized, _standardNormalCdf) < 1.63 / math.sqrt(DRAWS)
+        assert _ks_distance(standardized, _standard_normal_cdf) < 1.63 / math.sqrt(DRAWS)
 
 
 def _varies(scales: list[float]) -> bool:
@@ -676,8 +676,8 @@ def test_each_block_varies_with_varying_scale_share_over_many_draws() -> None:
     first = []
     second = []
     for _ in range(DRAWS):
-        resolved = Glmm(family='poisson').resolveDataset(rng)
-        prior = resolved.drawPrior(FACTOR_BLOCKS, rng)
+        resolved = Glmm(family='poisson').resolve_dataset(rng)
+        prior = resolved.draw_prior(FACTOR_BLOCKS, rng)
         fixed.append(_varies(prior.beta_scales[1:]))
         first.append(_varies(prior.sigma_alpha_scales['g0']))
         second.append(_varies(prior.sigma_alpha_scales['g1']))
@@ -700,12 +700,12 @@ def test_the_split_follows_fixed_share_and_the_dirichlet_over_many_draws() -> No
     fixed = []
     first = []
     for _ in range(DRAWS):
-        resolved = Glmm(family='bernoulli').resolveDataset(rng)
-        prior = resolved.drawPrior(blocks, rng)
+        resolved = Glmm(family='bernoulli').resolve_dataset(rng)
+        prior = resolved.draw_prior(blocks, rng)
         fixed.append(prior.split['fixed'])
         first.append(prior.split['g0'] / (1 - prior.split['fixed']))
-    assert _ksDistance(fixed, _beta23Cdf) < 1.63 / math.sqrt(DRAWS)
-    assert _ksDistance(first, _uniformCdf) < 1.63 / math.sqrt(DRAWS)
+    assert _ks_distance(fixed, _beta23_cdf) < 1.63 / math.sqrt(DRAWS)
+    assert _ks_distance(first, _uniform_cdf) < 1.63 / math.sqrt(DRAWS)
 
 
 def test_an_lkj_draw_is_a_correlation_matrix_at_its_analytic_marginal_variance() -> None:
@@ -714,7 +714,7 @@ def test_an_lkj_draw_is_a_correlation_matrix_at_its_analytic_marginal_variance()
     1/7 at q = 4 and η = 2, and mean 0.
     Every entry is checked, since all but the first row pass through the vine's recursion.
     """
-    glmm = Glmm(family='bernoulli', correlated_share=1.0, lkj_eta=2).resolveDataset(
+    glmm = Glmm(family='bernoulli', correlated_share=1.0, lkj_eta=2).resolve_dataset(
         np.random.default_rng(0)
     )
     blocks = [
@@ -724,8 +724,8 @@ def test_an_lkj_draw_is_a_correlation_matrix_at_its_analytic_marginal_variance()
     rng = np.random.default_rng(1)
     draws = []
     for _ in range(DRAWS):
-        prior = glmm.drawPrior(blocks, rng)
-        parameters = prior.drawParameters(rng)
+        prior = glmm.draw_prior(blocks, rng)
+        parameters = prior.draw_parameters(rng)
         corr = parameters.corr_alpha['g0']  # (q, q)
         assert np.array_equal(corr, corr.T)
         assert np.diag(corr).tolist() == [1.0] * 4
@@ -750,13 +750,13 @@ def test_an_uncorrelated_factor_gets_the_identity(correlated_share: float, width
     and always at q_k = 1 (ADR 0006): Ω is the identity and the prior records no η.
     """
     glmm = Glmm(family='poisson', correlated_share=correlated_share, lkj_eta=2)
-    resolved = glmm.resolveDataset(np.random.default_rng(0))
+    resolved = glmm.resolve_dataset(np.random.default_rng(0))
     blocks = [
         Block(name='fixed', variances=[0.0, 0.5, 0.5]),
         Block(name='g0', variances=[1.0] * width, groups=5),
     ]
-    prior = resolved.drawPrior(blocks, np.random.default_rng(1))
-    parameters = prior.drawParameters(np.random.default_rng(1))
+    prior = resolved.draw_prior(blocks, np.random.default_rng(1))
+    parameters = prior.draw_parameters(np.random.default_rng(1))
     assert prior.lkj_eta == {'g0': None}
     assert np.array_equal(parameters.corr_alpha['g0'], np.eye(width))
 
@@ -778,9 +778,9 @@ def test_the_prior_names_the_blocks_fixed_then_the_factors_in_order_and_the_chos
         sigma_alpha_family_shares=point('sigma_alpha_family_shares', 'half_cauchy', Glmm),
         sigma_eps_family_shares=point('sigma_eps_family_shares', 'exponential', Glm),
     )
-    resolved = glmm.resolveDataset(np.random.default_rng(0))
-    prior = resolved.drawPrior(FACTOR_BLOCKS, np.random.default_rng(0))
-    parameters = prior.drawParameters(np.random.default_rng(0))
+    resolved = glmm.resolve_dataset(np.random.default_rng(0))
+    prior = resolved.draw_prior(FACTOR_BLOCKS, np.random.default_rng(0))
+    parameters = prior.draw_parameters(np.random.default_rng(0))
     assert list(prior.split) == ['fixed', 'g0', 'g1']
     assert list(prior.sigma_alpha_scales) == list(prior.lkj_eta) == ['g0', 'g1']
     assert list(parameters.alpha) == ['g0', 'g1']
@@ -801,15 +801,15 @@ def test_the_draw_is_deterministic_under_a_fixed_generator_and_the_prior_draws_a
     so it draws its parameters without the config,
     and a ground truth is resampled under a fixed prior.
     """
-    resolved = Glmm(family='gaussian', correlated_share=1.0).resolveDataset(
+    resolved = Glmm(family='gaussian', correlated_share=1.0).resolve_dataset(
         np.random.default_rng(0)
     )
-    first_prior = resolved.drawPrior(FACTOR_BLOCKS, np.random.default_rng(7))
-    second_prior = resolved.drawPrior(FACTOR_BLOCKS, np.random.default_rng(7))
+    first_prior = resolved.draw_prior(FACTOR_BLOCKS, np.random.default_rng(7))
+    second_prior = resolved.draw_prior(FACTOR_BLOCKS, np.random.default_rng(7))
     assert first_prior == second_prior
     assert first_prior.blocks == FACTOR_BLOCKS
-    first = first_prior.drawParameters(np.random.default_rng(8))
-    second = first_prior.drawParameters(np.random.default_rng(8))
+    first = first_prior.draw_parameters(np.random.default_rng(8))
+    second = first_prior.draw_parameters(np.random.default_rng(8))
     assert first.beta.tobytes() == second.beta.tobytes()
     assert first.sigma_eps == second.sigma_eps
     for name in ['g0', 'g1']:
@@ -822,7 +822,7 @@ def test_the_draw_is_deterministic_under_a_fixed_generator_and_the_prior_draws_a
 def test_the_parameters_hold_a_residual_only_where_the_family_has_one(family: str) -> None:
     """Only the Gaussian and Student-t families have a σ_ε."""
     blocks = [Block(name='fixed', variances=[0.0, 1.0])]
-    resolved = Glm(family=family).resolveDataset(np.random.default_rng(0))
-    prior = resolved.drawPrior(blocks, np.random.default_rng(0))
-    parameters = prior.drawParameters(np.random.default_rng(1))
+    resolved = Glm(family=family).resolve_dataset(np.random.default_rng(0))
+    prior = resolved.draw_prior(blocks, np.random.default_rng(0))
+    parameters = prior.draw_parameters(np.random.default_rng(1))
     assert (parameters.sigma_eps is not None) == (family in ['gaussian', 'student_t'])

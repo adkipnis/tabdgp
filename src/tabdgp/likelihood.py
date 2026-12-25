@@ -83,11 +83,11 @@ def draw(
             y = eta + scale * noise  # (n,)
         case 'bernoulli':
             # y ~ Bernoulli(p), eta the logit of p
-            y = _drawBernoulli(eta, rng)
+            y = _draw_bernoulli(eta, rng)
         case 'poisson':
             # y ~ Poisson(λ), eta the log of λ
             rate = _exponentiate(eta)  # (n,)
-            y = _drawCounts(rate, rng)
+            y = _draw_counts(rate, rng)
         case 'student_t':
             # y = eta + σ_ε * t_df, the shape df
             noise = rng.standard_t(shape, len(eta))  # (n,)
@@ -98,11 +98,11 @@ def draw(
             mean = _exponentiate(eta)  # (n,)
             # two steps, which saturate where numpy's negative_binomial raises (above the limit)
             rate = rng.gamma(shape, mean / shape)  # (n,)
-            y = _drawCounts(rate, rng)
+            y = _draw_counts(rate, rng)
         case 'latent_bernoulli':
             # y ~ Bernoulli(expit(eta + σ_c * ε)) with ε standard normal, the shape σ_c
             latent = eta + shape * rng.standard_normal(len(eta))  # (n,)
-            y = _drawBernoulli(latent, rng)
+            y = _draw_bernoulli(latent, rng)
         case 'gamma':
             # y ~ Gamma(k, mean exp(eta)), the shape k: the variance is μ² / k
             mean = _exponentiate(eta)  # (n,)
@@ -113,7 +113,7 @@ def draw(
         case 'beta':
             # y ~ Beta(μ * φ, (1 − μ) * φ), the shape φ, the precision:
             # the mean is μ = expit(eta) and the variance μ * (1 − μ) / (φ + 1)
-            mean = np.clip(_invertLogit(eta), MEAN_EDGE, 1 - MEAN_EDGE)  # (n,)
+            mean = np.clip(_invert_logit(eta), MEAN_EDGE, 1 - MEAN_EDGE)  # (n,)
             draws = rng.beta(mean * shape, (1 - mean) * shape)  # (n,)
             # inside float32's open interval (0, 1), which a fitter's beta likelihood needs
             below_one = 1 - 2.0**-24  # the largest float32 below 1
@@ -121,13 +121,13 @@ def draw(
     return y.astype(COLUMNS[family].dtype)
 
 
-def _invertLogit(eta: np.ndarray) -> np.ndarray:
+def _invert_logit(eta: np.ndarray) -> np.ndarray:
     """The inverse logit, without exp's overflow."""
     return 0.5 * (1 + np.tanh(eta / 2))
 
 
-def _drawBernoulli(eta: np.ndarray, rng: np.random.Generator) -> np.ndarray:
-    p = _invertLogit(eta)  # (n,)
+def _draw_bernoulli(eta: np.ndarray, rng: np.random.Generator) -> np.ndarray:
+    p = _invert_logit(eta)  # (n,)
     uniforms = rng.random(len(eta))  # (n,)
     return uniforms < p
 
@@ -137,7 +137,7 @@ def _exponentiate(eta: np.ndarray) -> np.ndarray:
     return np.exp(np.minimum(eta, 700.0))
 
 
-def _drawCounts(rate: np.ndarray, rng: np.random.Generator) -> np.ndarray:
+def _draw_counts(rate: np.ndarray, rng: np.random.Generator) -> np.ndarray:
     """Poisson counts per row, saturated at int64's largest above the limit (beyond int64)."""
     drawn = rate < RATE_LIMIT  # (n,)
     counts = rng.poisson(np.where(drawn, rate, 1.0))  # (n,) int64

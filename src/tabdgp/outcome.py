@@ -7,13 +7,13 @@ The ground truth is float32, and eta is computed from its values in float64, so 
 pipeline:
 ---------
 the covariates (from an SCM draw or a provided table)
--> a model's outcome: its columns, their metadata and its ground truth: runModel
-   -> the design matrix (intercept first)                               Covariates.toDesign
-   -> each factor's block, its random terms within its budget           _buildRandomBlocks
-   -> y's family, the stated prior over the blocks, then the parameters Glm.drawPrior,
-                                                                        Prior.drawParameters
+-> a model's outcome: its columns, their metadata and its ground truth: run_model
+   -> the design matrix (intercept first)                               Covariates.to_design
+   -> each factor's block, its random terms within its budget           _build_random_blocks
+   -> y's family, the stated prior over the blocks, then the parameters Glm.draw_prior,
+                                                                        Prior.draw_parameters
    -> eta = Xβ + Σ_k Z_k α_k, plus the deviation λ * sd(Xβ + Σ_k Z_k α_k) * score
-                                                                        _drawGlmm
+                                                                        _draw_glmm
    -> y from its likelihood                                             likelihood.draw
    (a study's own model is called instead, and its outcome checked against the covariates)
 """
@@ -28,7 +28,7 @@ from pydantic.dataclasses import dataclass as pydantic_dataclass
 
 from tabdgp import likelihood
 from tabdgp.column import Column, Grouping
-from tabdgp.covariates import Covariates, Design, checkNames, checkSameLength
+from tabdgp.covariates import Covariates, Design, check_names, check_same_length
 from tabdgp.prior import Block, Glm, Glmm, Parameters, Prior
 
 # =====================================================================================
@@ -46,7 +46,7 @@ class Outcome:
     def __post_init__(self) -> None:
         # check that each column has its metadata, the role outcome, the correct dtype,
         # and the same length
-        checkNames(self.columns, self.metadata)
+        check_names(self.columns, self.metadata)
         for name, column in self.metadata.items():
             if column.role != 'outcome':
                 raise ValueError(f'{name} has the role {column.role}, not outcome')
@@ -55,7 +55,7 @@ class Outcome:
                 raise ValueError(
                     f'the {column.type} column {name} is {dtype}, not {column.dtype.__name__}'
                 )
-        checkSameLength(list(self.columns.values()), 'the outcome')
+        check_same_length(list(self.columns.values()), 'the outcome')
 
 
 @pydantic_dataclass(frozen=True, config=ConfigDict(arbitrary_types_allowed=True))
@@ -86,14 +86,14 @@ class GlmOutcome(Outcome):
         beta_shape = self.parameters.beta.shape
         if beta_shape != (len(self.fixed_terms),):
             raise ValueError(f'beta has the shape {beta_shape}, not one per {self.fixed_terms}')
-        checkSameLength([*self.columns.values(), self.deviation], 'the outcome')
+        check_same_length([*self.columns.values(), self.deviation], 'the outcome')
 
     @property
     def beta_raw(self) -> np.ndarray:
         """beta on the raw columns, which gives the same eta as beta on the design matrix."""
-        return self._buildRawMap(self.fixed_terms) @ self.parameters.beta  # (d,)
+        return self._build_raw_map(self.fixed_terms) @ self.parameters.beta  # (d,)
 
-    def _buildRawMap(self, terms: list[str]) -> np.ndarray:
+    def _build_raw_map(self, terms: list[str]) -> np.ndarray:
         """The matrix A that maps a block's coefficients (intercept first) onto the raw columns."""
         # a column coded as it is (binary, a dummy) keeps the identity's row
         raw_map = np.eye(len(terms), dtype=np.float32)  # (q, q)
@@ -146,30 +146,30 @@ class GlmmOutcome(GlmOutcome):
         """alpha on the raw columns, which gives the same eta as alpha on the design matrix."""
         raw: dict[str, np.ndarray] = {}
         for factor, terms in self.random_terms.items():
-            raw[factor] = self.parameters.alpha[factor] @ self._buildRawMap(terms).T  # (m, q)
+            raw[factor] = self.parameters.alpha[factor] @ self._build_raw_map(terms).T  # (m, q)
         return raw
 
     @property
     def sigma_alpha_raw(self) -> dict[str, np.ndarray]:
         sds: dict[str, np.ndarray] = {}
-        for factor, covariance in self._transformCovariances().items():
+        for factor, covariance in self._transform_covariances().items():
             sds[factor] = np.sqrt(np.diag(covariance))  # (q,)
         return sds
 
-    def _transformCovariances(self) -> dict[str, np.ndarray]:
+    def _transform_covariances(self) -> dict[str, np.ndarray]:
         """Each factor's Σ on the raw columns, A Σ A' for the raw map A of its terms."""
         covariances: dict[str, np.ndarray] = {}
         for factor, terms in self.random_terms.items():
             sd = self.parameters.sigma_alpha[factor]
             covariance = self.parameters.corr_alpha[factor] * np.outer(sd, sd)  # (q, q)
-            raw_map = self._buildRawMap(terms)  # (q, q)
+            raw_map = self._build_raw_map(terms)  # (q, q)
             covariances[factor] = raw_map @ covariance @ raw_map.T  # (q, q)
         return covariances
 
     @property
     def corr_alpha_raw(self) -> dict[str, np.ndarray]:
         corrs: dict[str, np.ndarray] = {}
-        for factor, covariance in self._transformCovariances().items():
+        for factor, covariance in self._transform_covariances().items():
             sd = np.sqrt(np.diag(covariance))  # (q,)
             corrs[factor] = covariance / np.outer(sd, sd)  # (q, q)
         return corrs
@@ -183,7 +183,7 @@ class GlmmOutcome(GlmOutcome):
 Model = Glm | Callable[[Covariates, np.random.Generator], Outcome]
 
 
-def runModel(model: Model, covariates: Covariates, rng: np.random.Generator) -> Outcome:
+def run_model(model: Model, covariates: Covariates, rng: np.random.Generator) -> Outcome:
     """Draws the outcome of TabDGP's own model, or calls a study's and checks what it returns."""
     match model:
         case Glmm():
@@ -194,16 +194,16 @@ def runModel(model: Model, covariates: Covariates, rng: np.random.Generator) -> 
                     f'a {type(model).__name__} draws random effects per grouping factor, '
                     'but the covariates have none: use a Glm'
                 )
-            return _drawGlmm(model, covariates, factors, rng)
+            return _draw_glmm(model, covariates, factors, rng)
         case Glm():
-            return _drawGlmm(model, covariates, [], rng)
+            return _draw_glmm(model, covariates, [], rng)
         case _:
             # a study's model is checked on what it returns, each failure naming the model
             outcome = model(covariates, rng)
             if not isinstance(outcome, Outcome):
                 raise TypeError(f'{model!r} returned a {type(outcome).__name__}, not an Outcome')
             arrays = [*covariates.columns.values(), covariates.y_score, *outcome.columns.values()]
-            checkSameLength(arrays, f'{model!r} and its covariates')
+            check_same_length(arrays, f'{model!r} and its covariates')
             # the dataset holds both, so a shared name would replace the covariate
             shared = covariates.columns.keys() & outcome.columns.keys()
             if shared:
@@ -216,22 +216,22 @@ def runModel(model: Model, covariates: Covariates, rng: np.random.Generator) -> 
 # -------------------------------------------------------------------------------------
 
 
-def _drawGlmm(
+def _draw_glmm(
     hyperprior: Glm | Glmm, covariates: Covariates, factors: list[str], rng: np.random.Generator
 ) -> GlmOutcome:
-    resolved = hyperprior.resolveDataset(rng)
+    resolved = hyperprior.resolve_dataset(rng)
     rows = covariates.rows
 
     # the blocks: the fixed effects', then each factor's random effects'
-    design = covariates.toDesign()
+    design = covariates.to_design()
     # a fixed effect adds its column's variance to var(eta) at scale 1 (the intercept nothing)
     fixed_variances = design.matrix.var(axis=0)  # (d,)
     fixed = Block(name='fixed', variances=fixed_variances.tolist())
-    random = _buildRandomBlocks(resolved, design, covariates.grouping, factors, rng)
+    random = _build_random_blocks(resolved, design, covariates.grouping, factors, rng)
 
     # the stated prior over the blocks, then the parameters drawn from it
-    prior = resolved.drawPrior([fixed, *random['blocks'].values()], rng)
-    parameters = prior.drawParameters(rng)
+    prior = resolved.draw_prior([fixed, *random['blocks'].values()], rng)
+    parameters = prior.draw_parameters(rng)
 
     # eta = Xβ + Σ_k Z_k α_k
     eta = design.matrix @ parameters.beta  # (n,)
@@ -277,7 +277,7 @@ def _drawGlmm(
     return GlmmOutcome(**fields, random_terms=random['terms'])
 
 
-def _buildRandomBlocks(
+def _build_random_blocks(
     resolved: Glm,
     design: Design,
     grouping: Grouping,
@@ -289,8 +289,8 @@ def _buildRandomBlocks(
     random_terms: dict[str, list[str]] = {}
     random_columns: dict[str, np.ndarray] = {}
     for factor in factors:
-        budget = resolved.resolveField('random_effects', rng, high=len(design.names))
-        positions = _chooseRandomTerms(design, budget, rng)
+        budget = resolved.resolve_field('random_effects', rng, high=len(design.names))
+        positions = _choose_random_terms(design, budget, rng)
         z = design.matrix[:, positions]  # (n, q)
         groups = grouping.metadata[factor].levels
         # a random effect adds E[z²] to var(eta) at scale 1 (the intercept 1)
@@ -301,7 +301,7 @@ def _buildRandomBlocks(
     return {'blocks': blocks, 'terms': random_terms, 'columns': random_columns}
 
 
-def _chooseRandomTerms(design: Design, budget: int, rng: np.random.Generator) -> list[int]:
+def _choose_random_terms(design: Design, budget: int, rng: np.random.Generator) -> list[int]:
     """A factor's random terms as sorted positions in the design."""
     positions = [0]  # the intercept
     names = list(design.positions)

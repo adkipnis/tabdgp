@@ -123,31 +123,31 @@ def tables() -> pd.DataFrame:
 
 @pytest.fixture(scope='module')
 def default_draws(tables: pd.DataFrame) -> np.ndarray:
-    return _drawArm(tables, {})
+    return _draw_arm(tables, {})
 
 
-def _drawArm(tables: pd.DataFrame, overrides: dict) -> np.ndarray:
+def _draw_arm(tables: pd.DataFrame, overrides: dict) -> np.ndarray:
     """flat.DRAWS draws per real table at its schema and keys, under the overrides."""
     draws = []
     for table in tables.to_dict('records'):
         schema = json.loads(table['schema'])
-        vectors = flat.drawScm(table['position'], schema | overrides)
+        vectors = flat.draw_scm(table['position'], schema | overrides)
         draws.append(np.stack(vectors))
     return np.stack(draws)  # (t, s, p)
 
 
-def _drawStandIns(tables: pd.DataFrame) -> np.ndarray:
+def _draw_stand_ins(tables: pd.DataFrame) -> np.ndarray:
     """A table of the defaults at each real table's schema, measured as the files hold them."""
     stand_ins = []
     for table in tables.to_dict('records'):
         scm = Scm.flat(**json.loads(table['schema']))
-        stand_ins.append(flat.measureDraw(scm, STAND_IN_SEED, table['position']))
+        stand_ins.append(flat.measure_draw(scm, STAND_IN_SEED, table['position']))
     return np.stack(stand_ins)  # (t, p)
 
 
-def _failRecall(recall: fidelity.Recall) -> set[str]:
+def _fail_recall(recall: fidelity.Recall) -> set[str]:
     """The axes on which more real tables lie outside their draws than the gate allows."""
-    gate = flat.gateRecall(recall.tables)
+    gate = flat.gate_recall(recall.tables)
     failing = set()
     for axis, outside, most in zip(flat.AXES, recall.outside, gate):
         if outside > most:
@@ -169,12 +169,12 @@ def test_the_schema_check_fails_only_on_its_named_gaps() -> None:
     real = pd.read_csv(flat.REAL)
     certifying = real[real['part'] == 'certifying']
     failing = set()
-    outside = flat.findOutside(certifying['rows'], certifying['design_columns'])
+    outside = flat.find_outside(certifying['rows'], certifying['design_columns'])
     for limit, beyond in outside.items():
         if beyond.mean() > flat.OUTSIDE_SHARE:
             failing.add(limit)
     inside = certifying[certifying['stratum'] == 'inside']
-    drawn = flat.drawSchemas()
+    drawn = flat.draw_schemas()
     rng = np.random.default_rng(flat.SEED)
     # the distances alone, without their null
     comparisons = fidelity.distances(
@@ -199,7 +199,7 @@ def test_recall_fails_only_on_its_named_gaps(
     has closed its gap and leaves the list.
     """
     real = tables[flat.AXES].to_numpy()  # (t, p)
-    assert _failRecall(fidelity.recall(real, default_draws)) == set(NAMED_GAPS['content'])
+    assert _fail_recall(fidelity.recall(real, default_draws)) == set(NAMED_GAPS['content'])
 
 
 @pytest.mark.slow
@@ -222,15 +222,15 @@ def test_independent_covariates_fail_recall_on_the_relations(tables: pd.DataFram
     An axis ranked on no more tables than its gate lets lie outside cannot fail (e.g. a relation
     of ordered columns, which 3 tables show), so the control leaves it out.
     """
-    draws = _drawArm(tables, {'dependence': 'none'})
+    draws = _draw_arm(tables, {'dependence': 'none'})
     real = tables[flat.AXES].to_numpy()  # (t, p)
     recall = fidelity.recall(real, draws)
-    gate = flat.gateRecall(recall.tables)
+    gate = flat.gate_recall(recall.tables)
     testable = set()
     for axis, ranked, most in zip(flat.AXES, recall.tables, gate):
         if axis in RELATIONS and ranked > most:
             testable.add(axis)
-    assert testable - _failRecall(recall) == set()
+    assert testable - _fail_recall(recall) == set()
 
 
 @pytest.mark.slow
@@ -240,7 +240,7 @@ def test_a_drawn_table_in_a_real_tables_place_passes_every_gate(
     """The positive control: a check that fails the generator's own tables is too strict.
     It also closes every named gap of the content check.
     """
-    stand_ins = _drawStandIns(tables)
-    assert _failRecall(fidelity.recall(stand_ins, default_draws)) == set()
+    stand_ins = _draw_stand_ins(tables)
+    assert _fail_recall(fidelity.recall(stand_ins, default_draws)) == set()
     precision = fidelity.precision(stand_ins, default_draws, tables['source'].to_numpy())
     assert precision.share >= flat.PRECISION_FLOOR

@@ -1,5 +1,5 @@
 """The dataset module's seams: what a Dataset guarantees on its own,
-and drawDataset(seed, index, scm), one dataset per key.
+and draw_dataset(seed, index, scm), one dataset per key.
 """
 
 from __future__ import annotations
@@ -20,7 +20,7 @@ from hypothesis import strategies as st
 
 from tabdgp.column import Column
 from tabdgp.covariates import Covariates
-from tabdgp.dataset import Dataset, drawDataset, modelOutcome
+from tabdgp.dataset import Dataset, draw_dataset, model_outcome
 from tabdgp.outcome import (
     GlmmOutcome,
     GlmOutcome,
@@ -28,7 +28,7 @@ from tabdgp.outcome import (
 )
 from tabdgp.prior import Glm, Glmm
 from tabdgp.scm import LeveledType, PlainType, Scm, StatedColumn, UniformInt
-from tests.fixtures.build import STATED, Y, betweenShare, graphOf, groupingOf, point
+from tests.fixtures.build import STATED, Y, between_share, graph_of, grouping_of, point
 
 
 def test_a_dataset_holds_its_arrays_without_copying() -> None:
@@ -41,15 +41,15 @@ def test_a_dataset_holds_its_arrays_without_copying() -> None:
     covariates = Covariates(
         columns={'x0': values},
         metadata={'x0': Column(type='continuous', marginal='normal')},
-        grouping=groupingOf([]),
+        grouping=grouping_of([]),
         y_score=None,
     )
     dataset = Dataset(
         covariates=covariates,
-        graph=graphOf([[], []]),
+        graph=graph_of([[], []]),
         latent={'z0': latent},
         outcome=Outcome(columns={'y': y}, metadata={'y': Y}),
-        hyperparameters=Scm().resolveDataset(np.random.default_rng(0)),
+        hyperparameters=Scm().resolve_dataset(np.random.default_rng(0)),
         seed=0,
         index=0,
         version='0.0.1',
@@ -89,7 +89,7 @@ def _digest(datasets: list[Dataset]) -> str:
     return digest.hexdigest()
 
 
-def _assertIdentical(a: Dataset, b: Dataset) -> None:
+def _assert_identical(a: Dataset, b: Dataset) -> None:
     """Two datasets agree bit for bit: the digest's arrays, metadata and graph, the rest by ==."""
     assert _digest([a]) == _digest([b])
     assert (a.seed, a.index, a.version, a.numpy_version) == (
@@ -105,7 +105,7 @@ def _assertIdentical(a: Dataset, b: Dataset) -> None:
 def test_a_negative_seed_or_index_fails(seed: int, index: int) -> None:
     """default_rng([seed, index]) rejects negative entries, so a bad key fails before any draw."""
     with pytest.raises(ValueError):
-        drawDataset(seed, index, Scm.grouped())
+        draw_dataset(seed, index, Scm.grouped())
 
 
 SEEDS = st.integers(0, 2**32)
@@ -122,12 +122,12 @@ def test_a_dataset_is_bitwise_identical_alone_inside_two_index_sets_and_under_a_
     On the grouped preset, so the grouping, the units, the two parts and y are covered.
     """
     grouped = Scm.grouped()
-    alone = drawDataset(seed, index, grouped)
-    first_set = [drawDataset(seed, i, grouped) for i in [*others, index]][-1]
-    second_set = [drawDataset(seed, i, grouped) for i in [index, *reversed(others), index + 1]][0]
-    other_first = [drawDataset(other_seed, index, grouped), drawDataset(seed, index, grouped)][1]
+    alone = draw_dataset(seed, index, grouped)
+    first_set = [draw_dataset(seed, i, grouped) for i in [*others, index]][-1]
+    second_set = [draw_dataset(seed, i, grouped) for i in [index, *reversed(others), index + 1]][0]
+    other_first = [draw_dataset(other_seed, index, grouped), draw_dataset(seed, index, grouped)][1]
     for dataset in [first_set, second_set, other_first]:
-        _assertIdentical(alone, dataset)
+        _assert_identical(alone, dataset)
 
 
 def _factors(dataset: Dataset) -> list[str]:
@@ -150,7 +150,7 @@ def test_scm_and_none_draw_0_3_0s_bits() -> None:
     datasets = []
     for scm in presets:
         for index in range(5):
-            datasets.append(drawDataset(3, index, scm))
+            datasets.append(draw_dataset(3, index, scm))
     assert _digest(datasets) == 'b749a156036d5573f7430318ac8928eca50cc121b334e51c21ce7af78f1e5aff'
 
 
@@ -159,7 +159,7 @@ def test_columns_metadata_graph_and_latent_agree_on_names_with_the_grouping_fact
     and finds the grouping factors before the covariates.
     """
     for index in range(20):
-        dataset = drawDataset(0, index, Scm.grouped(latent_nodes=2, factors=2))
+        dataset = draw_dataset(0, index, Scm.grouped(latent_nodes=2, factors=2))
         graph = dataset.graph
         observed = [name for name, latent in zip(graph.names, graph.latent) if not latent]
         latent = [name for name, latent in zip(graph.names, graph.latent) if latent]
@@ -174,7 +174,7 @@ def test_outcome_none_gives_no_y_and_no_score() -> None:
     It never draws y's node, so its covariates have no score.
     """
     for index in range(20):
-        dataset = drawDataset(0, index, Scm.grouped(outcome_source='none'))
+        dataset = draw_dataset(0, index, Scm.grouped(outcome_source='none'))
         assert dataset.outcome is None
         assert dataset.covariates.y_score is None
         assert 'y' not in dataset.columns
@@ -192,7 +192,7 @@ def test_dependence_none_gives_every_covariate_and_latent_node_as_a_root_and_y_i
     """
     parents_of_y = 0
     for index in range(50):
-        dataset = drawDataset(0, index, preset(dependence='none'))
+        dataset = draw_dataset(0, index, preset(dependence='none'))
         parents = dataset.graph.parents
         assert not parents[:-1].any()
         parents_of_y += parents[-1].sum()
@@ -203,8 +203,8 @@ def test_a_glmm_draws_its_outcome_on_independent_covariates() -> None:
     """A study that draws its own y on independent covariates sets outcome_source to none too."""
     scm = Scm.grouped(dependence='none', outcome_source='none')
     for index in range(5):
-        dataset = drawDataset(0, index, scm)
-        outcome = modelOutcome(0, index, dataset.covariates, Glmm(family='gaussian'))
+        dataset = draw_dataset(0, index, scm)
+        outcome = model_outcome(0, index, dataset.covariates, Glmm(family='gaussian'))
         assert type(outcome) is GlmmOutcome
         assert outcome.columns['y'].shape == (dataset.hyperparameters.rows,)
 
@@ -217,7 +217,7 @@ def test_under_the_scm_the_covariates_carry_ys_score_z_scored(
     z-scored over the rows like every row-unit node, and a model's deviation reads it.
     """
     for index in range(10):
-        score = drawDataset(0, index, preset()).covariates.y_score
+        score = draw_dataset(0, index, preset()).covariates.y_score
         assert score.dtype == np.float32
         np.testing.assert_allclose(score.mean(), 0, atol=1e-5)
         np.testing.assert_allclose(score.std(), 1, atol=1e-5)
@@ -232,7 +232,7 @@ def test_y_is_the_last_column_and_node_with_role_outcome_and_one_array_with_the_
     The dataset and its outcome hold one y, not two copies.
     """
     for index in range(10):
-        dataset = drawDataset(0, index, preset())
+        dataset = draw_dataset(0, index, preset())
         assert list(dataset.columns)[-1] == 'y'
         assert list(dataset.metadata)[-1] == 'y'
         assert dataset.graph.names[-1] == 'y'
@@ -254,8 +254,8 @@ def test_glm_returns_a_glm_outcome_and_on_grouped_the_pooled_ground_truth(
     """
     glm = Glm(family='gaussian')
     for index in range(10):
-        dataset = drawDataset(0, index, preset())
-        outcome = modelOutcome(0, index, dataset.covariates, glm)
+        dataset = draw_dataset(0, index, preset())
+        outcome = model_outcome(0, index, dataset.covariates, glm)
         assert type(outcome) is GlmOutcome
         assert len(_factors(dataset)) == dataset.hyperparameters.factors
         assert len(outcome.fixed_terms) == 1 + dataset.hyperparameters.design_columns
@@ -268,8 +268,8 @@ def test_a_glmm_on_grouped_covariates_returns_a_glmm_outcome_of_one_block_per_fa
     """
     glmm = Glmm(family='gaussian')
     for index in range(10):
-        dataset = drawDataset(0, index, Scm.grouped())
-        outcome = modelOutcome(0, index, dataset.covariates, glmm)
+        dataset = draw_dataset(0, index, Scm.grouped())
+        outcome = model_outcome(0, index, dataset.covariates, glmm)
         assert type(outcome) is GlmmOutcome
         factors = _factors(dataset)
         assert list(outcome.random_terms) == factors
@@ -305,8 +305,8 @@ def test_glm_or_glmm_with_one_family_draws_that_family_only_and_ys_dtype_follows
     """
     model = config(family=family)
     for index in range(10):
-        dataset = drawDataset(0, index, preset())
-        outcome = modelOutcome(0, index, dataset.covariates, model)
+        dataset = draw_dataset(0, index, preset())
+        outcome = model_outcome(0, index, dataset.covariates, model)
         assert outcome.family == family
         assert outcome.metadata['y'].type == column_type
         assert outcome.columns['y'].dtype == dtype
@@ -325,17 +325,17 @@ def test_a_normal_glm_at_large_n_and_small_sigma_eps_is_recovered_by_least_squar
         signal_share=0.9999,
     )
     for index in range(5):
-        dataset = drawDataset(0, index, Scm.flat(rows=2000))
-        outcome = modelOutcome(0, index, dataset.covariates, glm)
-        design = dataset.covariates.toDesign()
+        dataset = draw_dataset(0, index, Scm.flat(rows=2000))
+        outcome = model_outcome(0, index, dataset.covariates, glm)
+        design = dataset.covariates.to_design()
         y = outcome.columns['y'].astype(np.float64)  # (n,)
         estimate, *_ = np.linalg.lstsq(design.matrix, y, rcond=None)
         np.testing.assert_allclose(estimate, outcome.parameters.beta, atol=0.01)
 
 
-def _linearPart(dataset: Dataset, outcome: GlmmOutcome) -> np.ndarray:
+def _linear_part(dataset: Dataset, outcome: GlmmOutcome) -> np.ndarray:
     """Xβ + Σ_k Z_k α_k[codes_k] on the coded columns, a GLMM's η without the deviation."""
-    design = dataset.covariates.toDesign()
+    design = dataset.covariates.to_design()
     linear = design.matrix @ outcome.parameters.beta  # (n,)
     for factor, terms in outcome.random_terms.items():
         positions = [design.names.index(term) for term in terms]
@@ -363,10 +363,10 @@ def test_a_normal_glmms_y_minus_x_beta_every_factors_z_alpha_and_the_deviation_i
         deviation_scale=deviation_scale,
     )
     for index in range(5):
-        dataset = drawDataset(0, index, Scm.grouped(rows=2000))
-        outcome = modelOutcome(0, index, dataset.covariates, glmm)
+        dataset = draw_dataset(0, index, Scm.grouped(rows=2000))
+        outcome = model_outcome(0, index, dataset.covariates, glmm)
         y = outcome.columns['y'].astype(np.float64)  # (n,)
-        residual = y - _linearPart(dataset, outcome) - outcome.deviation  # (n,)
+        residual = y - _linear_part(dataset, outcome) - outcome.deviation  # (n,)
         sigma_eps = outcome.parameters.sigma_eps
         assert abs(residual.std() - sigma_eps) < 0.1 * sigma_eps + 1e-4
 
@@ -379,10 +379,10 @@ def test_glmm_with_a_deviation_scale_returns_a_deviation_of_the_stated_sd_and_th
     The score is z-scored over the rows, so the deviation's sd is λ times the linear part's.
     """
     for index in range(10):
-        dataset = drawDataset(0, index, Scm.grouped())
-        plain = modelOutcome(0, index, dataset.covariates, Glmm(family='gaussian'))
+        dataset = draw_dataset(0, index, Scm.grouped())
+        plain = model_outcome(0, index, dataset.covariates, Glmm(family='gaussian'))
         deviated = Glmm(family='gaussian', deviation_scale=0.3)
-        outcome = modelOutcome(0, index, dataset.covariates, deviated)
+        outcome = model_outcome(0, index, dataset.covariates, deviated)
         assert outcome.deviation_scale == 0.3
         assert outcome.prior == plain.prior
         assert outcome.parameters.beta.tobytes() == plain.parameters.beta.tobytes()
@@ -392,7 +392,7 @@ def test_glmm_with_a_deviation_scale_returns_a_deviation_of_the_stated_sd_and_th
                 outcome.parameters.alpha[factor].tobytes()
                 == plain.parameters.alpha[factor].tobytes()
             )
-        linear_sd = _linearPart(dataset, outcome).std()
+        linear_sd = _linear_part(dataset, outcome).std()
         assert outcome.deviation.std() == pytest.approx(0.3 * linear_sd, rel=1e-4)
 
 
@@ -407,7 +407,7 @@ TABLE = pd.DataFrame(
         'track': pd.Categorical(PUPILS.choice(['a', 'b', 'c'], size=60)),
     }
 )
-TABLE_COVARIATES = Covariates.fromPandas(TABLE, ['school', 'class'])
+TABLE_COVARIATES = Covariates.from_pandas(TABLE, ['school', 'class'])
 
 
 def test_model_outcome_on_from_pandas_is_deterministic_per_key_and_differs_between_keys() -> None:
@@ -415,15 +415,15 @@ def test_model_outcome_on_from_pandas_is_deterministic_per_key_and_differs_betwe
     so the oracle set a study builds downstream from a table is reproducible per key.
     """
     model = Glmm(family='gaussian')
-    first = modelOutcome(3, 1, TABLE_COVARIATES, model)
-    again = modelOutcome(3, 1, TABLE_COVARIATES, model)
-    other = modelOutcome(3, 2, TABLE_COVARIATES, model)
+    first = model_outcome(3, 1, TABLE_COVARIATES, model)
+    again = model_outcome(3, 1, TABLE_COVARIATES, model)
+    other = model_outcome(3, 2, TABLE_COVARIATES, model)
     assert np.array_equal(again.columns['y'], first.columns['y'])
     assert np.array_equal(again.parameters.beta, first.parameters.beta)
     assert not np.array_equal(other.parameters.beta, first.parameters.beta)
 
 
-def _uniformY(covariates: Covariates, rng: np.random.Generator) -> Outcome:
+def _uniform_y(covariates: Covariates, rng: np.random.Generator) -> Outcome:
     """A model whose y is the first uniforms of the generator it is handed."""
     y = rng.random(covariates.rows, dtype=np.float32)  # (n,)
     return Outcome(columns={'y': y}, metadata={'y': Y})
@@ -434,7 +434,7 @@ def test_model_outcome_at_a_datasets_own_key_reads_other_numbers_than_the_draw()
     its covariates were drawn from (ρ = 1.00 between rows and ν_0 over 200 keys when it did),
     so it draws from a stream of the key's own, not the draw's generator default_rng([seed, index]).
     """
-    y = modelOutcome(3, 1, TABLE_COVARIATES, _uniformY).columns['y']
+    y = model_outcome(3, 1, TABLE_COVARIATES, _uniform_y).columns['y']
     root = np.random.default_rng([3, 1]).random(len(y), dtype=np.float32)  # (n,)
     assert not np.array_equal(y, root)
 
@@ -444,7 +444,7 @@ def test_a_model_outcome_on_a_table_has_as_many_groups_per_factor_as_the_table()
     and per class, so a study reads a group's ground truth at its code.
     """
     for index in range(5):
-        outcome = modelOutcome(0, index, TABLE_COVARIATES, Glmm(family='gaussian'))
+        outcome = model_outcome(0, index, TABLE_COVARIATES, Glmm(family='gaussian'))
         assert list(outcome.parameters.alpha) == ['school', 'class']
         assert outcome.parameters.alpha['school'].shape[0] == 5
         assert outcome.parameters.alpha['class'].shape[0] == 10
@@ -455,8 +455,8 @@ def test_to_pandas_leaves_the_latent_nodes_out() -> None:
     the latent nodes stay on the dataset, which keeps them white-box.
     """
     for index in range(5):
-        dataset = drawDataset(0, index, Scm.grouped(latent_nodes=2))
-        table = dataset.toPandas()
+        dataset = draw_dataset(0, index, Scm.grouped(latent_nodes=2))
+        table = dataset.to_pandas()
         assert list(table.columns) == list(dataset.columns)
         assert len(table) == dataset.hyperparameters.rows
         assert not set(dataset.latent) & set(table.columns)
@@ -479,8 +479,8 @@ def test_to_pandas_codes_categoricals_ordered_when_ordered_continuous_float32_an
     )
     types = set()
     for index in range(5):
-        dataset = drawDataset(0, index, scm)
-        table = dataset.toPandas()
+        dataset = draw_dataset(0, index, scm)
+        table = dataset.to_pandas()
         for name, column in dataset.metadata.items():
             values = table[name]
             types.add(column.type)
@@ -503,10 +503,10 @@ def test_from_pandas_reads_a_datasets_table_with_its_metadata_into_its_columns_a
     groups, so only its declared metadata tells that the draw did not nest it.
     """
     scm = Scm.grouped(rows=200, design_columns=12, type_shares=EVERY_TYPE)
-    datasets = [drawDataset(0, index, scm) for index in range(10)]
-    datasets.append(drawDataset(2, 90, Scm.grouped()))
+    datasets = [draw_dataset(0, index, scm) for index in range(10)]
+    datasets.append(draw_dataset(2, 90, Scm.grouped()))
     for dataset in datasets:
-        covariates = Covariates.fromPandas(dataset.toPandas(), metadata=dataset.metadata)
+        covariates = Covariates.from_pandas(dataset.to_pandas(), metadata=dataset.metadata)
         observed = [name for name, column in dataset.metadata.items() if column.role != 'outcome']
         assert list(covariates.columns) == observed
         for name in observed:
@@ -516,15 +516,15 @@ def test_from_pandas_reads_a_datasets_table_with_its_metadata_into_its_columns_a
 
 
 def test_to_design_is_the_coding_the_glm_used() -> None:
-    """The ground truth refers to the design matrix a user fits on, which toDesign returns.
+    """The ground truth refers to the design matrix a user fits on, which to_design returns.
     At r = 1, τ_ε and so σ_ε are 0, and y is η = Xβ in float32, exactly.
     On grouped covariates the factors are no term.
     """
     glm = Glm(family='gaussian', signal_share=1.0)
     for index in range(5):
-        dataset = drawDataset(0, index, Scm.grouped())
-        outcome = modelOutcome(0, index, dataset.covariates, glm)
-        design = dataset.covariates.toDesign()
+        dataset = draw_dataset(0, index, Scm.grouped())
+        outcome = model_outcome(0, index, dataset.covariates, glm)
+        design = dataset.covariates.to_design()
         assert design.names == outcome.fixed_terms
         assert (design.means, design.sds) == (outcome.means, outcome.sds)
         eta = design.matrix @ outcome.parameters.beta  # (n,)
@@ -541,7 +541,7 @@ def test_a_count_y_is_int64_and_a_continuous_y_float32(outcome_type: str, dtype:
     shares = point('outcome_type_shares', outcome_type)
     scm = Scm.grouped(outcome_type_shares=shares)
     for index in range(5):
-        assert drawDataset(0, index, scm).columns['y'].dtype == dtype
+        assert draw_dataset(0, index, scm).columns['y'].dtype == dtype
 
 
 # one latent root z0 and a sure linear edge from it to the one other node, in a flat table
@@ -584,13 +584,13 @@ def test_y_depends_on_its_parents_at_low_outcome_noise_and_is_near_pure_noise_at
         **SURE_EDGE,
     )
     for index in range(10):
-        dataset = drawDataset(0, index, scm)
+        dataset = draw_dataset(0, index, scm)
         assert dataset.graph.parents.tolist() == [[False, False], [True, False]]
         correlation = abs(_spearman(dataset.columns['y'], dataset.latent['z0']))
         assert low <= correlation <= high
 
 
-def _exceedsAFactorsGroups(dataset: Dataset, name: str) -> bool:
+def _exceeds_a_factors_groups(dataset: Dataset, name: str) -> bool:
     """Whether a column has more levels than some factor has groups,
     the one case in which a column at group_level_share = 1 stays at the row.
     """
@@ -671,7 +671,7 @@ def test_every_override_is_honored(
         poisson_log_rate=2.0,
         dependence=dependence,
     )
-    dataset = drawDataset(0, 0, scm)
+    dataset = draw_dataset(0, 0, scm)
     metadata = dataset.metadata
     assert sum(column.design_columns for column in metadata.values()) == design_columns
     for array in [*dataset.columns.values(), *dataset.latent.values()]:
@@ -695,11 +695,11 @@ def test_every_override_is_honored(
         if outcome_type == 'count':
             assert metadata['y'].parameters == {'poisson_log_rate': 2.0}
     if model == GLM_OVERRIDE:
-        outcome = modelOutcome(0, 0, dataset.covariates, model)
+        outcome = model_outcome(0, 0, dataset.covariates, model)
         assert outcome.prior.beta_scales[0] == 0.5
         assert outcome.deviation_scale == 0.3
     if model == GLMM_OVERRIDE:
-        outcome = modelOutcome(0, 0, dataset.covariates, model)
+        outcome = model_outcome(0, 0, dataset.covariates, model)
         assert list(outcome.random_terms) == factor_names
         for name in factor_names:
             assert outcome.random_terms[name] == ['intercept']
@@ -707,7 +707,7 @@ def test_every_override_is_honored(
     graph = dataset.graph
     for name, unit in zip(graph.names, graph.unit):
         if name not in [*factor_names, 'y'] and group_level and factors > 0:
-            assert unit != 'row' or _exceedsAFactorsGroups(dataset, name)
+            assert unit != 'row' or _exceeds_a_factors_groups(dataset, name)
         elif name not in factor_names:
             assert unit == 'row'
     assert set(graph.noise_scale) <= {None, 0.5}
@@ -746,7 +746,7 @@ def test_a_distribution_override_is_honored() -> None:
     """A simulation study narrows one axis by a distribution; every draw stays inside it."""
     for index in range(20):
         scm = Scm.flat(rows=UniformInt(30, 40), design_columns=1, outcome_source='none')
-        dataset = drawDataset(0, index, scm)
+        dataset = draw_dataset(0, index, scm)
         [values] = dataset.columns.values()
         assert 30 <= len(values) <= 40
 
@@ -755,7 +755,7 @@ def test_a_budget_of_0_gives_no_columns() -> None:
     """metabeta's budget may be 0: a table of rows and no covariates, whose graph is latent only."""
     for index in range(10):
         scm = Scm.flat(design_columns=0, latent_nodes=2, rows=50, outcome_source='none')
-        dataset = drawDataset(0, index, scm)
+        dataset = draw_dataset(0, index, scm)
         assert dataset.columns == {}
         assert dataset.metadata == {}
         assert dataset.graph.latent.all()
@@ -775,7 +775,7 @@ def _stated(column: Column) -> StatedColumn:
     return column.type
 
 
-def _statedOf(dataset: Dataset) -> list[StatedColumn]:
+def _stated_of(dataset: Dataset) -> list[StatedColumn]:
     """The covariates' and y's metadata as they are stated, in column order."""
     stated: list[StatedColumn] = []
     for column in dataset.metadata.values():
@@ -802,11 +802,11 @@ def test_a_draw_has_the_stated_columns_in_their_order_with_y_last(
     A count covariate holds non-negative integers, as a count y does.
     """
     scm = preset(columns=tuple(columns), outcome_column=outcome_column)
-    dataset = drawDataset(0, index, scm)
+    dataset = draw_dataset(0, index, scm)
     metadata = dataset.metadata
     observed = [name for name, column in metadata.items() if column.role != 'grouping_factor']
     assert observed == [*[f'x{i}' for i in range(len(columns))], 'y']
-    assert _statedOf(dataset) == [*columns, outcome_column]
+    assert _stated_of(dataset) == [*columns, outcome_column]
     for name in observed:
         if metadata[name].type == 'count':
             assert metadata[name].marginal == 'poisson'
@@ -821,16 +821,16 @@ def test_a_draw_has_the_stated_columns_in_their_order_with_y_last(
 def test_the_rows_floor_is_the_most_levels_the_metadata_holds(
     columns: list[StatedColumn], index: int
 ) -> None:
-    """resolveDataset reads the stated levels before any column exists,
+    """resolve_dataset reads the stated levels before any column exists,
     so its floor has to agree with the metadata's: as many rows as the most levels draw
     (2 for a table without a coded column), and one row fewer fails.
     """
     stated = tuple(columns)
-    dataset = drawDataset(0, index, Scm.flat(columns=stated, outcome_source='none'))
+    dataset = draw_dataset(0, index, Scm.flat(columns=stated, outcome_source='none'))
     floor = max(column.levels or 2 for column in dataset.metadata.values())
-    drawDataset(0, index, Scm.flat(rows=floor, columns=stated, outcome_source='none'))
+    draw_dataset(0, index, Scm.flat(rows=floor, columns=stated, outcome_source='none'))
     with pytest.raises(ValueError, match='rows'):
-        drawDataset(0, index, Scm.flat(rows=floor - 1, columns=stated, outcome_source='none'))
+        draw_dataset(0, index, Scm.flat(rows=floor - 1, columns=stated, outcome_source='none'))
 
 
 @settings(max_examples=50, deadline=None)
@@ -843,7 +843,7 @@ def test_a_flat_draw_shows_every_level_of_a_stated_column(
     and a range that ends at 120 keeps the rows near that floor.
     """
     scm = Scm.flat(rows=UniformInt(1, 120), columns=tuple(columns), outcome_source='none')
-    dataset = drawDataset(0, index, scm)
+    dataset = draw_dataset(0, index, scm)
     for name, column in dataset.metadata.items():
         if column.levels is not None:
             codes = dataset.columns[name]
@@ -859,9 +859,9 @@ def test_stated_columns_under_dependence_none_are_roots_of_the_stated_types(
     """
     scm = preset(columns=STATED, outcome_column='binary', dependence='none')
     for index in range(20):
-        dataset = drawDataset(0, index, scm)
+        dataset = draw_dataset(0, index, scm)
         assert not dataset.graph.parents[:-1].any()
-        assert _statedOf(dataset) == [*STATED, 'binary']
+        assert _stated_of(dataset) == [*STATED, 'binary']
 
 
 @pytest.mark.parametrize('preset', [Scm.grouped, Scm.flat], ids=['grouped', 'flat'])
@@ -871,9 +871,9 @@ def test_stated_columns_under_outcome_none_give_the_stated_covariates_and_no_y(
     """A real table without a documented y enters the content check as its covariates alone."""
     scm = preset(columns=STATED, outcome_source='none')
     for index in range(20):
-        dataset = drawDataset(0, index, scm)
+        dataset = draw_dataset(0, index, scm)
         assert dataset.outcome is None
-        assert _statedOf(dataset) == list(STATED)
+        assert _stated_of(dataset) == list(STATED)
 
 
 def test_every_column_and_latent_node_is_finite() -> None:
@@ -884,7 +884,7 @@ def test_every_column_and_latent_node_is_finite() -> None:
     for noise_scale in [0.0, 0.5]:
         scm = Scm(noise_scale=noise_scale, outcome_noise_scale=noise_scale)
         for index in range(50):
-            dataset = drawDataset(0, index, scm)
+            dataset = draw_dataset(0, index, scm)
             for values in [*dataset.columns.values(), *dataset.latent.values()]:
                 assert np.isfinite(values).all()
 
@@ -896,13 +896,13 @@ def test_every_continuous_column_is_non_constant() -> None:
     in which a dead relu is the constant function and its column is constant.
     """
     for index in range(100):
-        dataset = drawDataset(0, index, Scm.grouped())
+        dataset = draw_dataset(0, index, Scm.grouped())
         for name, values in dataset.columns.items():
             if dataset.metadata[name].type == 'continuous':
                 assert values.std() > 0
 
 
-def _neighborAgreement(codes: np.ndarray, parent: np.ndarray) -> float:
+def _neighbor_agreement(codes: np.ndarray, parent: np.ndarray) -> float:
     """The share of rows whose code equals the next row's in the parent's order.
 
     A column cut from its parent changes code only at its k − 1 thresholds, whatever its sign
@@ -929,9 +929,9 @@ def test_each_binary_categorical_and_ordered_column_depends_on_its_parents_at_lo
             **SURE_EDGE,
         )
         for index in range(10):
-            dataset = drawDataset(0, index, scm)
+            dataset = draw_dataset(0, index, scm)
             assert dataset.graph.parents.tolist() == [[False, False], [True, False]]
-            agreement = _neighborAgreement(dataset.columns['x0'], dataset.latent['z0'])
+            agreement = _neighbor_agreement(dataset.columns['x0'], dataset.latent['z0'])
             assert agreement > 0.95
 
 
@@ -941,12 +941,12 @@ PYPROJECT = Path(__file__).parents[1] / 'pyproject.toml'
 def test_the_dataset_carries_the_installed_version() -> None:
     """A key reproduces a dataset only within one version, so the dataset names its own."""
     expected = tomllib.loads(PYPROJECT.read_text())['project']['version']
-    assert drawDataset(0, 0, Scm.grouped()).version == expected
+    assert draw_dataset(0, 0, Scm.grouped()).version == expected
 
 
 def test_the_dataset_carries_the_installed_numpy_version() -> None:
     """numpy promises no stable streams across its releases, so the dataset names numpy's too."""
-    assert drawDataset(0, 0, Scm.grouped()).numpy_version == np.__version__
+    assert draw_dataset(0, 0, Scm.grouped()).numpy_version == np.__version__
 
 
 def test_every_array_has_length_n() -> None:
@@ -955,7 +955,7 @@ def test_every_array_has_length_n() -> None:
     """
     scm = Scm.grouped(rows=80, group_level_share=0.8, latent_nodes=3)
     for index in range(20):
-        dataset = drawDataset(0, index, scm)
+        dataset = draw_dataset(0, index, scm)
         assert 'y' in dataset.columns
         for array in [*dataset.columns.values(), *dataset.latent.values()]:
             assert array.shape == (80,)
@@ -964,7 +964,7 @@ def test_every_array_has_length_n() -> None:
 def test_each_g_column_is_int64_codes_0_to_g_minus_1_with_every_group_present() -> None:
     """metabeta indexes a random effect by the codes; a missing group would give an empty one."""
     for index in range(20):
-        dataset = drawDataset(0, index, Scm.grouped(factors=3))
+        dataset = draw_dataset(0, index, Scm.grouped(factors=3))
         assert _factors(dataset) == ['g0', 'g1', 'g2']
         for name in _factors(dataset):
             codes = dataset.columns[name]
@@ -978,18 +978,18 @@ def test_every_level_of_a_covariate_appears() -> None:
     An override group_share = 1 is the known exception (ADR 0003), so the test draws the defaults.
     """
     for index in range(100):
-        dataset = drawDataset(0, index, Scm.grouped())
+        dataset = draw_dataset(0, index, Scm.grouped())
         for name, column in dataset.metadata.items():
             if column.role == 'covariate' and column.levels is not None:
                 codes = dataset.columns[name]
                 assert np.array_equal(np.unique(codes), np.arange(column.levels))
 
 
-def _unitOf(dataset: Dataset) -> dict[str, str]:
+def _unit_of(dataset: Dataset) -> dict[str, str]:
     return dict(zip(dataset.graph.names, dataset.graph.unit))
 
 
-def _isConstantWithinGroups(values: np.ndarray, codes: np.ndarray) -> bool:
+def _is_constant_within_groups(values: np.ndarray, codes: np.ndarray) -> bool:
     first_rows = np.unique(codes, return_index=True)[1]  # (m,)
     return bool(np.array_equal(values, values[first_rows][codes]))
 
@@ -1001,15 +1001,17 @@ def test_a_group_level_column_or_latent_node_is_constant_within_its_groups() -> 
     """
     scm = Scm.grouped(rows=200, group_level_share=1.0, latent_nodes=3)
     for index in range(20):
-        dataset = drawDataset(0, index, scm)
-        unit = _unitOf(dataset)
+        dataset = draw_dataset(0, index, scm)
+        unit = _unit_of(dataset)
         for name, column in dataset.metadata.items():
             if column.role == 'covariate' and unit[name] == 'row':
-                assert _exceedsAFactorsGroups(dataset, name)
+                assert _exceeds_a_factors_groups(dataset, name)
             elif column.role == 'covariate':
-                assert _isConstantWithinGroups(dataset.columns[name], dataset.columns[unit[name]])
+                assert _is_constant_within_groups(
+                    dataset.columns[name], dataset.columns[unit[name]]
+                )
         for name, values in dataset.latent.items():
-            assert _isConstantWithinGroups(values, dataset.columns[unit[name]])
+            assert _is_constant_within_groups(values, dataset.columns[unit[name]])
 
 
 def test_a_group_level_column_takes_its_marginals_values_at_g_distinct_ranks() -> None:
@@ -1023,8 +1025,8 @@ def test_a_group_level_column_takes_its_marginals_values_at_g_distinct_ranks() -
         marginal_shares=point('marginal_shares', 'normal'),
     )
     for index in range(20):
-        dataset = drawDataset(0, index, scm)
-        unit = _unitOf(dataset)
+        dataset = draw_dataset(0, index, scm)
+        unit = _unit_of(dataset)
         for name, column in dataset.metadata.items():
             if column.role == 'covariate':
                 levels = dataset.metadata[unit[name]].levels
@@ -1041,8 +1043,8 @@ def test_group_share_0_under_one_factor_gives_every_within_group_covariate_a_bet
     """
     scm = Scm.grouped(rows=2000, factors=1, groups=20, group_share=0.0)
     for index in range(20):
-        dataset = drawDataset(0, index, scm)
-        unit = _unitOf(dataset)
+        dataset = draw_dataset(0, index, scm)
+        unit = _unit_of(dataset)
         codes = dataset.columns['g0']
         within_group = [
             name
@@ -1050,13 +1052,13 @@ def test_group_share_0_under_one_factor_gives_every_within_group_covariate_a_bet
             if column.role == 'covariate' and unit[name] == 'row'
         ]
         for name in within_group:
-            assert betweenShare(dataset.columns[name], codes) < 0.03
+            assert between_share(dataset.columns[name], codes) < 0.03
 
 
 def test_flat_gives_no_g_column_every_unit_row_and_no_two_part_field() -> None:
     """A flat study changes nothing: spec #1's table, with the grouping fields idle."""
     for index in range(20):
-        dataset = drawDataset(0, index, Scm.flat())
+        dataset = draw_dataset(0, index, Scm.flat())
         graph = dataset.graph
         assert all(column.role != 'grouping_factor' for column in dataset.metadata.values())
         assert not any(name.startswith('g') for name in graph.names)
@@ -1069,7 +1071,7 @@ def test_flat_gives_no_g_column_every_unit_row_and_no_two_part_field() -> None:
 def test_a_draw_without_an_scm_fails() -> None:
     """No preset is the default: a caller names the kind of table it draws."""
     with pytest.raises(TypeError):
-        drawDataset(0, 0)
+        draw_dataset(0, 0)
 
 
 def test_group_share_1_gives_every_row_unit_column_constant_within_its_groups() -> None:
@@ -1079,11 +1081,11 @@ def test_group_share_1_gives_every_row_unit_column_constant_within_its_groups() 
     """
     scm = Scm.grouped(rows=600, factors=2, group_share=1.0, group_level_share=0.0)
     for index in range(20):
-        dataset = drawDataset(0, index, scm)
+        dataset = draw_dataset(0, index, scm)
         group_factor = dict(zip(dataset.graph.names, dataset.graph.group_factor))
         for name, column in dataset.metadata.items():
             if column.role != 'grouping_factor':
                 codes = dataset.columns[group_factor[name]]
-                assert _isConstantWithinGroups(dataset.columns[name], codes)
+                assert _is_constant_within_groups(dataset.columns[name], codes)
         for name, values in dataset.latent.items():
-            assert _isConstantWithinGroups(values, dataset.columns[group_factor[name]])
+            assert _is_constant_within_groups(values, dataset.columns[group_factor[name]])

@@ -70,7 +70,7 @@ def test_each_familys_draw_is_in_range_and_of_its_dtype_without_a_warning(
     assert low <= y.min() and y.max() <= high
 
 
-def _latentMean(eta: float, scale: float) -> float:
+def _latent_mean(eta: float, scale: float) -> float:
     """E[expit(η + σ ε)] for ε standard normal, by Gauss-Hermite quadrature."""
     nodes, weights = np.polynomial.hermite_e.hermegauss(80)
     return float((weights / math.sqrt(2 * math.pi) * _expit(eta + scale * nodes)).sum())
@@ -80,7 +80,7 @@ def _expit(x: np.ndarray | float) -> np.ndarray | float:
     return 1 / (1 + np.exp(-x))
 
 
-LATENT_MEAN = _latentMean(math.log(3), 1.5)  # the latent Bernoulli's mean in LAWS
+LATENT_MEAN = _latent_mean(math.log(3), 1.5)  # the latent Bernoulli's mean in LAWS
 
 # η, the shape and y's mean and variance in closed form: the identity, the logit and the log of η
 # at which the means are round (1.5, logit⁻¹(log 3) = 0.75, e^(log 4) = 4), the variance of each
