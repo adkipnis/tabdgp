@@ -47,37 +47,23 @@ def c2st(
     a: np.ndarray, b: np.ndarray, rng: np.random.Generator, permutations: int = 200
 ) -> nulls.Comparison:
     """A random forest's AUC in telling two samples apart (BayesVet's C2ST)."""
-    # BayesVet ranks a missing value below every observed one instead of at −1,
-    # which grows the same trees
-    score_forest = partial(agreement.c2st, rng=rng)
-    return nulls.permutation_null(score_forest, a, b, rng, permutations)
-
-
-# -------------------------------------------------------------------------------------
-# the distance per axis
-# -------------------------------------------------------------------------------------
-
-
-def distances(
-    a: np.ndarray, b: np.ndarray, rng: np.random.Generator, permutations: int = 200
-) -> nulls.Comparison:
-    """The Wasserstein-1 distance per axis between two samples' ranks."""
-    return nulls.permutation_null(_measure_wasserstein, a, b, rng, permutations)
-
-
-def _measure_wasserstein(a: np.ndarray, b: np.ndarray) -> np.ndarray:
-    """The area between two samples' empirical distribution functions on their pooled ranks
-    (separately per axis).
-    """
+    # BayesVet refuses a missing value, so the forest reads each axis's codes,
+    # which rank a missing value below every observed one
     ranks, labels = _rank_pooled(a, b)
-    order = np.argsort(ranks, axis=0)  # (s, p)
-    ordered_ranks = np.take_along_axis(ranks, order, axis=0)  # (s, p)
-    ordered_labels = labels[order]  # (s, p)
-    cdf_a = np.cumsum(ordered_labels == 0, axis=0) / np.sum(labels == 0)  # (s, p)
-    cdf_b = np.cumsum(ordered_labels == 1, axis=0) / np.sum(labels == 1)  # (s, p)
-    delta = np.abs(cdf_a - cdf_b)[:-1]  # (s − 1, p)
-    gaps = np.diff(ordered_ranks, axis=0)  # (s − 1, p)
-    return np.sum(delta * gaps, axis=0)  # (p,)
+    score_forest = partial(agreement.c2st, rng=rng)
+    return _compare(score_forest, ranks[labels == 0], ranks[labels == 1], rng, permutations)
+
+
+def _compare(
+    metric: nulls.Metric,
+    a: np.ndarray,
+    b: np.ndarray,
+    rng: np.random.Generator,
+    permutations: int,
+) -> nulls.Comparison:
+    """The metric against BayesVet's permutation null, given the pair as a batch of one."""
+    batch = nulls.permutation_null(metric, a[None], b[None], rng, permutations)
+    return nulls.Comparison(statistic=batch.statistic[0], null=batch.null[:, 0])
 
 
 def _rank_pooled(a: np.ndarray, b: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
@@ -96,6 +82,34 @@ def _rank_pooled(a: np.ndarray, b: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
         at_or_below = np.searchsorted(ordered, values, side='right')
         ranks[observed, axis] = (below + at_or_below) / 2 / len(values)
     return ranks, labels
+
+
+# -------------------------------------------------------------------------------------
+# the distance per axis
+# -------------------------------------------------------------------------------------
+
+
+def distances(
+    a: np.ndarray, b: np.ndarray, rng: np.random.Generator, permutations: int = 200
+) -> nulls.Comparison:
+    """The Wasserstein-1 distance per axis between two samples' ranks."""
+    return _compare(_measure_wasserstein, a, b, rng, permutations)
+
+
+def _measure_wasserstein(a: np.ndarray, b: np.ndarray) -> np.ndarray:
+    """The area between two samples' empirical distribution functions on their pooled ranks
+    (separately per axis).
+    """
+    # BayesVet passes the pair as a batch of one
+    ranks, labels = _rank_pooled(a[0], b[0])
+    order = np.argsort(ranks, axis=0)  # (s, p)
+    ordered_ranks = np.take_along_axis(ranks, order, axis=0)  # (s, p)
+    ordered_labels = labels[order]  # (s, p)
+    cdf_a = np.cumsum(ordered_labels == 0, axis=0) / np.sum(labels == 0)  # (s, p)
+    cdf_b = np.cumsum(ordered_labels == 1, axis=0) / np.sum(labels == 1)  # (s, p)
+    delta = np.abs(cdf_a - cdf_b)[:-1]  # (s − 1, p)
+    gaps = np.diff(ordered_ranks, axis=0)  # (s − 1, p)
+    return np.sum(delta * gaps, axis=0)[None]  # (1, p)
 
 
 # -------------------------------------------------------------------------------------

@@ -28,7 +28,7 @@ Issues = "https://github.com/adkipnis/tabdgp/issues"
 
 [project.optional-dependencies]
 fidelity = [
-    "bayesvet>=0.1,<0.2",
+    "bayesvet>=0.7",
 ]
 
 [dependency-groups]
@@ -49,6 +49,11 @@ registry = [
 [build-system]
 requires = ["hatchling>=1.27"]  # PEP 639 license expression and license files
 build-backend = "hatchling.build"
+
+[tool.uv]
+override-dependencies = [
+    "bayesvet>=0.7",  # mixedbench 1.0.18 caps it below 0.2 but never imports it
+]
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/tabdgp"]
