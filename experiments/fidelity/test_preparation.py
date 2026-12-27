@@ -211,6 +211,59 @@ def test_a_table_without_a_response_is_prepared_without_y() -> None:
     assert _describe(prepared) == {'rows': 8, 'columns': KEPT | {'score': 'continuous'}, 'y': None}
 
 
+VISITS = [3, 0, 7, 2, 0, 1, 4, 2]
+# TABLE with columns added or replaced and the types mixedbench declares, then the covariates
+DECLARED = [
+    pytest.param({'visits': VISITS}, {'visits': 'count'}, KEPT | {'visits': 'count'}, id='a count'),
+    pytest.param(
+        {'visits': [0, 1, 0, 0, 1, 1, 0, 1]},
+        {'visits': 'count'},
+        KEPT | {'visits': 'binary'},
+        id='a count of two values stays binary, as an inferred column does',
+    ),
+    pytest.param(
+        {'grade': [1, 3, 3, 1, 1, 3, 1, 3]},
+        {'grade': 'ordered'},
+        KEPT | {'grade': 'binary'},
+        id='an ordered column of two values stays binary too',
+    ),
+    pytest.param(
+        {'trials': [4] * 8},
+        {'trials': 'count'},
+        KEPT,
+        id='a constant count is dropped all the same',
+    ),
+    pytest.param(
+        {}, {'score': 'count'}, KEPT, id='the response takes the type mixedbench read for it'
+    ),
+    pytest.param(
+        {'y': VISITS},
+        {'y': 'count'},
+        KEPT | {'y_covariate': 'count'},
+        id='a covariate named y keeps its type under its new name',
+    ),
+]
+
+
+@pytest.mark.parametrize(('columns', 'declared', 'kept'), DECLARED)
+def test_a_declared_column_takes_its_declared_type(
+    columns: dict, declared: dict, kept: dict
+) -> None:
+    """mixedbench declares a column of whole numbers a count or an ordered scale where the table's
+    documentation says so, since its dtype tells neither from a continuous column.
+    """
+    prepared = prepare(TABLE.assign(**columns), 'score', 'continuous', declared)
+    assert _describe(prepared) == {'rows': 8, 'columns': kept, 'y': 'continuous'}
+
+
+def test_a_declared_ordered_column_takes_its_present_values_as_levels_in_value_order() -> None:
+    """A scale of 1 to 5 whose table holds only 1, 3 and 5 has three levels, coded by value."""
+    grades = [5.0, 1.0, 3.0, 1.0, 3.0, 5.0, 5.0, 1.0]
+    prepared = prepare(TABLE.assign(grade=grades), 'score', 'continuous', {'grade': 'ordered'})
+    assert _describe(prepared)['columns'] == KEPT | {'grade': ('ordered', 3)}
+    assert prepared.covariates.columns['grade'].tolist() == [2, 0, 1, 0, 1, 2, 2, 0]
+
+
 HALF = [None, 1.0, None, 2.0, None, 3.0, None, 4.0]
 OTHER_HALF = [1.0, None, 2.0, None, 3.0, None, 4.0, None]
 LEFT_OUT = [
