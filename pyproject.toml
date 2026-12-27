@@ -44,6 +44,7 @@ experiments = [
 ]
 registry = [
     "mixedbench==1.0.22",  # the registry's designs and lme4's refits, never imported by src/
+    "openml==0.15.2",  # TabArena v0.1's tables (OpenML suite 457), never imported by src/
 ]
 tabicl = [
     "tabicl==2.2.0",  # its prior as an arm of experiments/fidelity, never imported by src/
