@@ -118,6 +118,18 @@ def test_a_half_reads_its_columns_as_the_preparation_reads_a_table() -> None:
     assert cases == RARE_ROWS
 
 
+def test_a_half_without_a_varying_covariate_is_left_out_as_the_preparation_leaves_a_table() -> None:
+    """A half of two rows that lacks row 3 holds c constant and keeps no covariate, which the
+    preparation reads as a reason, not a table. The tiny tables of the registry have such halves.
+    """
+    prepared = _prepared(
+        {'c': (CONTINUOUS, [0.0, 0.0, 0.0, 1.0])}, _outcome(CONTINUOUS, [0.0, 1.0, 2.0, 3.0])
+    )
+    halves = halve(prepared, np.random.default_rng(0))
+    reasons = [half for half in halves if isinstance(half, str)]
+    assert reasons == ['no covariate']
+
+
 CATEGORICAL = Column(type='categorical', levels=3)
 
 
