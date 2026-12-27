@@ -11,7 +11,7 @@ pipeline:
 ---------
 mixedbench's flat sample
 -> each source's part, by a fixed split                             _split_sources
--> each table from the cache, prepared                              _prepare_tables
+-> each table from the cache, prepared                              preparation.prepare_tables
 -> its schema (the overrides that restate it) and its stratum       _state_schema, _find_stratum
 -> its summary vector                                               measure
 -> flat-real.csv, and flat-left-out.csv with a reason per table
@@ -45,13 +45,12 @@ import argparse
 import json
 import math
 import random
-from collections.abc import Iterator
 from pathlib import Path
 from typing import Literal, get_args
 
 import numpy as np
 import pandas as pd
-from preparation import Prepared, Reason, prepare
+from preparation import Prepared, prepare, prepare_tables
 from scipy.stats import binom
 
 from tabdgp import Scm, draw_dataset, fidelity, summary
@@ -114,7 +113,7 @@ def measure(cache: Path, large: bool) -> None:
                 measured[int(record['position'])] = record
     parts = _split_sources()
     left_out = []
-    for position, row, prepared in _prepare_tables(cache):
+    for position, row, prepared in prepare_tables(cache):
         identity = {'source': row['source'], 'object': row['object']}
         # a reason in place of the prepared table leaves it out
         if isinstance(prepared, str):
@@ -158,33 +157,6 @@ def _split_sources() -> dict[str, Part]:
     for rank, source in enumerate(shuffled.tolist()):
         parts[source] = 'fitting' if rank < half else 'certifying'
     return parts
-
-
-def _prepare_tables(cache: Path) -> Iterator[tuple[int, dict, Prepared | Reason]]:
-    """Each table of the flat sample: its position, its row with the response's type, prepared."""
-    # mixedbench is the dependency group `registry`, which only the measure step needs,
-    # so that the slow tests import this module without it
-    from mixedbench import registry
-    from mixedbench.datasets import Loader
-    from mixedbench.registry.row import read_csv
-
-    loader = Loader(cache)
-    sources = registry.sources()
-    flat = read_csv(registry.path('flat.csv'))
-    responses = read_csv(registry.path('flat_response_statistics.csv'))
-    response_types = {}
-    for response in responses.to_dict('records'):
-        response_types[response['source'], response['object']] = response['response_type']
-    for position, row in enumerate(flat.to_dict('records')):
-        table = loader.load(sources[row['source']], row['object'])
-        # a table without a documented model names no response
-        if row['response'] == 'none':
-            row['response_type'] = ''
-            prepared = prepare(table, None, None)
-        else:
-            row['response_type'] = response_types[row['source'], row['object']]
-            prepared = prepare(table, row['response'], row['response_type'])
-        yield position, row, prepared
 
 
 def _state_schema(prepared: Prepared) -> dict:
