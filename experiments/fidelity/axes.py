@@ -90,7 +90,9 @@ MARGINAL_FAULTS: dict[Fault, tuple[ColumnType, ...]] = {
 }
 
 
-def halve(prepared: Prepared, rng: np.random.Generator) -> tuple[Prepared, Prepared]:
+def halve(
+    prepared: Prepared, rng: np.random.Generator
+) -> tuple[Prepared | Reason, Prepared | Reason]:
     """Two disjoint halves of the table's rows, each in the table's row order."""
     rows = prepared.covariates.rows
     shuffled = rng.permutation(rows)  # (n,)
@@ -102,7 +104,7 @@ def halve(prepared: Prepared, rng: np.random.Generator) -> tuple[Prepared, Prepa
     return halves[0], halves[1]
 
 
-def plant_fault(prepared: Prepared, fault: Fault, rng: np.random.Generator) -> Prepared:
+def plant_fault(prepared: Prepared, fault: Fault, rng: np.random.Generator) -> Prepared | Reason:
     """The table with the fault planted in every column it concerns."""
     columns, metadata = _join_columns(prepared)
     covariates = [name for name, column in metadata.items() if column.role == 'covariate']
@@ -151,7 +153,9 @@ def _rank_apart(values: np.ndarray) -> np.ndarray:
     return ranks
 
 
-def change_harmlessly(prepared: Prepared, change: Change, rng: np.random.Generator) -> Prepared:
+def change_harmlessly(
+    prepared: Prepared, change: Change, rng: np.random.Generator
+) -> Prepared | Reason:
     """The table with the change made to every column it concerns, y's included."""
     columns, metadata = _join_columns(prepared)
     match change:
@@ -192,10 +196,10 @@ def _join_columns(prepared: Prepared) -> tuple[dict[str, np.ndarray], dict[str, 
     return columns, metadata
 
 
-def _read_table(columns: dict[str, np.ndarray], metadata: dict[str, Column]) -> Prepared:
+def _read_table(columns: dict[str, np.ndarray], metadata: dict[str, Column]) -> Prepared | Reason:
     """The columns read as the preparation reads a table: a constant column dropped, y too,
-    a column of two values binary, whatever its type, and a coded one over its present levels
-    in their order.
+    a column of two values binary, whatever its type, a coded one over its present levels
+    in their order, and a table without a covariate left out by its reason.
     """
     read_columns: dict[str, np.ndarray] = {}
     read_metadata: dict[str, Column] = {}
@@ -217,6 +221,8 @@ def _read_table(columns: dict[str, np.ndarray], metadata: dict[str, Column]) -> 
     if 'y' in read_columns:
         y = {'y': read_columns.pop('y')}
         outcome = Outcome(columns=y, metadata={'y': read_metadata.pop('y')})
+    if not read_columns:
+        return 'no covariate'
     covariates = Covariates.from_pandas(pd.DataFrame(read_columns), metadata=read_metadata)
     return Prepared(covariates=covariates, outcome=outcome)
 
@@ -537,10 +543,15 @@ def _seed_generator(table: dict, step: str, index: int) -> np.random.Generator:
     return np.random.default_rng([SEED, population, table['key'], steps.index(step), index])
 
 
-def _measure_variant(variant: str, prepared: Prepared) -> dict:
-    covariates = prepared.covariates
-    vector = measure(covariates, prepared.outcome)  # (p,)
-    sizes = {'rows': covariates.rows, 'design_columns': _count_design_columns(prepared)}
+def _measure_variant(variant: str, prepared: Prepared | Reason) -> dict:
+    # a varied table the preparation leaves out shows no axis
+    if isinstance(prepared, str):
+        vector = np.full(len(AXES), math.nan)
+        sizes = {'rows': math.nan, 'design_columns': math.nan}
+    else:
+        covariates = prepared.covariates
+        vector = measure(covariates, prepared.outcome)  # (p,)
+        sizes = {'rows': covariates.rows, 'design_columns': _count_design_columns(prepared)}
     return {'variant': variant, **sizes, **dict(zip(AXES, vector.tolist()))}
 
 
