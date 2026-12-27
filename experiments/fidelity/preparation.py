@@ -24,7 +24,7 @@ a table, its response, the type mixedbench read for it and the types it declares
 
 from __future__ import annotations
 
-from collections.abc import Iterator, Mapping
+from collections.abc import Collection, Iterator, Mapping
 from pathlib import Path
 from typing import Literal, get_args
 
@@ -240,9 +240,12 @@ def _read_outcome(values: pd.Series, response_type: ResponseType) -> Outcome | N
 # =====================================================================================
 
 
-def prepare_tables(cache: Path) -> Iterator[tuple[int, dict, Prepared | Reason]]:
-    """Each table of mixedbench's flat sample: its position, its row with the response's type,
-    and the table prepared with the types and missing codes its documentation declares.
+def prepare_tables(
+    cache: Path, positions: Collection[int] | None = None
+) -> Iterator[tuple[int, dict, Prepared | Reason]]:
+    """Each table of mixedbench's flat sample, or each at the given positions: its position,
+    its row with the response's type, and the table prepared with the types and missing codes
+    its documentation declares.
     """
     # mixedbench is the dependency group `registry`, which only the measure steps need,
     # so that the tests import this module without it
@@ -268,6 +271,8 @@ def prepare_tables(cache: Path) -> Iterator[tuple[int, dict, Prepared | Reason]]
                 declaration['missing'].split(';')
             )
     for position, row in enumerate(flat.to_dict('records')):
+        if positions is not None and position not in positions:
+            continue
         key = (row['source'], row['object'])
         table = loader.load(sources[row['source']], row['object'], missing=codes.get(key, {}))
         declared = types.get(key, {})
