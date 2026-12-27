@@ -10,7 +10,7 @@ flat.ipynb reads the report.
 pipeline:
 ---------
 mixedbench's flat sample
--> each source's part, by a fixed split                             _split_sources
+-> each source's part, by a fixed split                             split_sources
 -> each table from the cache, prepared                              preparation.prepare_tables
 -> its schema (the overrides that restate it) and its stratum       _state_schema, _find_stratum
 -> its summary vector                                               measure
@@ -111,7 +111,7 @@ def measure(cache: Path, large: bool) -> None:
         for record in pd.read_csv(REAL, dtype=str, keep_default_na=False).to_dict('records'):
             if (record['stratum'] == 'large') != large:
                 measured[int(record['position'])] = record
-    parts = _split_sources()
+    parts = split_sources()
     left_out = []
     for position, row, prepared in prepare_tables(cache):
         identity = {'source': row['source'], 'object': row['object']}
@@ -143,7 +143,7 @@ def measure(cache: Path, large: bool) -> None:
 # -------------------------------------------------------------------------------------
 
 
-def _split_sources() -> dict[str, Part]:
+def split_sources() -> dict[str, Part]:
     """Half the sources to each part, so that no source's tables are in both."""
     from mixedbench import registry
     from mixedbench.registry.row import read_csv
