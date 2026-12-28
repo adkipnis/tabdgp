@@ -4,7 +4,9 @@ each statistic worked by hand on a table small enough to check by eye.
 
 from __future__ import annotations
 
+import sys
 import time
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
@@ -17,6 +19,16 @@ from tabdgp.outcome import Outcome
 from tabdgp.scm import Scm
 from tabdgp.summary import AXES, measure
 from tests.fixtures.build import grouping_of
+
+# candidates.py is a script's module, not a package's
+sys.path.insert(0, str(Path(__file__).parents[1] / 'experiments' / 'fidelity'))
+
+import candidates
+
+CONTINUOUS = Column(type='continuous')
+COUNT = Column(type='count')
+BINARY = Column(type='binary', levels=2)
+CATEGORICAL = Column(type='categorical', levels=3)
 
 
 def _flat_covariates(columns: dict[str, tuple[Column, list[float]]]) -> Covariates:
@@ -42,152 +54,148 @@ def _measured_at(
     return {axis: measured[axis] for axis in axes}
 
 
-def test_sizes_count_the_rows_the_design_columns_the_columns_and_the_levels() -> None:
-    """A coded column counts its k − 1 dummies as design columns.
-    The levels are read over the categorical and ordered columns, since binary's k = 2 is its type.
-    """
-    covariates = _flat_covariates(
-        {
-            'x0': (Column(type='continuous'), [0.0, 1.0, 2.0, 3.0]),
-            'x1': (Column(type='binary', levels=2), [0, 1, 0, 1]),
-            'x2': (Column(type='categorical', levels=3), [0, 1, 2, 0]),
-            'x3': (Column(type='ordered', levels=4), [0, 1, 2, 3]),
-        }
-    )
-    expected = {
-        'rows': 4,
-        'design_columns': 7,
-        'columns': 4,
-        'continuous_share': 0.25,
-        'count_share': 0.0,
-        'binary_share': 0.25,
-        'categorical_share': 0.25,
-        'ordered_share': 0.25,
-        'levels_median': 3.5,
-        'levels_max': 4,
-    }
-    assert _measured_at(covariates, None, expected) == expected
-
-
 # central moments of [0, 0, 1, 2, 7] about its mean 2, worked by hand
 M2, M3, M4 = 34 / 5, 108 / 5, 658 / 5
 SKEWNESS = M3 / M2**1.5
 EXCESS_KURTOSIS = M4 / M2**2 - 3  # −0.15, so its maximum is its absolute value
 
 
-def test_a_continuous_or_count_column_enters_by_its_moments_tails_ties_and_dispersion() -> None:
-    """x1 mirrors x0, so the continuous skewness has median 0 and the absolute value as maximum.
-    Quartiles 0 and 2 put the fences at −3 and 5, so 7 is x0's one outlier, and 0 is x1's.
-    The count's dispersion is its variance 34/5 over its mean 2.
+def test_a_continuous_column_enters_by_its_moments_and_its_quantile_skewness() -> None:
+    """x1 mirrors x0, so its skewness is −x0's, and the axes read both by the absolute value.
+    The kurtosis keeps its sign in the median alone.
+    Kelly's skewness of x0 is |Q.90 + Q.10 − 2 Q.50| / (Q.90 − Q.10) = |5 + 0 − 2| / 5.
     """
     covariates = _flat_covariates(
         {
-            'x0': (Column(type='continuous'), [0.0, 0.0, 1.0, 2.0, 7.0]),
-            'x1': (Column(type='continuous'), [7.0, 7.0, 6.0, 5.0, 0.0]),
-            'x2': (Column(type='count'), [0, 0, 1, 2, 7]),
+            'x0': (CONTINUOUS, [0.0, 0.0, 1.0, 2.0, 7.0]),
+            'x1': (CONTINUOUS, [7.0, 7.0, 6.0, 5.0, 0.0]),
         }
     )
     expected = {
-        'continuous_skewness_median': 0.0,
+        'continuous_skewness_median': SKEWNESS,
         'continuous_skewness_max': SKEWNESS,
         'continuous_excess_kurtosis_median': EXCESS_KURTOSIS,
         'continuous_excess_kurtosis_max': -EXCESS_KURTOSIS,
-        'continuous_outlier_share_median': 0.2,
-        'continuous_outlier_share_max': 0.2,
-        'continuous_zero_share_median': 0.3,
-        'continuous_zero_share_max': 0.4,
+        'continuous_kelly_skewness_median': 0.6,
+    }
+    assert _measured_at(covariates, None, expected) == pytest.approx(expected)
+
+
+def test_a_continuous_column_enters_by_its_ties() -> None:
+    """The distinct share is rare at its low end and the mode share at its high end,
+    so the one enters by its minimum over the columns and the other by its maximum.
+    """
+    covariates = _flat_covariates(
+        {
+            'x0': (CONTINUOUS, [0.0, 0.0, 0.0, 1.0, 2.0]),
+            'x1': (CONTINUOUS, [1.0, 2.0, 3.0, 4.0, 4.0]),
+            'x2': (CONTINUOUS, [1.0, 2.0, 3.0, 4.0, 5.0]),
+        }
+    )
+    expected = {
         'continuous_distinct_share_median': 0.8,
-        'continuous_distinct_share_max': 0.8,
+        'continuous_distinct_share_min': 0.6,
         'continuous_mode_share_median': 0.4,
-        'continuous_mode_share_max': 0.4,
-        'count_skewness_median': SKEWNESS,
+        'continuous_mode_share_max': 0.6,
+    }
+    assert _measured_at(covariates, None, expected) == expected
+
+
+def test_a_continuous_column_enters_by_sarles_bimodality_coefficient() -> None:
+    """Two equal heaps at −1 and 1 over eight rows have skewness 0 and excess kurtosis −2,
+    which the sample's corrections take to G1 = 0 and G2 = (9 · −2 + 6) · 7 / 30 = −2.8.
+    The coefficient (G1² + 1) / (G2 + 3 · 7² / 30) is then 1 / 2.1.
+    """
+    covariates = _flat_covariates({'x0': (CONTINUOUS, [-1.0] * 4 + [1.0] * 4)})
+    measured = _measured(covariates, None)
+    assert measured['continuous_bimodality_median'] == pytest.approx(1 / 2.1)
+
+
+def test_a_count_column_enters_by_its_moments_ties_and_dispersion() -> None:
+    """The dispersion is the variance 34/5 over the mean 2."""
+    covariates = _flat_covariates({'x0': (COUNT, [0, 0, 1, 2, 7])})
+    expected = {
         'count_skewness_max': SKEWNESS,
-        'count_excess_kurtosis_median': EXCESS_KURTOSIS,
         'count_excess_kurtosis_max': -EXCESS_KURTOSIS,
-        'count_outlier_share_median': 0.2,
-        'count_outlier_share_max': 0.2,
-        'count_zero_share_median': 0.4,
-        'count_zero_share_max': 0.4,
         'count_distinct_share_median': 0.8,
-        'count_distinct_share_max': 0.8,
         'count_mode_share_median': 0.4,
-        'count_mode_share_max': 0.4,
-        'count_dispersion_median': 3.4,
         'count_dispersion_max': 3.4,
     }
     assert _measured_at(covariates, None, expected) == pytest.approx(expected)
 
 
-def test_a_column_piled_at_its_floor_or_ceiling_enters_by_the_excess_over_a_typical_value() -> None:
-    """A column of u distinct values holds 1/u of its rows at a typical value,
-    so the excess at its larger end is 0.6 − 1/3 for x0's floor and 0.4 − 1/4 for x1's ceiling.
-    x2's distinct values hold 1/u at each end, which is no pile.
+ZERO_EXCESSES = [
+    pytest.param(
+        [0, 0, 0, 0, 1, 1, 2, 4],
+        0.5 - (4 / 7) ** (4 / 3),
+        id='overdispersed: a negative binomial of size 1 / 0.75 and probability 1 / 1.75',
+    ),
+    pytest.param(
+        [1, 1, 1, 1, 2, 2, 2, 0],
+        1 / 8 - np.exp(-1.25),
+        id='underdispersed: a Poisson at the mean 1.25',
+    ),
+]
+
+
+@pytest.mark.parametrize(('values', 'expected'), ZERO_EXCESSES)
+def test_a_count_column_enters_by_its_zeros_beyond_a_matched_law(
+    values: list[int], expected: float
+) -> None:
+    """The law is a negative binomial at the column's mean and variance.
+    It cannot match a variance at or below the mean, so a Poisson at the mean stands in.
+    """
+    measured = _measured(_flat_covariates({'x0': (COUNT, values)}), None)
+    assert measured['count_zero_excess_median'] == pytest.approx(expected)
+
+
+def test_a_coded_column_enters_by_its_level_shares_their_balance_and_an_ordered_ones_skewness() -> (
+    None
+):
+    """A binary column enters by its majority alone, whose maximum finds the rarest indicator.
+    x2's shares 1/2, 1/4, 1/4 have entropy 1.5 ln 2, x3's 3/4, 1/8, 1/8 have 2.25 ln 2 − 0.75 ln 3,
+    each over ln 3 at k = 3. x3's codes have central moments 31/64 and 135/256.
     """
     covariates = _flat_covariates(
         {
-            'x0': (Column(type='continuous'), [0.0, 0.0, 0.0, 1.0, 2.0]),
-            'x1': (Column(type='continuous'), [1.0, 2.0, 3.0, 4.0, 4.0]),
-            'x2': (Column(type='continuous'), [1.0, 2.0, 3.0, 4.0, 5.0]),
-        }
-    )
-    expected = {'continuous_bound_excess_median': 0.15, 'continuous_bound_excess_max': 4 / 15}
-    assert _measured_at(covariates, None, expected) == pytest.approx(expected)
-
-
-def test_a_coded_column_enters_by_its_largest_and_smallest_level_share() -> None:
-    """A binary column enters by its largest level share alone, its majority,
-    so the maximum over several binary columns finds the rarest indicator.
-    """
-    covariates = _flat_covariates(
-        {
-            'x0': (Column(type='binary', levels=2), [0, 0, 0, 1]),
-            'x1': (Column(type='binary', levels=2), [0, 1, 0, 1]),
-            'x2': (Column(type='categorical', levels=3), [2, 0, 1, 2]),
-            'x3': (Column(type='ordered', levels=4), [0, 1, 2, 3]),
+            'x0': (BINARY, [0, 0, 0, 0, 0, 0, 1, 1]),
+            'x1': (BINARY, [0, 1, 0, 1, 0, 1, 0, 1]),
+            'x2': (CATEGORICAL, [0, 0, 0, 0, 1, 1, 2, 2]),
+            'x3': (Column(type='ordered', levels=3), [0, 0, 0, 0, 0, 0, 1, 2]),
         }
     )
     expected = {
-        'binary_largest_level_share_median': 0.625,
         'binary_largest_level_share_max': 0.75,
         'categorical_largest_level_share_median': 0.5,
-        'categorical_largest_level_share_max': 0.5,
-        'categorical_smallest_level_share_median': 0.25,
-        'categorical_smallest_level_share_max': 0.25,
-        'ordered_largest_level_share_median': 0.25,
-        'ordered_largest_level_share_max': 0.25,
-        'ordered_smallest_level_share_median': 0.25,
-        'ordered_smallest_level_share_max': 0.25,
+        'categorical_smallest_level_share_min': 0.25,
+        'ordered_largest_level_share_median': 0.75,
+        'ordered_largest_level_share_max': 0.75,
+        'ordered_smallest_level_share_median': 0.125,
+        'ordered_smallest_level_share_min': 0.125,
+        'ordered_skewness_median': (135 / 256) / (31 / 64) ** 1.5,
+        'level_balance_median': (3.75 * np.log(2) / np.log(3) - 0.75) / 2,
     }
-    assert _measured_at(covariates, None, expected) == expected
+    assert _measured_at(covariates, None, expected) == pytest.approx(expected)
 
-
-CONTINUOUS = Column(type='continuous')
-BINARY = Column(type='binary', levels=2)
-CATEGORICAL = Column(type='categorical', levels=3)
 
 # worked by hand on four rows; a column's relation is its largest with another column
 RELATIONS = [
     pytest.param(
-        {'x0': (CONTINUOUS, [1.0, 2.0, 3.0, 4.0]), 'x1': (CONTINUOUS, [1.0, 2.0, 4.0, 3.0])},
-        {'continuous_relation_median': 0.8, 'continuous_relation_max': 0.8},
-        id='two ranked columns relate by |ρ|, 1 − 6 · 2/60',
-    ),
-    pytest.param(
         {
-            'x0': (CONTINUOUS, [1.0, 2.0, 3.0, 4.0]),
-            'x1': (CONTINUOUS, [1.0, 2.0, 4.0, 3.0]),
+            'x0': (COUNT, [1, 2, 3, 4]),
+            'x1': (Column(type='ordered', levels=4), [0, 1, 3, 2]),
             'x2': (BINARY, [0, 1, 0, 1]),
         },
         {
-            'continuous_relation_max': 0.8,
-            'binary_relation_median': 0.2**0.5,
+            'count_relation_max': 0.8,
+            'ordered_relation_max': 0.8,
             'binary_relation_max': 0.2**0.5,
         },
-        id='a binary column ranked with ties, |ρ| √0.2 with x0 and 0 with x1',
+        id='ranked columns relate by |ρ|: 1 − 6 · 2/60, and with ties √0.2 for the binary column',
     ),
     pytest.param(
-        {'x0': (CONTINUOUS, [1.0, 2.0, 3.0, 4.0]), 'x1': (CATEGORICAL, [0, 0, 1, 2])},
-        {'continuous_relation_max': 0.9**0.5, 'categorical_relation_max': 0.9**0.5},
+        {'x0': (COUNT, [1, 2, 3, 4]), 'x1': (CATEGORICAL, [0, 0, 1, 2])},
+        {'count_relation_max': 0.9**0.5, 'categorical_relation_max': 0.9**0.5},
         id='a categorical column and a ranked one relate by η, 4.5 of 5 between its levels',
     ),
     pytest.param(
@@ -212,6 +220,61 @@ def test_a_column_enters_by_its_largest_relation_with_another_column(
 ) -> None:
     """Each measure is |ρ| when both columns have two levels, so the three share one scale."""
     assert _measured_at(_flat_covariates(columns), None, expected) == pytest.approx(expected)
+
+
+SIX_RANKS = [1.0, 2.0, 3.0, 4.0, 5.0, 6.0]
+CORRECTED_RELATIONS = [
+    pytest.param(
+        {
+            'x0': (CONTINUOUS, SIX_RANKS),
+            'x1': (CONTINUOUS, [2.0, 1.0, 4.0, 3.0, 6.0, 5.0]),
+            'x2': (CATEGORICAL, [0, 0, 1, 1, 2, 2]),
+            'x3': (CATEGORICAL, [0, 0, 1, 2, 1, 2]),
+        },
+        {
+            'corrected_pair_relation_median': (4 / 7) ** 0.5 / 2 + 29 / 70,
+            'corrected_relation_median': (6 / 7) ** 0.5,
+            'corrected_relation_p90': (6 / 7) ** 0.5,
+        },
+        id='|ρ| of x0 and x1, ε² 6/7 of either over x2 and 4/7 over x3, V² 1/6 of x2 and x3',
+    ),
+    pytest.param(
+        {'x0': (CONTINUOUS, SIX_RANKS), 'x1': (CATEGORICAL, [0, 1, 2, 2, 1, 0])},
+        {
+            'corrected_pair_relation_median': 0.0,
+            'corrected_relation_median': 0.0,
+            'corrected_relation_p90': 0.0,
+        },
+        id='ε² floored at 0 where the levels share their ranks evenly',
+    ),
+]
+
+
+@pytest.mark.parametrize(('columns', 'expected'), CORRECTED_RELATIONS)
+def test_the_covariates_of_every_type_enter_by_their_relations_corrected_for_chance(
+    columns: dict[str, tuple[Column, list[float]]], expected: dict[str, float]
+) -> None:
+    """A pair relates by |ρ|, the root of Kelley's ε² or Bergsma's V.
+    The axes are the median over the pairs, and the median and P90 of each column's largest.
+    x0 and x1 swap neighbors, so ρ = 1 − 6 · 6 / 210. x2 groups x0's ranks into sums −4, 0, 4 about
+    their mean, x3 into −4, 1, 3. x2 and x3 cross in a table of χ²/n = 1, which Bergsma's correction
+    takes to (1 − 4/5) / (2.2 − 1).
+    """
+    assert _measured_at(_flat_covariates(columns), None, expected) == pytest.approx(expected)
+
+
+def test_numeric_covariates_enter_by_the_dependence_that_a_rank_correlation_misses() -> None:
+    """Sorted by x0, the squares' counts at or below run 7, 5, 3, 1, 3, 5, 7 and at or above
+    2, 4, 6, 7, 6, 4, 2, so Chatterjee's ξ(x0 → x0²) = 1 − 7 · 12 / (2 · 56) = 1/4 at ρ = 0.
+    ξ(x0² → x0) stays below whichever way the shuffle breaks the squares' ties.
+    """
+    covariates = _flat_covariates(
+        {
+            'x0': (CONTINUOUS, [-3.0, -2.0, -1.0, 0.0, 1.0, 2.0, 3.0]),
+            'x1': (CONTINUOUS, [9.0, 4.0, 1.0, 0.0, 1.0, 4.0, 9.0]),
+        }
+    )
+    assert _measured(covariates, None)['not_monotone_p90'] == pytest.approx(0.25)
 
 
 # two unit blocks at canonical correlation r have the singular values √(1 ± r),
@@ -272,13 +335,13 @@ def test_the_leverage_is_blind_to_each_columns_marginal() -> None:
     assert _measured(transformed, None)['leverage'] == _measured(plain, None)['leverage']
 
 
-def _continuous_outcome(values: list[float]) -> Outcome:
-    """A model's continuous y."""
-    y = Column(type='continuous', role='outcome')
-    return Outcome(columns={'y': np.array(values, dtype=np.float32)}, metadata={'y': y})
+def _outcome(column: Column, values: list[float]) -> Outcome:
+    """A model's y of the column's type."""
+    y = Column(type=column.type, levels=column.levels, role='outcome')
+    return Outcome(columns={'y': np.array(values, dtype=y.dtype)}, metadata={'y': y})
 
 
-def test_y_enters_by_its_shape_once_and_its_largest_relation_with_a_covariate() -> None:
+def test_y_enters_by_its_signed_skewness_its_ties_and_its_largest_relation() -> None:
     """y's ranks relate to x0's by |ρ| √0.95 and to x1's by 0.67, so y's relation is √0.95.
     x0 and x1 relate by 0.6 alone, since a covariate's relations leave y out.
     """
@@ -289,18 +352,52 @@ def test_y_enters_by_its_shape_once_and_its_largest_relation_with_a_covariate() 
         }
     )
     expected = {
-        'continuous_relation_max': 0.6,
-        'y_continuous_skewness': SKEWNESS,
-        'y_continuous_excess_kurtosis': EXCESS_KURTOSIS,
-        'y_continuous_outlier_share': 0.2,
-        'y_continuous_zero_share': 0.4,
+        'corrected_relation_median': 0.6,
+        'y_continuous_skewness': -SKEWNESS,
         'y_continuous_distinct_share': 0.8,
         'y_continuous_mode_share': 0.4,
         'y_relation': 0.95**0.5,
     }
-    measured = _measured(covariates, _continuous_outcome([0.0, 0.0, 1.0, 2.0, 7.0]))
+    measured = _measured(covariates, _outcome(CONTINUOUS, [7.0, 7.0, 6.0, 5.0, 0.0]))
     assert {axis: measured[axis] for axis in expected} == pytest.approx(expected)
     assert np.isnan(measured['y_count_dispersion'])
+
+
+Y_SHAPES = [
+    pytest.param(
+        COUNT,
+        [0, 0, 1, 2, 7],
+        {
+            'y_count_excess_kurtosis': EXCESS_KURTOSIS,
+            'y_count_dispersion': 3.4,
+            'y_count_distinct_share': 0.8,
+            'y_count_mode_share': 0.4,
+        },
+        id='count',
+    ),
+    pytest.param(BINARY, [0, 1, 0, 1], {'y_level_balance': 1.0}, id='binary'),
+    pytest.param(
+        CATEGORICAL,
+        [0, 0, 1, 2],
+        {'y_level_balance': 1.5 * np.log(2) / np.log(3)},
+        id='categorical, whose shares 1/2, 1/4, 1/4 have entropy 1.5 ln 2',
+    ),
+    pytest.param(
+        Column(type='ordered', levels=3),
+        [2, 2, 1, 0],
+        {'y_level_balance': 1.5 * np.log(2) / np.log(3)},
+        id='ordered, with the same shares',
+    ),
+]
+
+
+@pytest.mark.parametrize(('column', 'values', 'expected'), Y_SHAPES)
+def test_y_enters_by_the_shape_of_its_type(
+    column: Column, values: list[float], expected: dict[str, float]
+) -> None:
+    covariates = _flat_covariates({'x0': (CONTINUOUS, [float(row) for row in range(len(values))])})
+    measured = _measured_at(covariates, _outcome(column, values), expected)
+    assert measured == pytest.approx(expected)
 
 
 def _axes_of(prefix: str) -> list[str]:
@@ -317,21 +414,33 @@ MISSING = [
     pytest.param(TWO_CONTINUOUS, None, _axes_of('y_'), id='without y, every axis of y'),
     pytest.param(
         TWO_CONTINUOUS,
-        _continuous_outcome([0.0, 0.0, 1.0, 2.0]),
-        [axis for axis in _axes_of('count_') if axis != 'count_share'],
-        id='without a count column, every count axis but its share',
+        _outcome(CONTINUOUS, [0.0, 0.0, 1.0, 2.0]),
+        [*_axes_of('count_'), *_axes_of('y_count_'), 'y_level_balance'],
+        id='without a count column, every count axis',
     ),
     pytest.param(
-        {'x0': TWO_CONTINUOUS['x0']},
+        {'x0': (COUNT, [0, 0, 1, 2])},
         None,
-        ['continuous_relation_median', 'continuous_relation_max'],
-        id='with one covariate, its relation to another',
+        ['count_relation_max', *_axes_of('corrected_'), 'not_monotone_p90', 'leverage'],
+        id='with one covariate, its relations to another and its joint extremes',
     ),
     pytest.param(
         {'x0': TWO_CONTINUOUS['x0'], 'x1': (BINARY, [0, 1, 0, 1])},
         None,
-        ['leverage'],
-        id='with one continuous or count column, the leverage, since one column has no joint extremes',
+        ['leverage', 'not_monotone_p90'],
+        id='with one continuous or count column, the leverage and what ρ misses',
+    ),
+    pytest.param(
+        {'x0': (CONTINUOUS, [0.0] * 10 + [7.0])},
+        None,
+        ['continuous_kelly_skewness_median'],
+        id="without a scale, Kelly's skewness of a column with Q.10 and Q.90 at one value",
+    ),
+    pytest.param(
+        {'x0': (CONTINUOUS, [0.0, 1.0, 5.0])},
+        None,
+        ['continuous_bimodality_median'],
+        id='below four rows, the bimodality, whose correction divides by n − 3',
     ),
 ]
 
@@ -342,6 +451,17 @@ def test_an_axis_the_table_cannot_show_is_missing(
 ) -> None:
     measured = _measured(_flat_covariates(columns), outcome)
     assert all(np.isnan(measured[axis]) for axis in missing)
+
+
+def test_a_column_without_a_statistic_leaves_it_to_the_others() -> None:
+    """x0's Q.10 and Q.90 are both 0, so Kelly's skewness reads x1's |8 + 0 − 2 · 3| / 8 alone."""
+    covariates = _flat_covariates(
+        {
+            'x0': (CONTINUOUS, [0.0] * 10 + [7.0]),
+            'x1': (CONTINUOUS, [0.0, 0.0, 0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 8.0, 20.0]),
+        }
+    )
+    assert _measured(covariates, None)['continuous_kelly_skewness_median'] == 0.25
 
 
 def _permute(dataset: Dataset, rng: np.random.Generator) -> tuple[Covariates, Outcome]:
@@ -377,12 +497,26 @@ def test_the_vector_is_blind_to_the_order_of_rows_and_columns_and_to_nominal_lab
 ) -> None:
     """A table's rows and columns have no order and a nominal column's labels name no quantity,
     so a summary that moved with them would tell two copies of one table apart.
+    ξ breaks its ties by the order of the rows, so the axis that reads it is left out.
     """
     dataset = draw_dataset(0, index, getattr(Scm, preset)())
-    permuted = _permute(dataset, np.random.default_rng(index))
-    np.testing.assert_allclose(
-        measure(*permuted), measure(dataset.covariates, dataset.outcome), rtol=1e-9
-    )
+    covariates, outcome = _permute(dataset, np.random.default_rng(index))
+    permuted = _measured(covariates, outcome)
+    measured = _measured(dataset.covariates, dataset.outcome)
+    del permuted['not_monotone_p90'], measured['not_monotone_p90']
+    assert permuted == pytest.approx(measured, rel=1e-9, abs=0, nan_ok=True)
+
+
+def test_without_ties_the_dependence_a_rank_correlation_misses_is_blind_to_the_row_order() -> None:
+    rng = np.random.default_rng(0)
+    x0, noise = rng.normal(size=(2, 50))
+    x1 = x0**2 + noise / 4
+    rows = rng.permutation(50)
+    covariates = _flat_covariates({'x0': (CONTINUOUS, x0), 'x1': (CONTINUOUS, x1)})
+    permuted = _flat_covariates({'x0': (CONTINUOUS, x0[rows]), 'x1': (CONTINUOUS, x1[rows])})
+    measured = _measured(covariates, None)['not_monotone_p90']
+    assert measured > 0
+    assert _measured(permuted, None)['not_monotone_p90'] == pytest.approx(measured, rel=1e-9)
 
 
 def _read_outcome(table: pd.DataFrame, column: Column) -> Outcome:
@@ -406,6 +540,43 @@ def test_a_drawn_dataset_and_its_table_read_back_give_one_vector(preset: str, in
     np.testing.assert_array_equal(
         measure(covariates, outcome), measure(dataset.covariates, dataset.outcome)
     )
+
+
+# every type twice, as the presets draw no count covariate, and a y of each type in turn
+STATED_COLUMNS = [
+    *['continuous', 'continuous', 'count', 'count', 'binary', 'binary'],
+    *[('categorical', 3), ('categorical', 4), ('ordered', 4), ('ordered', 5)],
+]
+STATED_OUTCOMES = ['continuous', 'count', 'binary', ('categorical', 3), ('ordered', 4)]
+
+
+def _draw_tables() -> list[Dataset]:
+    """20 tables: per preset, five of its defaults and five of the stated columns."""
+    tables = []
+    for preset in [Scm.flat, Scm.grouped]:
+        for index, outcome in enumerate(STATED_OUTCOMES):
+            stated = preset(columns=STATED_COLUMNS, outcome_column=outcome)
+            tables += [draw_dataset(0, index, preset()), draw_dataset(0, index, stated)]
+    return tables
+
+
+def test_the_vector_is_the_one_the_axes_were_chosen_by() -> None:
+    """The study chose the axes by candidates.py's own code, so the summary's has to agree.
+    The leverage alone may differ by rounding: the study reads scipy's normal quantiles.
+    """
+    shown = np.zeros(len(AXES), dtype=bool)
+    for table in _draw_tables():
+        measured = _measured(table.covariates, table.outcome)
+        vector = candidates.measure(table.covariates, table.outcome)
+        study = dict(zip(candidates.AXES, vector.tolist()))
+        chosen = {axis: study[axis] for axis in AXES}
+        assert measured.pop('leverage') == pytest.approx(
+            chosen.pop('leverage'), rel=1e-12, abs=0, nan_ok=True
+        )
+        np.testing.assert_equal(measured, chosen)
+        shown |= ~np.isnan(measure(table.covariates, table.outcome))
+    # an axis that no table shows would go unchecked
+    assert shown.all()
 
 
 def test_a_table_of_15000_rows_and_19_design_columns_is_measured_in_under_a_second() -> None:
