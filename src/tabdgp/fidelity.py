@@ -19,16 +19,27 @@ real tables (t, p) and their paired draws (t, s, p)
 -> each table's reach, each axis ranked among the real tables
    of other sources                                                   precision, _measure_reach
 -> the share of the draws within their real table's reach             _rank_paired
+-> the center, the width and the precision, each with an interval
+   over resampled sources and a verdict                               Judgment, _judge
 """
 
 from __future__ import annotations
 
 from functools import partial
+from typing import Literal
 
 import numpy as np
-from bayesvet import agreement, nulls
+from bayesvet import agreement, correctness, nulls
 from pydantic import ConfigDict
 from pydantic.dataclasses import dataclass as pydantic_dataclass
+
+# a rank among fewer draws reads as too narrow
+FEWEST_DRAWS = 20
+TOLERANCE = 0.10  # of the center, and of a width that is too narrow
+FLOOR = 0.40  # of the precision, about that of draws twice as wide as the real tables
+RESAMPLINGS = 4000
+
+Verdict = Literal['pass', 'fail', 'undetermined']
 
 # =====================================================================================
 # the comparisons
@@ -41,6 +52,18 @@ class Containment:
 
     per_axis: np.ndarray  # (p,)
     every_axis: float
+
+
+@pydantic_dataclass(frozen=True, config=ConfigDict(arbitrary_types_allowed=True))
+class Judgment:
+    """A measure on each axis (the precision is a single one), its 95 % interval over resampled
+    sources and its verdict.
+    """
+
+    estimate: np.ndarray  # (p,)
+    low: np.ndarray  # (p,)
+    high: np.ndarray  # (p,)
+    verdict: np.ndarray  # (p,), each a Verdict
 
 
 @pydantic_dataclass(frozen=True, config=ConfigDict(arbitrary_types_allowed=True))
@@ -65,6 +88,45 @@ class Recall:
         with np.errstate(invalid='ignore'):
             return np.nansum(self.ranks, axis=0) / self.tables  # (p,)
 
+    @property
+    def center(self) -> np.ndarray:
+        """The mean rank minus 1/2 on each axis, 0 if the draws are centered on the real tables."""
+        return self.mean_rank - 0.5  # (p,)
+
+    @property
+    def width(self) -> np.ndarray:
+        """The ranks' coverage error on each axis
+        (negative if the draws are too narrow, positive if they are too wide).
+        """
+        return correctness.coverage_error(self.ranks)  # (p,)
+
+    @property
+    def pit_distance(self) -> np.ndarray:
+        """The area between the ranks' distribution function and the diagonal, on each axis."""
+        # BayesVet compares two samples, so an even grid stands in for the uniform distribution
+        grid = (np.arange(1000) + 0.5) / 1000
+        measured = np.full(self.ranks.shape[1], np.nan)  # (p,)
+        for axis in range(self.ranks.shape[1]):
+            ranks = self.ranks[:, axis]
+            ranked = ranks[~np.isnan(ranks)]
+            if len(ranked) > 0:
+                distance = agreement.pit_distance(grid[None, :, None], ranked[None, :, None])
+                measured[axis] = distance.item()
+        return measured  # (p,)
+
+    def judge_center(self, sources: np.ndarray, rng: np.random.Generator) -> Judgment:
+        """The center passes within the tolerance on both sides."""
+        return _judge(self.ranks - 0.5, sources, rng, lower=-TOLERANCE, upper=TOLERANCE)
+
+    def judge_width(self, sources: np.ndarray, rng: np.random.Generator) -> Judgment:
+        """The width fails only draws that are too narrow.
+        Read it only where the center does not fail, since a large shift looks too narrow.
+        """
+        # the width is the mean of its value on each table alone
+        per_table = correctness.coverage_error(self.ranks.reshape(1, -1))
+        per_table = per_table.reshape(self.ranks.shape)  # (t, p)
+        return _judge(per_table, sources, rng, lower=-TOLERANCE)
+
 
 @pydantic_dataclass(frozen=True, config=ConfigDict(arbitrary_types_allowed=True))
 class Precision:
@@ -76,6 +138,45 @@ class Precision:
     def share(self) -> float:
         """The share of all draws within their real table's reach."""
         return float(self.per_table.mean())
+
+    def judge(self, sources: np.ndarray, rng: np.random.Generator) -> Judgment:
+        """The precision passes above its floor."""
+        return _judge(self.per_table[:, None], sources, rng, lower=FLOOR)
+
+
+def _judge(
+    per_table: np.ndarray,  # (t, p), NaN where a table is not measured
+    sources: np.ndarray,  # (t,)
+    rng: np.random.Generator,
+    lower: float,
+    upper: float = np.inf,
+) -> Judgment:
+    """Judges the mean over the tables, per axis, by where its interval lies to the limits."""
+    names, source_of = np.unique(sources, return_inverse=True)
+    measured = ~np.isnan(per_table)  # (t, p)
+    totals = np.zeros((len(names), per_table.shape[1]))  # (sources, p)
+    tables = np.zeros((len(names), per_table.shape[1]))  # (sources, p)
+    np.add.at(totals, source_of, np.where(measured, per_table, 0.0))
+    np.add.at(tables, source_of, measured)
+
+    # tables of one source resemble each other, so whole sources are drawn with replacement
+    even = np.full(len(names), 1 / len(names))
+    times = rng.multinomial(len(names), even, size=RESAMPLINGS)  # (resamplings, sources)
+    resampled_tables = times @ tables  # (resamplings, p)
+    # a resampling without a table on an axis has no mean there
+    resampled_tables[resampled_tables == 0] = np.nan
+    means = (times @ totals) / resampled_tables  # (resamplings, p)
+
+    estimate, low, high = np.full((3, per_table.shape[1]), np.nan)  # (p,) each
+    for axis in np.flatnonzero(measured.any(axis=0)):
+        estimate[axis] = np.nanmean(per_table[:, axis])
+        low[axis], high[axis] = np.nanpercentile(means[:, axis], [2.5, 97.5])
+
+    # an axis no table shows compares as false, so it stays undetermined
+    verdict = np.full(per_table.shape[1], 'undetermined')  # (p,)
+    verdict[(low >= lower) & (high <= upper)] = 'pass'
+    verdict[(high < lower) | (low > upper)] = 'fail'
+    return Judgment(estimate=estimate, low=low, high=high, verdict=verdict)
 
 
 # =====================================================================================
@@ -194,8 +295,12 @@ def containment(
 
 
 def recall(real: np.ndarray, draws: np.ndarray) -> Recall:
-    """Ranks each real table (t, p) among its own draws (t, s, p), per axis."""
-    ranks = _rank_paired(real, draws)
+    """Ranks each real table (t, p) among its own draws (t, s, p), per axis,
+    if at least `FEWEST_DRAWS` of them show the axis.
+    """
+    ranks = _rank_paired(real, draws)  # (t, p)
+    shown = np.sum(~np.isnan(draws), axis=1)  # (t, p)
+    ranks[shown < FEWEST_DRAWS] = np.nan
     return Recall(ranks=ranks)
 
 
