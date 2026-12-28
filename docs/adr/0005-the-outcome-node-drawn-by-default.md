@@ -89,7 +89,7 @@ Under the dependence `none`, every covariate is a root and y alone keeps its par
   - y is measured like every other column, on axes of its own (ADR 0009).
 - **One type per corpus:** a study's override (`outcome_type_shares = {'continuous': 1}`), not a preset.
   - A model states its response family instead (`Glm(family='gaussian')`).
-- **Independent covariates:** a study's override (`dependence = 'none'`), on `grouped()` or `flat()`; the fidelity checks run on `'scm'`, with `'none'` as their negative control.
+- **Independent covariates:** a study's override (`dependence = 'none'`), on `grouped()` or `flat()`; the fidelity checks run on `'scm'`, with `'none'` as a reference.
 - **Extension points, none built:**
   - time and treatment (ADR 0003), which have no role in the registry to fit against.
   - the GP family, though no summary statistic tells function classes apart yet.
