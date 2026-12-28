@@ -21,15 +21,17 @@ The flat preset is certified first, then the grouped one.
    - it measures `Covariates` and an `Outcome`, so a real table enters through `Covariates.from_pandas`.
    - it measures the real and the generated tables alike.
    - `src/` imports nothing downstream. A script in `experiments/` loads the real tables, measures them once per pinned version of their source and commits their summary vectors.
-2. The axes (one summary statistic each) come in six blocks: the sizes, each column's shape, the relations between columns, y, the grouping, and y's relation to the groups:
-   - the relations between columns are each column's largest correlation with another column, the condition index of the design and the leverage (Mardia's kurtosis of the numeric columns).
-   - a statistic of a column enters twice, as its median and its maximum over the table's columns of one type.
-   - a table that cannot show an axis (e.g. a second factor's statistic) leaves it missing.
+2. The axes (one summary statistic each) describe one column, the relations among covariates, y alone, and y with the covariates:
+   - they were chosen from 99 candidates on the real tables of the fitting part. No generated table and no fidelity score had a say (#109).
+   - an axis had to be shown by at least 30 tables, vary between them, be reliable, react to a planted fault, ignore harmless changes and differ from the axes already kept.
+   - the sizes are not axes. The draws share their real table's sizes, and the schema check compares them.
+   - the grouping and y's relation to the groups get axes of their own with the grouped checks.
+   - a table that cannot show an axis (e.g. a count column's statistic) leaves it missing.
    - an axis stays even if the generator cannot reach the real tables on it. It is then a named gap.
    - the statistics of missing values wait until the generator draws missing values.
 3. y is measured like every other column, on axes of its own:
-   - it gets the column statistics, its largest correlation with a covariate and its between-group share per factor.
-   - no model is fitted to measure a table.
+   - it gets statistics of a column of its type, its largest relation with a covariate and, in the grouped checks, its between-group share per factor.
+   - ranks, nearest neighbors and linear algebra may measure a table, but a tuned or trained model may not.
 
 ### The two checks
 
@@ -91,6 +93,7 @@ The flat preset is certified first, then the grouped one.
 | the reach's distance | percentiles among the real tables, every axis alike, 5 neighbors | pooled ranks, a weight per block, a robust scale, Mahalanobis |
 | the floor | 0.25 | the noise below 0.5 |
 | precision's top | no gate | a count of the tables at the top, a ceiling on the mean |
+| the choice of axes | checks on real tables alone, fixed before the run | an axis per issue, the simulator's faults |
 
 1. **The claim:**
    - Recall alone is loose on a column's shape, since a wide mix of marginals contains every real table there.
@@ -149,15 +152,18 @@ The flat preset is certified first, then the grouped one.
     - The gate was tested on draws of the defaults crowded at known doses. Of 2,000 draws per real table, 39 were picked with weight exp(−γ × reach). Each reach was measured to the tables of the fitting part, and the doses were fixed before the run (#102, `experiments/fidelity/crowding.py`).
     - The count first exceeded 16 at γ = 100, where recall already failed 5 axes beyond the named gaps. No dose passed recall and failed the count, so the gate would add nothing.
     - A table of the defaults in each real table's place put at most 15 tables at the top in 100 sets, so the tolerance would have held.
+13. **The choice of axes:**
+    - Axes added issue by issue are never checked against each other. 38 of the 83 axes that grew this way could not fail on the fitting part's tables (#109).
+    - The defaults are later fitted to the axes. Axes chosen by the simulator's faults would let the generator help choose how it is judged.
 
 ## Consequences
 
-- **Blind spots:** no axis can fail on two properties of real tables, so neither is a named gap:
-  - count covariates. Every real column of numbers is read as continuous, so no real table shows one.
-  - how well the covariates predict y together.
+- **Blind spot:** no axis reads how well the covariates predict y together, so it is not a named gap.
+- **The population:** the axes depend on the real tables they were chosen on. The same checks on 45 tables of TabArena kept 25 axes, 14 of them among the 44. Of the other 30, 26 were shown by too few of its tables to be tested. TabArena also kept 11 axes that failed on the flat sample, most of them shares of outliers, zeros or values at a bound (#109).
+- **Not monotone:** `not_monotone_p90` breaks ties by the order of the rows, so shuffling them moves it in 6 % of the flat sample's tables and in 18 % of TabArena's.
 - **Combinations of the axes:** the defaults' draws, sorted on every axis so that they rise and fall together, pass every gate that the defaults pass (#102). Recall reads each axis alone, and precision scored them 0.50, the value of a calibrated generator.
 - **The stated columns:** the override is public, since a study with a fixed design (e.g. a power analysis) states its columns too (#91).
 - **`fidelity`:** gains the paired ranks and the precision. Its containment stays for two unpaired samples.
 - **A reference for the grouped checks:** no public prior draws grouped tables. PluRel (arXiv 2602.04029) draws relational databases, whose child table joined to its parent is a grouped table.
 - **Consistency checks only:** the gates are not a claim of realism (ADR 0008), and a downstream ablation remains the final test.
-- **Left to the spec (#89):** the list of axes, the tolerance on recall and the schema check's bars.
+- **Left to the spec (#89):** the tolerance on recall and the schema check's bars.
