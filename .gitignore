@@ -26,3 +26,5 @@ experiments/scale-draw/registry-runs
 experiments/fidelity/flat-logs
 # the axes' study: its setup lock, each table's vectors and record, and the logs
 experiments/fidelity/axes-runs
+# the measures' study: each step's arrays
+experiments/fidelity/measures-runs
