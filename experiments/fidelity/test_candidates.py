@@ -55,7 +55,7 @@ def test_a_continuous_column_enters_by_its_quantile_skew_tail_ties_and_pile() ->
     """
     covariates = _covariates({'x': (CONTINUOUS, SKEWED)})
     expected = {
-        'skew': 2 / 8,
+        'continuous_kelly_skewness_median': 2 / 8,
         'tail': 14 / 5,
         'ties': 2 / 11,
         'pile': 3 / 11 - 1 / 9,
@@ -70,7 +70,9 @@ def test_a_continuous_column_enters_by_sarles_bimodality_coefficient() -> None:
     The coefficient (G1² + 1) / (G2 + 3 · 7² / 30) is then 1 / 2.1.
     """
     covariates = _covariates({'x': (CONTINUOUS, [-1.0] * 4 + [1.0] * 4)})
-    assert _measured_at(covariates, {'modes': 0})['modes'] == pytest.approx(1 / 2.1)
+    assert _measured_at(covariates, {'continuous_bimodality_median': 0})[
+        'continuous_bimodality_median'
+    ] == pytest.approx(1 / 2.1)
 
 
 COUNTS = [
@@ -97,7 +99,7 @@ def test_a_count_column_enters_by_its_dispersion_and_its_zeros_beyond_a_matched_
     which a variance at or below the mean cannot match, so a Poisson at the mean stands in.
     """
     covariates = _covariates({'k': (Column(type='count'), values)})
-    expected = {'count_dispersion': dispersion, 'count_zero_excess': zero_excess}
+    expected = {'count_dispersion': dispersion, 'count_zero_excess_median': zero_excess}
     assert _measured_at(covariates, expected) == pytest.approx(expected)
 
 
@@ -117,9 +119,9 @@ def test_a_coded_column_enters_by_its_balance_its_rarest_level_and_an_ordered_co
     balance_c = 1.5 * np.log(2) / np.log(3)
     balance_o = (2.25 * np.log(2) - 0.75 * np.log(3)) / np.log(3)
     expected = {
-        'level_balance': (balance_c + balance_o) / 2,
+        'level_balance_median': (balance_c + balance_o) / 2,
         'rarest_level': 0.4125,
-        'ordered_shape': (135 / 256) / (31 / 64) ** 1.5,
+        'ordered_skewness_median': (135 / 256) / (31 / 64) ** 1.5,
         'binary_rarity': 0.75,
     }
     assert _measured_at(covariates, expected) == pytest.approx(expected)
@@ -136,15 +138,19 @@ RELATIONS = [
             'h': (CATEGORICAL, [0, 0, 1, 2, 1, 2]),
         },
         {
-            'typical_pair': (4 / 7) ** 0.5 / 2 + 29 / 70,
-            'nearest_partner': (6 / 7) ** 0.5,
-            'strongest_partners': (6 / 7) ** 0.5,
+            'corrected_pair_relation_median': (4 / 7) ** 0.5 / 2 + 29 / 70,
+            'corrected_relation_median': (6 / 7) ** 0.5,
+            'corrected_relation_p90': (6 / 7) ** 0.5,
         },
         id='|ρ| of x and w, ε² 6/7 of x or w over g and 4/7 over h, Bergsma V² 1/6 of g and h',
     ),
     pytest.param(
         {'x': (CONTINUOUS, RANKS), 'g': (CATEGORICAL, [0, 1, 2, 2, 1, 0])},
-        {'typical_pair': 0.0, 'nearest_partner': 0.0, 'strongest_partners': 0.0},
+        {
+            'corrected_pair_relation_median': 0.0,
+            'corrected_relation_median': 0.0,
+            'corrected_relation_p90': 0.0,
+        },
         id='ε² floored at 0 where the levels share their ranks evenly',
     ),
 ]
@@ -183,7 +189,9 @@ def test_xi_finds_a_dependence_that_rho_misses() -> None:
     ξ(x² → x) stays below whichever way the shuffle breaks the squares' ties.
     """
     covariates = _covariates({'x': (CONTINUOUS, SYMMETRIC), 'w': (CONTINUOUS, SQUARES)})
-    assert _measured_at(covariates, {'not_monotone': 0}) == pytest.approx({'not_monotone': 0.25})
+    assert _measured_at(covariates, {'not_monotone_p90': 0}) == pytest.approx(
+        {'not_monotone_p90': 0.25}
+    )
     covariates = _covariates({'x': (CONTINUOUS, SYMMETRIC)})
     outcome = _continuous_outcome(SQUARES)
     measured = _measured_at(covariates, {'signal_not_monotone': 0}, outcome)
@@ -202,7 +210,7 @@ def test_without_ties_xi_and_t_are_blind_to_the_row_order() -> None:
     x, w, y = rng.normal(size=(3, 50))
     covariates = _covariates({'x': (CONTINUOUS, x.tolist()), 'w': (CONTINUOUS, w.tolist())})
     outcome = _continuous_outcome((x**2 + y).tolist())
-    axes = {'not_monotone': 0, 'signal_not_monotone': 0, 'joint_signal': 0}
+    axes = {'not_monotone_p90': 0, 'signal_not_monotone': 0, 'joint_signal': 0}
     measured = _measured_at(covariates, axes, outcome)
     permuted = _permute_rows(covariates, outcome, rng.permutation(50))
     assert _measured_at(*permuted[:1], axes, permuted[1]) == pytest.approx(measured)
@@ -246,7 +254,7 @@ Y_ALONE = [
     pytest.param(
         CATEGORICAL,
         [0, 0, 0, 0, 1, 1, 2, 2],
-        {'y_class_balance': 1.5 * np.log(2) / np.log(3)},
+        {'y_level_balance': 1.5 * np.log(2) / np.log(3)},
         id='categorical, as c above',
     ),
 ]
@@ -283,7 +291,12 @@ def test_a_column_is_left_out_of_a_statistic_whose_denominator_is_0() -> None:
     but its Kelly skew |1 + 0 − 0| / (1 − 0) and its ties 1 − 3/11 still enter the medians.
     """
     covariates = _covariates({'x': (CONTINUOUS, [0.0] * 9 + [1.0, 5.0]), 'w': (CONTINUOUS, SKEWED)})
-    expected = {'tail': 14 / 5, 'outliers': 0.0, 'skew': (1 + 2 / 8) / 2, 'ties': 5 / 11}
+    expected = {
+        'tail': 14 / 5,
+        'outliers': 0.0,
+        'continuous_kelly_skewness_median': (1 + 2 / 8) / 2,
+        'ties': 5 / 11,
+    }
     assert _measured_at(covariates, expected) == pytest.approx(expected)
 
 
@@ -297,7 +310,14 @@ MISSING = [
     pytest.param(
         {'x': (CONTINUOUS, SPIKE)},
         None,
-        ['skew', 'tail', 'outliers', 'typical_pair', 'not_monotone', 'best_predictor'],
+        [
+            'continuous_kelly_skewness_median',
+            'tail',
+            'outliers',
+            'corrected_pair_relation_median',
+            'not_monotone_p90',
+            'best_predictor',
+        ],
         id='a single covariate whose Q.10 and Q.90 meet, without y',
     ),
     pytest.param(
@@ -306,7 +326,14 @@ MISSING = [
             'b': (Column(type='binary', levels=2), [0, 1] * 4 + [1]),
         },
         None,
-        ['skew', 'modes', 'count_dispersion', 'ordered_shape', 'leverage', 'not_monotone'],
+        [
+            'continuous_kelly_skewness_median',
+            'continuous_bimodality_median',
+            'count_dispersion',
+            'ordered_skewness_median',
+            'leverage',
+            'not_monotone_p90',
+        ],
         id='coded covariates alone',
     ),
     pytest.param(

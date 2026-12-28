@@ -122,21 +122,21 @@ CODED: tuple[ColumnType, ...] = ('binary', 'categorical', 'ordered')
 NUMERIC: tuple[ColumnType, ...] = ('continuous', 'count')
 # the candidates' own, in the review's order
 CANDIDATES: dict[str, Axis] = {
-    'skew': Axis('one column', ('continuous',), 'kelly', 'median'),
+    'continuous_kelly_skewness_median': Axis('one column', ('continuous',), 'kelly', 'median'),
     'tail': Axis('one column', ('continuous',), 'tail', 'median'),
     'outliers': Axis('one column', ('continuous',), 'outlier_share', 'p90'),
     'ties': Axis('one column', ('continuous',), 'tie_share', 'median'),
     'pile': Axis('one column', ('continuous',), 'bound_excess', 'p90'),
-    'modes': Axis('one column', ('continuous',), 'bimodality', 'median'),
+    'continuous_bimodality_median': Axis('one column', ('continuous',), 'bimodality', 'median'),
     'binary_rarity': Axis('one column', ('binary',), 'largest_level_share', 'median'),
-    'level_balance': Axis('one column', LEVELED, 'balance', 'median'),
+    'level_balance_median': Axis('one column', LEVELED, 'balance', 'median'),
     'rarest_level': Axis('one column', LEVELED, 'rarest', 'p10'),
-    'ordered_shape': Axis('one column', ('ordered',), 'code_skewness', 'median'),
-    'typical_pair': Axis('among covariates'),
-    'nearest_partner': Axis('among covariates'),
-    'strongest_partners': Axis('among covariates'),
-    'not_monotone': Axis('among covariates'),
-    'y_class_balance': Axis('y alone', CODED, 'balance'),
+    'ordered_skewness_median': Axis('one column', ('ordered',), 'code_skewness', 'median'),
+    'corrected_pair_relation_median': Axis('among covariates'),
+    'corrected_relation_median': Axis('among covariates'),
+    'corrected_relation_p90': Axis('among covariates'),
+    'not_monotone_p90': Axis('among covariates'),
+    'y_level_balance': Axis('y alone', CODED, 'balance'),
     'y_skew': Axis('y alone', ('continuous',), 'kelly'),
     'y_tail': Axis('y alone', ('continuous',), 'tail'),
     'y_ties': Axis('y alone', ('continuous',), 'tie_share'),
@@ -146,7 +146,7 @@ CANDIDATES: dict[str, Axis] = {
     'signal_not_monotone': Axis('covariates and y'),
     'joint_signal': Axis('covariates and y'),
     'count_dispersion': Axis('one column', ('count',), 'dispersion', 'median'),
-    'count_zero_excess': Axis('one column', ('count',), 'zero_excess', 'median'),
+    'count_zero_excess_median': Axis('one column', ('count',), 'zero_excess', 'median'),
     'y_count_zero_excess': Axis('y alone', ('count',), 'zero_excess'),
 }
 
@@ -443,7 +443,7 @@ def _aggregate_relations(
     raw: np.ndarray, corrected: np.ndarray, metadata: dict[str, Column]
 ) -> dict[str, float]:
     """The reference's largest relation per column over each type's columns, and the
-    candidates' typical pair, nearest partner and strongest partners, corrected for chance.
+    candidates' median pair and each column's largest relation, corrected for chance.
     """
     x = len(metadata)
     # a single covariate relates to no other
@@ -458,9 +458,9 @@ def _aggregate_relations(
             measured[f'{type}_relation_median'] = float(np.median(values))
             measured[f'{type}_relation_max'] = float(np.max(values))
     largest = np.nanmax(corrected, axis=1)  # (x,)
-    measured['typical_pair'] = float(np.median(corrected[np.triu_indices(x, 1)]))
-    measured['nearest_partner'] = float(np.median(largest))
-    measured['strongest_partners'] = float(np.quantile(largest, 0.9))
+    measured['corrected_pair_relation_median'] = float(np.median(corrected[np.triu_indices(x, 1)]))
+    measured['corrected_relation_median'] = float(np.median(largest))
+    measured['corrected_relation_p90'] = float(np.quantile(largest, 0.9))
     return measured
 
 
@@ -485,7 +485,7 @@ def _measure_not_monotone(shuffled: list[np.ndarray], rho: np.ndarray) -> dict[s
     upper = np.triu_indices(m, 1)
     larger = np.maximum(xi[upper], xi.T[upper])
     excess = np.clip(larger - rho[upper] ** 2, 0, None)
-    return {'not_monotone': float(np.quantile(excess, 0.9))}
+    return {'not_monotone_p90': float(np.quantile(excess, 0.9))}
 
 
 def _count_around(values: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
