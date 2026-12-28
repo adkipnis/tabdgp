@@ -20,7 +20,8 @@ per arm and stratum:
 -> flat-draws-<arm>-<stratum>.csv.gz
 per part:
 -> the tables outside each size field, the distance of the
-   type mix and the levels to the fields' own draws                 report, _report_schema
+   type mix and the levels to the fields' own draws                 report, _report_schema,
+                                                                    measure_schema
 per stratum:
 -> the two-sample test and the distances between the two parts     _report_parts
 -> per arm and part: recall per axis against its gate, the precision
@@ -54,7 +55,9 @@ from preparation import Prepared, prepare, prepare_tables
 from scipy.stats import binom
 
 from tabdgp import Scm, draw_dataset, fidelity, summary
-from tabdgp.column import Column
+from tabdgp.column import Column, ColumnType
+from tabdgp.covariates import Covariates
+from tabdgp.outcome import Outcome
 from tabdgp.scm import LeveledType
 
 # =====================================================================================
@@ -75,7 +78,7 @@ SCHEMA_DRAWS = 1000  # of the defaults, for the type mix and the levels
 # recall's by gate_recall, and these
 PRECISION_FLOOR = 0.25  # the least share of draws within their real table's reach
 OUTSIDE_SHARE = 0.02  # the most real tables beyond a limit of the sizes
-SCHEMA_DISTANCE = 0.1  # the most distance of an axis of MIX to the drawn schemas
+SCHEMA_DISTANCE = 0.1  # the most distance of an entry of MIX to the drawn schemas
 
 Arm = Literal['default', 'independent', 'tabicl']
 Part = Literal[
@@ -88,8 +91,9 @@ PARTS: tuple[Part, ...] = get_args(Part)
 PAIRED: tuple[Stratum, ...] = ('inside', 'outside')
 IDENTITY = ['position', 'source', 'object', 'part', 'stratum', 'response_type', 'schema']
 AXES = list(summary.AXES)
-# the axes of the type mix and the levels, compared with drawn schemas
-MIX = [f'{type}_share' for type in summary.TYPES] + ['levels_median', 'levels_max']
+TYPES: tuple[ColumnType, ...] = get_args(ColumnType)
+# the type mix and the levels, read off a table's schema and compared with drawn schemas
+MIX = [f'{type}_share' for type in TYPES] + ['levels_median', 'levels_max']
 # a table past one of these is measured once on the cluster and never drawn:
 # the relations loop over the pairs of columns, the design holds rows × design columns
 MOST_COLUMNS = 300
@@ -119,7 +123,7 @@ def measure(cache: Path, large: bool) -> None:
         if isinstance(prepared, str):
             left_out.append(identity | {'reason': prepared})
             continue
-        schema = _state_schema(prepared)
+        schema = _state_schema(prepared.covariates, prepared.outcome)
         stratum = _find_stratum(prepared)
         if (stratum == 'large') != large:
             continue
@@ -159,16 +163,16 @@ def split_sources() -> dict[str, Part]:
     return parts
 
 
-def _state_schema(prepared: Prepared) -> dict:
+def _state_schema(covariates: Covariates, outcome: Outcome | None) -> dict:
     """The overrides of `Scm.flat` that restate the table: its rows, each column's type, y's."""
     stated = []
-    for column in prepared.covariates.metadata.values():
+    for column in covariates.metadata.values():
         stated.append(_state_column(column))
-    schema = {'rows': prepared.covariates.rows, 'columns': stated}
-    if prepared.outcome is None:
+    schema = {'rows': covariates.rows, 'columns': stated}
+    if outcome is None:
         schema['outcome_source'] = 'none'
     else:
-        schema['outcome_column'] = _state_column(prepared.outcome.metadata['y'])
+        schema['outcome_column'] = _state_column(outcome.metadata['y'])
     return schema
 
 
@@ -177,6 +181,34 @@ def _state_column(column: Column) -> str | list:
     if column.type in get_args(LeveledType):
         return [column.type, column.levels]
     return column.type
+
+
+def measure_schema(schema: dict) -> dict[str, float]:
+    """What the schema check reads of a stated schema: the rows, the design columns and MIX."""
+    types = []
+    levels = []
+    for stated in schema['columns']:
+        # a column with levels is stated as its type and k
+        if isinstance(stated, list):
+            type, k = stated
+            levels.append(k)
+        else:
+            type = stated
+        types.append(type)
+    # a column of k levels takes k − 1 design columns, any other column one
+    design_columns = len(types) - len(levels) + sum(k - 1 for k in levels)
+    measured = {'rows': schema['rows'], 'design_columns': design_columns}
+    for type in TYPES:
+        measured[f'{type}_share'] = types.count(type) / len(types)
+    measured['levels_median'] = float(np.median(levels)) if levels else math.nan
+    measured['levels_max'] = max(levels) if levels else math.nan
+    return measured
+
+
+def measure_real_schemas(real: pd.DataFrame) -> pd.DataFrame:
+    """The real tables' measured schemas, a row per table."""
+    measured = [measure_schema(json.loads(schema)) for schema in real['schema']]
+    return pd.DataFrame(measured, index=real.index)
 
 
 def _find_stratum(prepared: Prepared) -> Stratum:
@@ -365,11 +397,12 @@ def _report_schema(real: pd.DataFrame) -> list[dict]:
     for part in PARTS:
         tables = real[real['part'] == part]
         cell = {'arm': 'real', 'part': part, 'stratum': 'every'}
-        outside = find_outside(tables['rows'], tables['design_columns'])
+        schemas = measure_real_schemas(tables)
+        outside = find_outside(schemas['rows'], schemas['design_columns'])
         shares = [float(beyond.mean()) for beyond in outside.values()]
         records += _record_axes('outside_share', cell, list(outside), shares)
 
-        inside = tables[tables['stratum'] == 'inside']
+        inside = schemas[tables['stratum'] == 'inside']
         cell = {'arm': 'real', 'part': part, 'stratum': 'inside'}
         records += _record_mix(cell, inside[MIX])
         seeds = [SEED, len(ARMS) + 1, PARTS.index(part)]
@@ -381,16 +414,17 @@ def _report_schema(real: pd.DataFrame) -> list[dict]:
 
 
 def draw_schemas() -> pd.DataFrame:
-    """SCHEMA_DRAWS datasets of the defaults, measured as the files hold them, a row per dataset."""
+    """The measured schemas of SCHEMA_DRAWS datasets of the defaults, a row per dataset."""
     scm = Scm.flat()
     drawn = []
     for index in range(SCHEMA_DRAWS):
-        drawn.append(measure_draw(scm, SEED + 1, index))  # a seed apart from the paired draws'
-    return pd.DataFrame(drawn, columns=AXES)
+        dataset = draw_dataset(SEED + 1, index, scm)  # a seed apart from the paired draws'
+        drawn.append(measure_schema(_state_schema(dataset.covariates, dataset.outcome)))
+    return pd.DataFrame(drawn)
 
 
 def _record_mix(cell: dict, mix: pd.DataFrame) -> list[dict]:
-    """Each axis of the type mix and the levels: its mean over the tables that show it,
+    """Each entry of the type mix and the levels: its mean over the tables that show it,
     and their share.
     """
     axes = list(mix.columns)
