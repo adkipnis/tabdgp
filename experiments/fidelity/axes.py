@@ -366,7 +366,7 @@ BARS = {
 }
 
 
-def _find_fault(axis: Axis) -> Fault:
+def find_fault(axis: Axis) -> Fault:
     """The fault that removes what the axis reads: its family's, by type for one column."""
     match axis.family:
         case 'one column' if axis.types == ('continuous',):
@@ -393,7 +393,7 @@ def plan() -> None:
     a changed setup starts a new study.
     """
     setup = {
-        'commit': _read_commit(),
+        'commit': read_commit(),
         'versions': {package: version(package) for package in ['mixedbench', 'openml']},
         'seed': SEED,
         'halvings': HALVINGS,
@@ -412,7 +412,7 @@ def plan() -> None:
     path.write_text(json.dumps(setup, indent=1))
 
 
-def _read_commit() -> str:
+def read_commit() -> str:
     """The commit the code runs at, refused where a tracked file differs from it."""
     changed = subprocess.run(
         ['git', 'status', '--porcelain', '--untracked-files=no'],
@@ -458,7 +458,7 @@ def _list_tables() -> list[dict]:
 def run(task: int, cache: Path, openml_cache: Path) -> None:
     """Writes one table's vectors and its record into axes-runs/, refused off the setup's commit."""
     setup = json.loads((RUNS / 'setup.json').read_text())
-    commit = _read_commit()
+    commit = read_commit()
     if commit != setup['commit']:
         raise RuntimeError(f'the setup ran at {setup["commit"]}, the code is at {commit}')
     table = setup['tables'][task]
@@ -672,7 +672,7 @@ def _check_axes(arrays: dict[str, np.ndarray]) -> dict[str, np.ndarray]:
     halves = arrays['halves']
     p = full.shape[1]
     # each axis read under its own fault
-    faults = [FAULTS.index(_find_fault(AXES[name])) for name in AXES]
+    faults = [FAULTS.index(find_fault(AXES[name])) for name in AXES]
     faulted = arrays['faults'][:, faults, np.arange(p)]  # (t, p)
     shown = ~np.isnan(full)
     checked = {
