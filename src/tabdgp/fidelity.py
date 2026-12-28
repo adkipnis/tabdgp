@@ -19,8 +19,10 @@ real tables (t, p) and their paired draws (t, s, p)
 -> each table's reach, each axis ranked among the real tables
    of other sources                                                   precision, _measure_reach
 -> the share of the draws within their real table's reach             _rank_paired
--> the center, the width and the precision, each with an interval
-   over resampled sources and a verdict                               Judgment, _judge
+-> each real table's distance to its nearest draws, ranked among
+   each draw's distance to its nearest other draws                    nearness, _rank_paired
+-> the center, the width, the nearness and the precision, each with
+   an interval over resampled sources and a verdict                   Judgment, _judge
 """
 
 from __future__ import annotations
@@ -37,6 +39,8 @@ from pydantic.dataclasses import dataclass as pydantic_dataclass
 FEWEST_DRAWS = 20
 TOLERANCE = 0.10  # of the center, and of a width that is too narrow
 FLOOR = 0.40  # of the precision, about that of draws twice as wide as the real tables
+CEILING = 0.60  # of the nearness, about that of draws cut to the 75 % nearest to each other
+NEIGHBORS = 3  # that the precision and the nearness read
 RESAMPLINGS = 4000
 
 Verdict = Literal['pass', 'fail', 'undetermined']
@@ -56,8 +60,8 @@ class Containment:
 
 @pydantic_dataclass(frozen=True, config=ConfigDict(arbitrary_types_allowed=True))
 class Judgment:
-    """A measure on each axis (the precision is a single one), its 95 % interval over resampled
-    sources and its verdict.
+    """A measure on each axis (the nearness and the precision are a single one each), its 95 %
+    interval over resampled sources and its verdict.
     """
 
     estimate: np.ndarray  # (p,)
@@ -144,11 +148,31 @@ class Precision:
         return _judge(self.per_table[:, None], sources, rng, lower=FLOOR)
 
 
+@pydantic_dataclass(frozen=True, config=ConfigDict(arbitrary_types_allowed=True))
+class Nearness:
+    """The share of each real table's draws that lie at least as near to the other draws
+    as the real table does (a tied draw counts half).
+    """
+
+    per_table: np.ndarray  # (t,)
+
+    @property
+    def share(self) -> float:
+        """The share over all draws, about 1/2 if the draws are not crowded."""
+        return float(self.per_table.mean())
+
+    def judge(self, sources: np.ndarray, rng: np.random.Generator) -> Judgment:
+        """The nearness passes below its ceiling.
+        Measure it only on the axes whose center does not fail, since a shift raises it too.
+        """
+        return _judge(self.per_table[:, None], sources, rng, upper=CEILING)
+
+
 def _judge(
     per_table: np.ndarray,  # (t, p), NaN where a table is not measured
     sources: np.ndarray,  # (t,)
     rng: np.random.Generator,
-    lower: float,
+    lower: float = -np.inf,
     upper: float = np.inf,
 ) -> Judgment:
     """Judges the mean over the tables, per axis, by where its interval lies to the limits."""
@@ -324,7 +348,7 @@ def _rank_paired(real: np.ndarray, draws: np.ndarray) -> np.ndarray:
 
 
 def precision(
-    real: np.ndarray, draws: np.ndarray, sources: np.ndarray, neighbors: int = 5
+    real: np.ndarray, draws: np.ndarray, sources: np.ndarray, neighbors: int = NEIGHBORS
 ) -> Precision:
     """The share of the draws (t, s, p) that lie at least as near to the real tables (t, p)
     as their own real table does. A table's own source (t,) is left out of its neighbors.
@@ -354,15 +378,50 @@ def _measure_reach(tables: np.ndarray, others: np.ndarray, neighbors: int) -> np
     """Each table's mean distance to its nearest `others`
     (a distance is the mean absolute difference over the axes, each ranked among the `others`).
     """
-    codes = _rank_among(tables, others)  # (tables, p)
-    other_codes = _rank_among(others, others)  # (others, p)
+    apart = _measure_distances(tables, others, ruler=others)  # (tables, others)
+    nearest = np.sort(apart, axis=1)[:, :neighbors]  # (tables, neighbors)
+    return nearest.mean(axis=1)  # (tables,)
+
+
+def _measure_distances(tables: np.ndarray, others: np.ndarray, ruler: np.ndarray) -> np.ndarray:
+    """Each table's distance to each of the `others`
+    (the mean absolute difference over the axes, each ranked among the `ruler`'s tables).
+    """
+    codes = _rank_among(tables, ruler)  # (tables, p)
+    other_codes = _rank_among(others, ruler)  # (others, p)
     gaps = np.abs(codes[:, None] - other_codes[None])  # (tables, others, p)
-    # an axis only one of two tables shows costs the largest gap between two ranks,
-    # and an axis neither shows costs 0
+    # an axis only one of two tables shows costs the largest gap between two ranks
     shown = ~np.isnan(tables)[:, None]  # (tables, 1, p)
     other_shown = ~np.isnan(others)[None]  # (1, others, p)
     gaps[shown != other_shown] = 1.0
-    gaps[~shown & ~other_shown] = 0.0
-    apart = gaps.mean(axis=2)  # (tables, others)
-    nearest = np.sort(apart, axis=1)[:, :neighbors]  # (tables, neighbors)
-    return nearest.mean(axis=1)  # (tables,)
+    # an axis that neither table or no table of the ruler shows costs 0
+    gaps[np.isnan(gaps)] = 0.0
+    return gaps.mean(axis=2)  # (tables, others)
+
+
+# -------------------------------------------------------------------------------------
+# the nearness on paired draws
+# -------------------------------------------------------------------------------------
+
+
+def nearness(
+    real: np.ndarray, draws: np.ndarray, sources: np.ndarray, neighbors: int = NEIGHBORS
+) -> Nearness:
+    """The share of the draws (t, s, p) that lie at least as near to their nearest other draws
+    as their own real table (t, p) does to its nearest draws.
+    Each axis is ranked among the real tables of other sources (t,).
+    """
+    t, s, _ = draws.shape
+    if s - 1 < neighbors:
+        raise ValueError(f'a draw has {s - 1} other draws, fewer than the {neighbors} neighbors')
+
+    reaches = np.empty((t, 1 + s))  # the real table's distance first, then its draws'
+    for table in range(t):
+        ruler = real[sources != sources[table]]
+        pair = np.concatenate([real[[table]], draws[table]])  # (1 + s, p)
+        apart = _measure_distances(pair, draws[table], ruler)  # (1 + s, s)
+        # a draw is not its own neighbor
+        apart[1 + np.arange(s), np.arange(s)] = np.inf
+        reaches[table] = np.sort(apart, axis=1)[:, :neighbors].mean(axis=1)
+    per_table = _rank_paired(reaches[:, :1], reaches[:, 1:, None])[:, 0]
+    return Nearness(per_table=per_table)
