@@ -16,7 +16,8 @@ distances. The checks were fixed before the run: the gap between the defaults an
 `dependence='none'` in its standard errors over resampled sources, the same gap without the
 relation axes, the top three axes' share of the draws' excess reach, how far a real table's pooled
 rank moves between two arms, the neighbors two candidates share, and the toy's doses.
-distance.ipynb reads the report.
+distance.ipynb reads the report, which comes from commit 941478c and its axes.
+The axes have changed since, so a rerun needs that commit.
 
 pipeline:
 ---------
