@@ -341,11 +341,24 @@ A comparison then measures the generator's mismatch and not the schema's.
 _Avoid_: matching (the hyperprior's fit to the registry), conditioning
 
 **Recall**:
-The share of real tables that lie inside the range of their paired draws, per axis.
-A real table is ranked among its draws.
-A generator that is too narrow leaves too many real tables outside, and one that is too wide
-piles their ranks in the middle.
+How the real tables rank among their paired draws, per axis.
+It is read by its center and its width.
 _Avoid_: coverage (the fitter's credible-interval property), support
+
+**Center**:
+The mean rank of the real tables among their paired draws, minus 0.5.
+It is 0 if the draws are centered on the real tables.
+_Avoid_: bias, location
+
+**Width**:
+The coverage error of the real tables' ranks among their paired draws.
+It is negative if the draws are too narrow and positive if they are too wide.
+_Avoid_: spread, scale
+
+**Undetermined**:
+The verdict on a measure whose interval crosses its tolerance.
+It is neither a pass nor a fail.
+_Avoid_: inconclusive, not significant
 
 **Precision**:
 Each real table's rank on the reach among its paired draws, averaged over the real tables.
@@ -369,10 +382,10 @@ percentile per axis.
 It compares two unpaired samples, where no rank among paired draws exists.
 _Avoid_: coverage (the fitter's credible-interval property), support (the band is its estimate)
 
-**Negative control**:
-A fidelity check run on tables that lack a structure on purpose (e.g. independent covariates, group
-labels assigned at random).
-The check has to fail there, otherwise it is too loose.
+**Planted fault**:
+A known error put into tables on purpose (e.g. shuffled covariates), at growing doses.
+A measure has to react to its own faults and stay quiet on the others.
+_Avoid_: perturbation, corruption, negative control
 
 **Named gap**:
 An axis on which the generator fails a fidelity check for a known reason (e.g. real tables store
