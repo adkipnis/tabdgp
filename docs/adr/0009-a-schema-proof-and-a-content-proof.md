@@ -8,8 +8,9 @@ date: 2026-11-17
 The fidelity checks (the tests that compare generated and real tables) certify a preset's defaults against a set of real tables.
 One module measures any table, real or generated, into its summary vector.
 The schema check compares the real tables' sizes, type mix and levels with the hyperprior's fields.
-The content check draws 39 datasets at each real table's schema and ranks the real table among them on every axis.
-A preset passes on recall and a floor on precision, and two controls check these gates.
+The content check draws 99 datasets at each real table's schema and ranks the real table among them on every axis.
+A preset passes on recall (the center and the width of these ranks) and a floor on precision.
+Both measures are validated on real tables alone, before they judge a preset.
 The two-sample test is reported.
 The flat preset is certified first, then the grouped one.
 
@@ -39,37 +40,63 @@ The flat preset is certified first, then the grouped one.
 2. The schema check compares the real tables' schemas with the hyperprior's fields:
    - the sizes are drawn coverage-first (ADR 0004), so the check asks only whether each real table's sizes can be drawn.
    - the type mix and the levels are compared with those of 1,000 drawn tables, by their distance per axis (ADR 0008).
-3. The content check draws 39 datasets per real table, each at that table's schema:
+3. The content check draws 99 datasets per real table, each at that table's schema:
    - an override of `Scm` states each column's type and its levels.
-   - on every axis, the real table is ranked among its 39 draws (see Talts et al., 2020).
+   - on every axis, the real table is ranked among its draws (see Talts et al., 2020), if at least 20 of them show the axis.
+   - a table beyond the default sizes is paired too, since its sizes are stated.
    - a real table's y is the response of its first documented model, if it has one.
 
 ### The gates
 
-1. Recall is the share of real tables that lie outside the range of their draws, per axis:
-   - if a real table is just one more draw, it lies outside its 39 draws in 2 of 40 cases (5 %). The gate adds a tolerance for the sampling noise.
-   - the mean rank is reported. It is 0.5 when the draws are centered on the real tables.
-   - an axis that fails is a named gap, which the test lists by name. The list may only shrink.
-2. Precision ranks each real table among its 39 draws on one axis, the reach, and averages the ranks:
+1. Recall reads the ranks of the real tables among their draws, per axis:
+   - the center is the mean rank minus 0.5. It is 0 if the draws are centered on the real tables.
+   - the width is the coverage error of the ranks. It is negative if the draws are too narrow and positive if they are too wide.
+   - both tolerate an error of 0.10. A center of 0.10 is a shift of 0.36 standard deviations on a normal axis, and a width of -0.10 means that the real tables are a bit over 1.25 times as wide as the draws.
+   - the width fails only a generator that is too narrow, since the defaults are widened on purpose.
+   - the probability integral transform (PIT) distance of the ranks is reported. It says how far an axis is off, but not in which direction.
+2. Precision ranks each real table among its draws on one axis, the reach, and averages the ranks:
    - a table's reach is its mean distance to the 5 nearest real tables from other sources.
    - on each axis, a table is coded by its percentile among the real tables from other sources.
    - the distance between two tables is the mean gap between their codes. An axis that only one of them shows costs 1, and an axis that neither shows costs 0.
    - a real table's rank is the share of its draws whose reach is at most its own. Precision is therefore the share of generated tables that are at least as close to the real tables as their own real table.
-   - a calibrated generator scores 0.5, because a real table and its 39 draws are then exchangeable.
-   - the floor is 0.25. A generator reaches it if half of its tables are realistic and the other half lie far from every real table.
-   - recall counts only the real tables outside their draws, so it never fails a generator that is too wide. The floor is the gate that does.
-   - precision has no gate at its top, where a real table reaches farther than every one of its draws. A generator that crowds its draws into the dense part of the real tables puts more tables there, but recall fails it too (option 12).
+   - a calibrated generator scores 0.5, because a real table and its draws are then exchangeable.
+   - the floor is 0.40, about the precision of draws twice as wide as the real tables.
+   - precision has no gate at its top. Draws that are too narrow can score above 0.5, but the width fails them.
    - precision is never maximized.
-3. The negative control shows that the gates are not too loose. It runs the check on tables that lack a structure, and the check has to fail there:
-   - `dependence='none'` has to fail on the relations between columns. A relation is left out if too few real tables show it to fail the gate.
-   - a flat table with group labels assigned at random has to fail on the grouping.
-   - it is judged by recall alone. The floor on precision does not have to reject it.
-4. The positive control shows that the gates are not too strict. It replaces each real table by a table drawn from the defaults at its schema, and the check has to pass there:
-   - such a table is just one more draw of the generator.
-   - it has to pass recall on every axis, the named gaps included, and the floor on precision.
-5. The two-sample test (C2ST) and the distances are reported, beside the same statistics between two halves of the real tables. Precision is also reported at 3 and 10 neighbors, to show whether a verdict depends on the choice of 5.
-6. The real tables are split by their source into a part the hyperprior is fitted on and a part that certifies it. The split has a fixed seed.
-7. A gate, a seed, the split and the list of named gaps change like a default, with an issue first.
+3. Each measure has a 95 % interval from resampled sources and one of three verdicts:
+   - it passes if the whole interval lies within the tolerance (above the floor for precision).
+   - it fails if the whole interval lies beyond it.
+   - otherwise it is undetermined, which is reported and never counts as a pass.
+4. The measures are read in order:
+   - the width of an axis is read only if its center does not fail, since a large shift looks too narrow.
+   - a precision near 0.5 is good news only if no axis fails on the width, since draws that are too narrow and combine the axes wrongly score 0.5 too.
+   - the center and the width are also reported for small and large tables apart, since opposite errors cancel in the center.
+   - the share of draws that show each axis is reported, since recall cannot see an axis that the draws lack.
+5. A failure has a fixed consequence:
+   - an axis that fails is a named gap with its cause, which the test lists by name. The schema check has named gaps too.
+   - the list is built once, from the first run on the chosen axes, and may only shrink. A named gap leaves it once the axis passes.
+   - if precision does not pass, the work stops until the cause is known.
+   - no axis, tolerance, floor, seed or default changes in response to a score.
+6. The two-sample test (C2ST) and the distances are reported, beside the same statistics between two halves of the real tables. Precision is also reported at 3 and 10 neighbors, to show whether a verdict depends on the choice of 5.
+7. The real tables are split by their source into a part the hyperprior is fitted on and a part that certifies it. The split has a fixed seed.
+8. A gate, a seed, the split and the list of named gaps change like a default, with an issue first.
+
+### The validation of the measures
+
+1. The two measures are validated on the real tables of the fitting part, without the generator:
+   - the tables are split by source. One half plays the real tables and the other half plays the draws, so the untouched case is perfect up to chance.
+   - faults are planted in the half that plays the draws, at growing doses.
+   - the faults, the doses and the pass rules are fixed before the run.
+2. A measure has to react to its own faults and stay quiet on the others:
+   - the center reacts to draws that are off-center or lack a structure (e.g. shuffled covariates).
+   - the width reacts to draws that are too narrow or crowded.
+   - precision reacts to draws that are too wide, combine the axes wrongly or lack axes.
+   - if the real tables are resampled from the population that plays the draws, neither the center nor the width may raise a false alarm in more than 5 % of the runs.
+3. The generator enters one backup check, in which one of its draws plays the real table at each schema:
+   - it has to pass, and draws under `dependence='none'` have to fail on the center of the relation axes.
+   - it checks the pairing and the code. It does not show that the generator is realistic, since every generator passes against itself.
+4. The grouped checks add group labels assigned at random as a planted fault.
+5. No preset is scored before both measures pass. If a measure misses its fault, the work stops.
 
 ### The order
 
@@ -81,19 +108,20 @@ The flat preset is certified first, then the grouped one.
 
 | question | chosen | rejected |
 |---|---|---|
-| the claim | recall, a precision floor, two controls | recall alone, a C2ST gate, a bar from the first run |
+| the claim | recall, a precision floor | recall alone, a C2ST gate, a bar from the first run |
 | the measuring code | TabDGP's own, for both samples | MixedBench's measurer, a copy of it |
 | the unit | one vector per dataset | rows per column beside it |
 | y's statistics | a column's | a linear R², a refit by lme4 |
 | the pairing | the schema | the sizes alone |
 | the size defaults | read off the fields | read off drawn tables |
-| recall | paired ranks | a pooled band |
+| recall | the center and the width of paired ranks | a pooled band, a count of the tables outside, the PIT distance alone, W1 on the values |
 | a model's y | outside the fidelity checks | a check of its own |
 | precision | the reach, compared within a pair | a real table among the neighbors, improved precision, density, α-precision, one threshold |
 | the reach's distance | percentiles among the real tables, every axis alike, 5 neighbors | pooled ranks, a weight per block, a robust scale, Mahalanobis |
-| the floor | 0.25 | the noise below 0.5 |
+| the floor | 0.40 | 0.25, the noise below 0.5 |
 | precision's top | no gate | a count of the tables at the top, a ceiling on the mean |
 | the choice of axes | checks on real tables alone, fixed before the run | an axis per issue, the simulator's faults |
+| the validation | real tables alone | the generator's draws as real tables, simulated ranks |
 
 1. **The claim:**
    - Recall alone is loose on a column's shape, since a wide mix of marginals contains every real table there.
@@ -118,7 +146,13 @@ The flat preset is certified first, then the grouped one.
    - A real table's sizes are read off the table, and the hyperprior's off its fields, so no table has to be drawn.
 7. **Recall:**
    - A pooled band (ADR 0008's containment) shows only a generator that is too narrow.
-   - A paired rank shows both: too narrow leaves more than 5 % outside, and too wide piles the ranks in the middle.
+   - Paired ranks show both: too narrow piles the ranks at the ends, and too wide piles them in the middle.
+   - A count of the real tables outside the range of their draws reads only the extreme ranks. With 347 tables on a normal axis, it caught a shift of half a standard deviation in 6 % of simulated runs, against 100 % for the center.
+   - A count also asks whether an error is significant and not how large it is. An axis that few tables show then passes by default.
+   - The PIT distance has no sign, and it barely sees draws that are slightly too narrow.
+   - The Wasserstein-1 distance (W1) compares two samples, but each schema has only one real table.
+   - More draws sharpen little, since the noise comes from the number of real tables. With 99 draws the coverage error of a perfect generator is close to 0 (-0.005 against -0.018 with 39).
+   - At a tolerance of 0.05 the real tables could judge few axes, and one of 0.15 lets a shift of half a standard deviation pass.
    - The scale-draw experiment ranked each registry fit among 39 refits in the same way (#77).
 8. **A model's y:**
    - A model's priors are coverage-first and never fitted (ADR 0006), and the scale-draw experiment already compared them with the registry's fits (#77).
@@ -141,29 +175,31 @@ The flat preset is certified first, then the grouped one.
     - With 1 to 50 neighbors, and with the mean, the median or the largest of their distances, `dependence='none'` always scored below the defaults. More neighbors react more to a generator that is too wide and less to weakened relations, and 5 react to both. The mean reacted at least as much as the other two. 5 neighbors are also the choice of Naeem et al. (2020) and of Mind the Gap?.
 11. **The floor:**
     - The defaults are matched to real tables and then widened, so they are wider than the real tables on purpose. A floor at the noise below 0.5 would reject them.
-    - Below 0.25 most of a training corpus could be unlike real tables. That half of the tables suffices is a judgment.
-    - The number of neighbors and the summary of their distances move a score by about 0.05, so the floor is not read more finely than that.
-    - A table with independent covariates still resembles real tables in its sizes, its columns' shapes and y. `dependence='none'` scored 0.28 and 0.31 on the two parts, which is why a control is judged by recall.
-    - The floor has no named gaps. If a preset's defaults score below it, the defaults change or the floor does (decision 7 of the gates).
+    - On the real tables of the fitting part, draws twice as wide scored 0.40, draws three times as wide 0.35 and draws of which half were junk 0.34. That twice as wide is the most we accept is a judgment.
+    - Draws 20 times as wide still scored 0.27, so a floor of 0.25 would reject almost nothing.
+    - The floor has no named gaps. If a preset's defaults score below it, the defaults change or the floor does (decision 8 of the gates).
 12. **Precision's top:**
     - A generator that crowds its draws into the dense part of the real tables shortens their reaches, so the real tables in the sparse parts rank at the top. The mean rank cannot show it, by a floor or a ceiling, since tables at the bottom offset those at the top.
-    - TabICL v2's prior puts 70 of 347 certifying tables at the top, against about 9 by chance, but it fails recall on 6 axes beyond the named gaps.
-    - The rejected gate counted the tables at the top. Its tolerance of 16 tables is the 99 % quantile of Binomial(347, 1/40).
-    - The gate was tested on draws of the defaults crowded at known doses. Of 2,000 draws per real table, 39 were picked with weight exp(−γ × reach). Each reach was measured to the tables of the fitting part, and the doses were fixed before the run (#102, `experiments/fidelity/crowding.py`).
-    - The count first exceeded 16 at γ = 100, where recall already failed 5 axes beyond the named gaps. No dose passed recall and failed the count, so the gate would add nothing.
-    - A table of the defaults in each real table's place put at most 15 tables at the top in 100 sets, so the tolerance would have held.
+    - Crowded draws are too narrow, which the width reads on each axis.
+    - A count of the tables at the top added nothing on draws crowded at known doses, since recall failed first (#102, `experiments/fidelity/crowding.py`).
 13. **The choice of axes:**
     - Axes added issue by issue are never checked against each other. 38 of the 83 axes that grew this way could not fail on the fitting part's tables (#109).
     - The defaults are later fitted to the axes. Axes chosen by the simulator's faults would let the generator help choose how it is judged.
+14. **The validation:**
+    - The defaults miss the real tables in ways we do not know yet, so a check on them cannot show whether a measure or the defaults are at fault.
+    - Draws of the generator in the place of the real tables have a known truth, but they lack what is odd about real tables (e.g. ties, sources that resemble each other). Measures validated on them would also depend on the generator they judge.
+    - Simulated ranks skip the measured tables altogether.
 
 ## Consequences
 
 - **Blind spot:** no axis reads how well the covariates predict y together, so it is not a named gap.
 - **The population:** the axes depend on the real tables they were chosen on. The same checks on 45 tables of TabArena kept 25 axes, 14 of them among the 44. Of the other 30, 26 were shown by too few of its tables to be tested. TabArena also kept 11 axes that failed on the flat sample, most of them shares of outliers, zeros or values at a bound (#109).
 - **Not monotone:** `not_monotone_p90` breaks ties by the order of the rows, so shuffling them moves it in 6 % of the flat sample's tables and in 18 % of TabArena's.
-- **Combinations of the axes:** the defaults' draws, sorted on every axis so that they rise and fall together, pass every gate that the defaults pass (#102). Recall reads each axis alone, and precision scored them 0.50, the value of a calibrated generator.
+- **Combinations of the axes:** recall reads each axis alone. Precision falls if the axes are shuffled across tables, but it hardly sees axes that are tied too tightly. The defaults' draws, sorted on every axis so that they rise and fall together, scored 0.50 (#102).
+- **Missing relations:** precision hardly sees draws without relations between their covariates. The center does.
+- **Undetermined axes:** many axes stay undetermined even for a perfect generator, mostly those of count, categorical and ordered columns, which few sources show.
 - **The stated columns:** the override is public, since a study with a fixed design (e.g. a power analysis) states its columns too (#91).
-- **`fidelity`:** gains the paired ranks and the precision. Its containment stays for two unpaired samples.
+- **`fidelity`:** gains the paired ranks, their center and width, and the precision. Its containment stays for two unpaired samples.
 - **A reference for the grouped checks:** no public prior draws grouped tables. PluRel (arXiv 2602.04029) draws relational databases, whose child table joined to its parent is a grouped table.
 - **Consistency checks only:** the gates are not a claim of realism (ADR 0008), and a downstream ablation remains the final test.
-- **Left to the spec (#89):** the tolerance on recall and the schema check's bars.
+- **Left to the spec (#89):** the schema check's bars.
