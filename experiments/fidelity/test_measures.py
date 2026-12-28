@@ -98,6 +98,41 @@ def test_crowding_keeps_the_draws_nearest_to_draws_of_other_sources() -> None:
     assert len(kept) == 4 and 7 not in kept
 
 
+def test_alike_tables_show_every_axis_of_the_most_common_pattern() -> None:
+    """Of five tables, two show axes 0 and 1 alone, one these and axis 2, one axis 0, one none.
+    So three tables show both axes of the most common pattern, and are scored among themselves.
+    """
+    values = np.full((5, len(AXES)), np.nan)
+    values[[0, 1, 2], :2] = [[1.0, 6.0], [2.0, 5.0], [3.0, 4.0]]
+    values[2, 2] = values[3, 0] = 0.0
+    tables = Tables(
+        values=values,
+        scores=measures.score_normally(values, values),
+        faulted={},
+        sources=np.arange(5),
+        large=np.array([True, False, True, False, True]),
+    )
+    alike = measures.select_alike(tables)
+    assert alike.values.tolist() == [[1.0, 6.0], [2.0, 5.0], [3.0, 4.0]]
+    # the scores of the shares 1/6, 1/2 and 5/6
+    assert alike.scores[:, 0].tolist() == pytest.approx([-0.967422, 0.0, 0.967422])
+    assert alike.sources.tolist() == [0, 1, 2]
+    assert alike.large.tolist() == [True, False, True]
+
+
+def test_crowded_draws_are_nested_and_the_same_ones_are_widened(
+    tables: Tables, split: Split
+) -> None:
+    planted = {(cell.fault, cell.dose): cell for cell in measures.plant_crowding(tables, split)}
+    assert list(planted) == measures.CROWDED_CELLS
+    kept = [set(planted['crowded', share].kept) for share in (0.75, 0.5, 0.25)]
+    assert [len(rows) for rows in kept] == [22, 15, 7]
+    assert kept[0] > kept[1] > kept[2]
+    crowded, widened = planted['crowded', 0.5], planted['crowded_wide', 0.5]
+    assert np.array_equal(widened.draws, 1.25 * crowded.draws, equal_nan=True)
+    assert np.array_equal(widened.kept, crowded.kept)
+
+
 def test_opposite_shifts_move_the_small_tables_draws_the_other_way(
     tables: Tables, split: Split
 ) -> None:
@@ -116,6 +151,32 @@ def test_the_precision_on_shared_draws_is_fidelitys_to_the_bit(
     shared = np.broadcast_to(draws, (len(real), *draws.shape))
     expected = fidelity.precision(real, shared, sources).per_table
     assert np.array_equal(measures.rank_reaches(real, draws, sources), expected)
+
+
+def test_the_nearness_on_shared_draws_is_fidelitys_to_the_bit(tables: Tables, split: Split) -> None:
+    """If every draw is its own source, as the draws of a generator are."""
+    real, draws = tables.scores[split.real], tables.scores[split.draws]
+    sources = tables.sources[split.real]
+    shared = np.broadcast_to(draws, (len(real), *draws.shape))
+    expected = fidelity.nearness(real, shared, sources).per_table
+    alone = np.arange(len(draws))
+    assert np.array_equal(measures.rank_nearness(real, draws, sources, alone), expected)
+
+
+def test_the_nearness_leaves_a_draws_own_source_out_of_its_neighbors() -> None:
+    """Two pairs of twins, at 20 and 40, and a real table at 10 with others at 0, 20 and 30.
+    It codes at 1/3 and the twins at 1/2 and 1, so it lies 1/6 from its nearest draw.
+    A draw lies 0 from its twin, and 1/2 from the next draw if its twin is left out.
+    """
+    real, draws = (
+        np.array([[0.0], [10.0], [20.0], [30.0]]),
+        np.array([[20.0], [20.0], [40.0], [40.0]]),
+    )
+    sources = np.arange(4)
+    alone = measures.rank_nearness(real, draws, sources, np.array([0, 1, 2, 3]), neighbors=1)
+    twins = measures.rank_nearness(real, draws, sources, np.array([0, 0, 1, 1]), neighbors=1)
+    assert alone[1] == 1
+    assert twins[1] == 0
 
 
 def test_pooled_ranks_count_each_draw_once_per_real_table() -> None:
@@ -143,13 +204,18 @@ def _arrays(splits: int = 20) -> dict[str, np.ndarray]:
     return {
         'per_axis': np.repeat(noise, len(CELLS), axis=1),
         'precision': np.repeat(rng.normal(0.5, 0.01, (splits, 1)), len(CELLS), axis=1),
+        'nearness': np.repeat(rng.normal(0.5, 0.01, (splits, 1)), len(CELLS), axis=1),
         'own': np.ones((splits, len(CELLS), len(AXES)), dtype=bool),
     }
 
 
 def _passes(arrays: dict[str, np.ndarray], fault: str) -> dict[tuple[str, str], list[float]]:
     """The verdicts on a fault, per check and measure."""
-    records = pd.DataFrame(measures.judge_rules(arrays))
+    return _find_passes(measures.judge_rules(arrays), fault)
+
+
+def _find_passes(records: list[dict], fault: str) -> dict[tuple[str, str], list[float]]:
+    records = pd.DataFrame(records)
     passes = records[(records['fault'] == fault) & (records['statistic'] == 'passes')]
     return passes.groupby(['check', 'measure'])['value'].apply(list).to_dict()
 
@@ -182,6 +248,53 @@ def test_a_quiet_measure_fails_at_the_dose_that_moves_it_by_0_05() -> None:
     arrays = _arrays()
     _move(arrays, 'too_narrow', 'center', [0.01, -0.04, -0.06])
     assert _passes(arrays, 'too_narrow')['quiet', 'center'] == [1, 1, 0]
+
+
+@pytest.mark.parametrize('fault', ['too_wide', 'wrong_combinations', 'missing_axes'])
+def test_the_nearness_may_fall_but_not_rise_where_it_should_stay_quiet(fault: str) -> None:
+    arrays = _arrays()
+    for dose, change in zip(FAULTS[fault].doses, [-0.2, 0.04, 0.06]):
+        arrays['nearness'][:, CELLS.index((fault, dose))] += change
+    assert _passes(arrays, fault)['quiet', 'nearness'] == [1, 1, 0]
+
+
+@pytest.mark.parametrize('fault', ['crowded', 'crowded_wide'])
+def test_the_nearness_has_to_rise_with_the_crowding(fault: str) -> None:
+    """The center moves too, which no rule reads."""
+    rng = np.random.default_rng(4)
+    cells = measures.CROWDED_CELLS
+    arrays = {
+        'per_axis': np.zeros((20, len(cells), len(PER_AXIS), 16)),
+        'precision': np.full((20, len(cells)), 0.5),
+        'nearness': np.repeat(rng.normal(0.5, 0.01, (20, 1)), len(cells), axis=1),
+    }
+    for share, change in zip((0.75, 0.5, 0.25), (0.1, 0.2, 0.3)):
+        arrays['nearness'][:, cells.index((fault, share))] += change
+        arrays['per_axis'][:, cells.index((fault, share)), PER_AXIS.index('center')] += 1
+    passes = _find_passes(measures.judge_crowding(arrays), fault)
+    assert passes == {('dose', 'nearness'): [1], ('largest', 'nearness'): [1]}
+    other = ({'crowded', 'crowded_wide'} - {fault}).pop()
+    unmoved = _find_passes(measures.judge_crowding(arrays), other)
+    assert unmoved == {('dose', 'nearness'): [0], ('largest', 'nearness'): [0]}
+
+
+BACKUP_NEARNESSES = [
+    pytest.param(100, 0.0, [1], [1], id='every run passes at 0.5'),
+    pytest.param(94, 0.0, [0], [1], id='94 of the 100 runs pass'),
+    pytest.param(100, 0.05, [1], [0], id='the mean lies 5 SDs from 0.5'),
+]
+
+
+@pytest.mark.parametrize(('passing', 'shift', 'verdict', 'perfect'), BACKUP_NEARNESSES)
+def test_the_backup_check_asks_the_nearness_for_95_passes_around_a_half(
+    passing: int, shift: float, verdict: list[float], perfect: list[float]
+) -> None:
+    estimates = 0.5 + shift + 0.01 * np.where(np.arange(100) % 2 == 0, 1, -1)
+    verdicts = np.where(np.arange(100) < passing, 'pass', 'undetermined')
+    records = measures.report_backup_nearness(estimates, verdicts)
+    passes = _find_passes(records, 'untouched')
+    assert passes['backup', 'nearness'] == verdict
+    assert passes['perfect_value', 'nearness'] == perfect
 
 
 def test_a_removed_structure_is_read_on_its_own_axes_by_the_absolute_change() -> None:
