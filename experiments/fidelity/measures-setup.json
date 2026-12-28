@@ -1,0 +1,336 @@
+{
+ "commit": "9eb32b1a69e845f3a67c5a16de92ca4eee7f2f15",
+ "versions": {
+  "bayesvet": "0.7.0",
+  "numpy": "2.5.4",
+  "scipy": "1.18.1"
+ },
+ "data": {
+  "axes-setup.json": "2245597a234c893e717f7700383ac39d0c0f8b842d5319904d55099794611793",
+  "axes-vectors.csv.gz": "af8e8eddfb3440f2b53293b3771b0ff3e029354b171ee4184814d2de54ee53f9",
+  "flat-real.csv": "6824346200c759116c9ad6af04e8c8eac1fbf7db8081e83cfd29ed2989d01385"
+ },
+ "axes": [
+  "continuous_skewness_median",
+  "continuous_skewness_max",
+  "continuous_excess_kurtosis_median",
+  "continuous_excess_kurtosis_max",
+  "continuous_kelly_skewness_median",
+  "continuous_bimodality_median",
+  "continuous_distinct_share_median",
+  "continuous_distinct_share_min",
+  "continuous_mode_share_median",
+  "continuous_mode_share_max",
+  "count_skewness_max",
+  "count_excess_kurtosis_max",
+  "count_dispersion_max",
+  "count_distinct_share_median",
+  "count_mode_share_median",
+  "count_zero_excess_median",
+  "binary_largest_level_share_max",
+  "categorical_largest_level_share_median",
+  "categorical_smallest_level_share_min",
+  "ordered_largest_level_share_median",
+  "ordered_largest_level_share_max",
+  "ordered_smallest_level_share_median",
+  "ordered_smallest_level_share_min",
+  "ordered_skewness_median",
+  "level_balance_median",
+  "count_relation_max",
+  "binary_relation_max",
+  "categorical_relation_max",
+  "ordered_relation_max",
+  "corrected_pair_relation_median",
+  "corrected_relation_median",
+  "corrected_relation_p90",
+  "not_monotone_p90",
+  "condition_index",
+  "leverage",
+  "y_continuous_skewness",
+  "y_continuous_distinct_share",
+  "y_continuous_mode_share",
+  "y_count_excess_kurtosis",
+  "y_count_dispersion",
+  "y_count_distinct_share",
+  "y_count_mode_share",
+  "y_level_balance",
+  "y_relation"
+ ],
+ "splits": 96,
+ "support": 30,
+ "faults": {
+  "off_center": {
+   "doses": [
+    0.25,
+    0.5,
+    1.0
+   ],
+   "reacts": {
+    "center": -1
+   },
+   "quiet": []
+  },
+  "few_off_center": {
+   "doses": [
+    1,
+    4,
+    11
+   ],
+   "reacts": {
+    "center": -1
+   },
+   "quiet": [
+    "center"
+   ]
+  },
+  "too_narrow": {
+   "doses": [
+    0.8,
+    0.67,
+    0.5
+   ],
+   "reacts": {
+    "width": -1
+   },
+   "quiet": [
+    "center"
+   ]
+  },
+  "too_wide": {
+   "doses": [
+    1.25,
+    1.5,
+    2.0
+   ],
+   "reacts": {
+    "precision": -1,
+    "width": 1
+   },
+   "quiet": [
+    "center",
+    "nearness"
+   ]
+  },
+  "wrong_combinations": {
+   "doses": [
+    0.25,
+    0.5,
+    1.0
+   ],
+   "reacts": {
+    "precision": -1
+   },
+   "quiet": [
+    "center",
+    "width",
+    "nearness"
+   ]
+  },
+  "missing_axes": {
+   "doses": [
+    0.02,
+    0.05,
+    0.1
+   ],
+   "reacts": {
+    "precision": -1,
+    "shown": -1
+   },
+   "quiet": [
+    "center",
+    "width",
+    "nearness"
+   ]
+  },
+  "narrow_and_wrong": {
+   "doses": [
+    0.8,
+    0.67,
+    0.5
+   ],
+   "reacts": {
+    "width": -1
+   },
+   "quiet": [
+    "center"
+   ]
+  },
+  "opposite_shifts": {
+   "doses": [
+    0.25,
+    0.5,
+    1.0
+   ],
+   "reacts": {
+    "center_large": -1,
+    "center_small": 1
+   },
+   "quiet": [
+    "center"
+   ]
+  },
+  "no_normal_scores": {
+   "doses": [
+    0.25,
+    0.5,
+    1.0
+   ],
+   "reacts": {
+    "center": 0
+   },
+   "quiet": [
+    "center"
+   ]
+  },
+  "no_even_levels": {
+   "doses": [
+    0.25,
+    0.5,
+    1.0
+   ],
+   "reacts": {
+    "center": 0
+   },
+   "quiet": [
+    "center"
+   ]
+  },
+  "no_poisson": {
+   "doses": [
+    0.25,
+    0.5,
+    1.0
+   ],
+   "reacts": {
+    "center": 0
+   },
+   "quiet": [
+    "center"
+   ]
+  },
+  "no_shuffled_covariates": {
+   "doses": [
+    0.25,
+    0.5,
+    1.0
+   ],
+   "reacts": {
+    "center": 0
+   },
+   "quiet": [
+    "center"
+   ]
+  },
+  "no_y_marginal": {
+   "doses": [
+    0.25,
+    0.5,
+    1.0
+   ],
+   "reacts": {
+    "center": 0
+   },
+   "quiet": [
+    "center"
+   ]
+  },
+  "no_shuffled_y": {
+   "doses": [
+    0.25,
+    0.5,
+    1.0
+   ],
+   "reacts": {
+    "center": 0
+   },
+   "quiet": [
+    "center"
+   ]
+  },
+  "crowded": {
+   "doses": [
+    0.75,
+    0.5,
+    0.25
+   ],
+   "reacts": {
+    "nearness": 1
+   },
+   "quiet": []
+  },
+  "crowded_wide": {
+   "doses": [
+    0.75,
+    0.5,
+    0.25
+   ],
+   "reacts": {
+    "nearness": 1
+   },
+   "quiet": []
+  }
+ },
+ "crowding": {
+  "axes": [
+   "continuous_skewness_median",
+   "continuous_skewness_max",
+   "continuous_excess_kurtosis_median",
+   "continuous_excess_kurtosis_max",
+   "continuous_kelly_skewness_median",
+   "continuous_bimodality_median",
+   "continuous_distinct_share_median",
+   "continuous_distinct_share_min",
+   "continuous_mode_share_median",
+   "continuous_mode_share_max",
+   "corrected_pair_relation_median",
+   "corrected_relation_median",
+   "corrected_relation_p90",
+   "not_monotone_p90",
+   "condition_index",
+   "leverage"
+  ],
+  "tables": 419,
+  "widened": 1.25
+ },
+ "distances": [
+  "ranks_among",
+  "ranks_pooled",
+  "ranks_among_blocks",
+  "robust"
+ ],
+ "neighbors": [
+  3,
+  5,
+  10
+ ],
+ "gates": {
+  "tolerance": 0.1,
+  "floor": 0.4,
+  "ceiling": 0.6,
+  "neighbors": 3,
+  "fewest_draws": 20,
+  "resamplings": 4000
+ },
+ "rules": {
+  "share_reacting": 0.95,
+  "quiet": 0.05,
+  "least_absolute": 0.05,
+  "most_null_alarms": 0.05,
+  "most_backup_alarms": 5,
+  "least_backup_passes": 95
+ },
+ "null_runs": 1000,
+ "backup": {
+  "draws": 100,
+  "most_cells": 20000
+ },
+ "seeds": {
+  "bed": 2031,
+  "null": 2032,
+  "judge": 2033,
+  "draws": {
+   "default": 2034,
+   "independent": 2035
+  }
+ }
+}
