@@ -11,7 +11,15 @@ from hypothesis import given
 from hypothesis import strategies as st
 from hypothesis.extra.numpy import arrays
 
-from tabdgp.fidelity import c2st, containment, distances, precision, recall
+from tabdgp.fidelity import (
+    Precision,
+    Recall,
+    c2st,
+    containment,
+    distances,
+    precision,
+    recall,
+)
 
 # worked by hand: an axis is coded as (r − ½)/N on the pooled ranks of its N observed values,
 # ties at their average rank, a missing value at −1;
@@ -147,8 +155,19 @@ WORKED_RANKS = [
 def test_a_real_value_is_ranked_among_its_paired_draws(
     real: float, draws: list[float], expected: float
 ) -> None:
-    paired = recall(np.array([[real]]), np.array([draws]).T[None])
+    # ten copies of each draw, since a rank needs 20 draws
+    repeated = np.repeat(draws, 10)
+    paired = recall(np.array([[real]]), repeated[None, :, None])
     assert paired.ranks.item() == pytest.approx(expected, nan_ok=True)
+
+
+def test_a_real_table_is_ranked_only_if_20_of_its_draws_show_the_axis() -> None:
+    """Of the 25 draws, 20 show axis 0 and 19 show axis 1."""
+    draws = np.zeros((1, 25, 2))
+    draws[0, 20:, 0] = np.nan
+    draws[0, 19:, 1] = np.nan
+    ranks = recall(np.ones((1, 2)), draws).ranks
+    assert ranks[0].tolist() == pytest.approx([1.0, np.nan], nan_ok=True)
 
 
 def test_recall_counts_per_axis_the_tables_it_ranks_and_those_outside_their_draws() -> None:
@@ -157,11 +176,101 @@ def test_recall_counts_per_axis_the_tables_it_ranks_and_those_outside_their_draw
     Axis 1 ranks 1/8 (a tie with the range's end, so inside), 1 and 3/8.
     """
     real = np.array([[0.0, 1.0], [2.5, 5.0], [np.nan, 2.0]])
-    draws = np.tile(np.array([1.0, 2.0, 3.0, 4.0])[None, :, None], (3, 1, 2))
+    # five copies of each draw, since a rank needs 20 draws
+    draws = np.tile(np.array([1.0, 2.0, 3.0, 4.0])[None, :, None], (3, 5, 2))
     paired = recall(real, draws)
     assert paired.tables.tolist() == [2, 3]
     assert paired.outside.tolist() == [1, 1]
     assert paired.mean_rank.tolist() == pytest.approx([0.25, 0.5])
+
+
+# worked by hand on one axis: the width averages (covered − α) over the levels 0.50, ..., 0.99,
+# whose mean is 0.745, and the PIT distance is the area between the ranks' distribution function
+# and the diagonal
+WORKED_RECALLS = [
+    pytest.param([0.5], 0.0, 0.255, 1 / 4, id='in the middle: covered at every level'),
+    pytest.param([0.0, 0.0], -0.5, -0.745, 1 / 2, id='below every draw: covered at none'),
+    pytest.param([0.0, 1.0], 0.0, -0.745, 1 / 4, id='one at each end: centered but too narrow'),
+    pytest.param(
+        [1 / 8, 1 / 2, np.nan],
+        -3 / 16,
+        0.005,
+        13 / 64,
+        id='a rank of 1/8 is covered from 0.75 on, and an unranked table is left out',
+    ),
+    pytest.param([np.nan], np.nan, np.nan, np.nan, id='no table is ranked'),
+]
+
+
+@pytest.mark.parametrize(('ranks', 'center', 'width', 'pit_distance'), WORKED_RECALLS)
+def test_recall_reads_the_center_the_width_and_the_pit_distance_off_the_ranks(
+    ranks: list[float], center: float, width: float, pit_distance: float
+) -> None:
+    paired = Recall(ranks=np.array(ranks)[:, None])
+    assert paired.center.item() == pytest.approx(center, nan_ok=True)
+    assert paired.width.item() == pytest.approx(width, nan_ok=True)
+    # BayesVet reads the ranks off a grid
+    assert paired.pit_distance.item() == pytest.approx(pit_distance, abs=1e-3, nan_ok=True)
+
+
+EVEN = np.linspace(0, 1, 400)  # the ranks of 400 real tables among calibrated draws
+FEW = np.array([0.0, 0.2, 0.4, 0.6, 0.8, 1.0])
+
+# the tolerance is 0.10 for both, and only a negative width can fail
+JUDGED_RANKS = [
+    pytest.param(EVEN, 'pass', 'pass', id='calibrated'),
+    pytest.param(0.5 + EVEN / 2, 'fail', 'pass', id='the draws lie too low: center 0.25'),
+    pytest.param(EVEN / 2, 'fail', 'pass', id='the draws lie too high: center -0.25'),
+    pytest.param(np.round(EVEN), 'pass', 'fail', id='too narrow: every rank at an end'),
+    pytest.param(0.4 + EVEN / 5, 'pass', 'pass', id='too wide: every rank near the middle'),
+    pytest.param(FEW, 'undetermined', 'undetermined', id='6 tables'),
+    pytest.param(np.full(6, np.nan), 'undetermined', 'undetermined', id='no table is ranked'),
+]
+
+
+@pytest.mark.parametrize(('ranks', 'center', 'width'), JUDGED_RANKS)
+def test_the_center_and_the_width_pass_fail_or_stay_undetermined(
+    ranks: np.ndarray, center: str, width: str
+) -> None:
+    """Every table is its own source."""
+    paired = Recall(ranks=ranks[:, None])
+    sources = np.arange(len(ranks))
+    rng = np.random.default_rng(11)
+    assert paired.judge_center(sources, rng).verdict.tolist() == [center]
+    assert paired.judge_width(sources, rng).verdict.tolist() == [width]
+
+
+JUDGED_SHARES = [
+    pytest.param([0.45, 0.55], 'pass', id='above the floor of 0.40'),
+    pytest.param([0.25, 0.35], 'fail', id='below the floor'),
+    pytest.param([0.0, 0.9], 'undetermined', id='the interval holds the floor'),
+    pytest.param([0.9, 1.0], 'pass', id='no gate at the top'),
+]
+
+
+@pytest.mark.parametrize(('per_table', 'verdict'), JUDGED_SHARES)
+def test_precision_passes_fails_or_stays_undetermined_at_its_floor(
+    per_table: list[float], verdict: str
+) -> None:
+    measured = Precision(per_table=np.tile(per_table, 10))
+    judged = measured.judge(np.arange(20), np.random.default_rng(12))
+    assert judged.verdict.tolist() == [verdict]
+
+
+def test_the_interval_resamples_sources_not_tables() -> None:
+    """The mean of n independent uniform ranks has a standard deviation of √(1/(12n)).
+    400 tables of 400 sources give n = 400. If each table has 3 siblings of the same rank
+    in its source, n is 100, so the interval doubles.
+    """
+    ranks = np.repeat(np.linspace(0, 1, 100), 4)
+    paired = Recall(ranks=ranks[:, None])
+    alone = paired.judge_center(np.arange(400), np.random.default_rng(13))
+    siblings = paired.judge_center(np.repeat(np.arange(100), 4), np.random.default_rng(13))
+    for judged, independent in ((alone, 400), (siblings, 100)):
+        half_width = 1.96 * np.sqrt(1 / 12 / independent)
+        assert judged.estimate.item() == pytest.approx(0, abs=1e-9)
+        assert judged.low.item() == pytest.approx(-half_width, rel=0.1)
+        assert judged.high.item() == pytest.approx(half_width, rel=0.1)
 
 
 def _paired_normal(rng: np.random.Generator, spread: float = 1.0) -> tuple[np.ndarray, np.ndarray]:
@@ -292,7 +401,7 @@ def test_draws_that_copy_their_real_table_rank_it_at_half_and_lie_half_within_it
     real: np.ndarray,
 ) -> None:
     """Every draw ties with its real table, on each axis and on the reach, and a tie counts half."""
-    draws = np.repeat(real[:, None], 3, axis=1)
+    draws = np.repeat(real[:, None], 20, axis=1)
     ranks = recall(real, draws).ranks
     assert np.all(ranks[~np.isnan(real)] == 0.5) and np.all(np.isnan(ranks[np.isnan(real)]))
     measured = precision(real, draws, sources=np.arange(len(real)), neighbors=1)
