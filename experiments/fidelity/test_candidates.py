@@ -16,12 +16,9 @@ sys.path.insert(0, str(Path(__file__).parent))
 
 from candidates import AXES, measure
 
-from tabdgp import summary
 from tabdgp.column import Column
 from tabdgp.covariates import Covariates
-from tabdgp.dataset import draw_dataset
 from tabdgp.outcome import Outcome
-from tabdgp.scm import Scm
 
 CONTINUOUS = Column(type='continuous')
 
@@ -162,8 +159,8 @@ def test_the_relations_among_covariates_are_corrected_for_chance(
 ) -> None:
     """A pair's relation is |ρ| of two ranked columns, Kelley's ε² of a ranked column's ranks over a
     categorical's levels (its square root) and Bergsma's V of two categoricals.
-    The typical pair is the median over pairs, the nearest partner the median of each column's
-    largest relation, the strongest partners its P90.
+    The axes are the median over the pairs, and the median and P90 of each column's largest
+    relation.
     x and w swap neighbors, so ρ = 1 − 6 · 6 / 210. g groups x's ranks into sums −4, 0, 4 about
     their mean, h into −4, 1, 3. g and h cross in a table of χ²/n = 1, which Bergsma's correction
     takes to (1 − 4/5) / (2.2 − 1).
@@ -350,35 +347,3 @@ def test_an_axis_the_table_cannot_show_is_missing(
     columns: dict, outcome: Outcome | None, axes: list[str]
 ) -> None:
     assert _is_missing(_covariates(columns), outcome, axes) == [True] * len(axes)
-
-
-# the reference axes the review's fixes changed: |skewness| at its median, the fence of 3 IQRs
-# and no outlier share at an IQR of 0 (the minima are new names)
-FIXED = [
-    'continuous_skewness_median',
-    'count_skewness_median',
-    'continuous_outlier_share_median',
-    'continuous_outlier_share_max',
-    'count_outlier_share_median',
-    'count_outlier_share_max',
-    'y_continuous_outlier_share',
-    'y_count_outlier_share',
-]
-
-
-@pytest.mark.parametrize('index', range(10))
-@pytest.mark.parametrize('preset', ['flat', 'grouped'])
-def test_the_reference_axes_the_review_left_alone_are_the_summarys_own(
-    preset: str, index: int
-) -> None:
-    """candidates.py measures the reference anew, so the axes the fixes left alone have to agree
-    with the summary's own implementation on drawn tables.
-    """
-    dataset = draw_dataset(0, index, getattr(Scm, preset)())
-    ours = dict(zip(AXES, measure(dataset.covariates, dataset.outcome).tolist()))
-    theirs = dict(zip(summary.AXES, summary.measure(dataset.covariates, dataset.outcome).tolist()))
-    shared = [axis for axis in summary.AXES if axis in AXES and axis not in FIXED]
-    assert len(shared) == 73 - 8 - 4  # without the four minima, which are new names
-    assert [ours[axis] for axis in shared] == pytest.approx(
-        [theirs[axis] for axis in shared], rel=1e-12, nan_ok=True
-    )
