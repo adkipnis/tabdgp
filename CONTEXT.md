@@ -355,6 +355,14 @@ The coverage error of the real tables' ranks among their paired draws.
 It is negative if the draws are too narrow and positive if they are too wide.
 _Avoid_: spread, scale
 
+**Nearness**:
+How near each real table lies to its paired draws, ranked among how near these draws lie to each
+other, and averaged over the real tables.
+A calibrated generator scores about 0.5, and crowded draws score more.
+It has a ceiling.
+It is read on the axes whose center does not fail.
+_Avoid_: novelty, diversity, crowding (the fault it shows)
+
 **Undetermined**:
 The verdict on a measure whose interval crosses its tolerance.
 It is neither a pass nor a fail.
