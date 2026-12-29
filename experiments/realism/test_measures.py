@@ -1,8 +1,9 @@
 """Checks the measures' study: the planted faults on tables small enough to check by eye, the
-precision on shared draws against `fidelity.precision`, and the pass rules on hand-set changes.
+diversity and the fidelity on shared draws against the realism module, and the pass rules on
+hand-set changes.
 Run by hand from the repository root:
 
-    uv run --group registry pytest experiments/fidelity/test_measures.py
+    uv run --group registry pytest experiments/realism/test_measures.py
 """
 
 import sys
@@ -18,7 +19,7 @@ sys.path.insert(0, str(Path(__file__).parent))
 import measures
 from measures import AXES, CELLS, FAULTS, PER_AXIS, Split, Tables
 
-from tabdgp import fidelity
+from tabdgp import realism
 
 
 def _tables(rng: np.random.Generator, tables: int = 60) -> Tables:
@@ -143,40 +144,43 @@ def test_opposite_shifts_move_the_small_tables_draws_the_other_way(
     assert planted.small_draws[shown] - untouched[shown] == pytest.approx(-0.5)
 
 
-def test_the_precision_on_shared_draws_is_fidelitys_to_the_bit(
+def test_the_fidelity_on_shared_draws_is_the_modules_to_the_bit(
     tables: Tables, split: Split
 ) -> None:
     real, draws = tables.scores[split.real], tables.scores[split.draws]
     sources = tables.sources[split.real]
     shared = np.broadcast_to(draws, (len(real), *draws.shape))
-    expected = fidelity.precision(real, shared, sources).per_table
-    assert np.array_equal(measures.rank_reaches(real, draws, sources), expected)
+    expected = realism.measure_fidelity(real, shared, sources).per_table
+    assert np.array_equal(measures.measure_fidelity(real, draws, sources), expected)
 
 
-def test_the_nearness_on_shared_draws_is_fidelitys_to_the_bit(tables: Tables, split: Split) -> None:
+def test_the_diversity_on_shared_draws_is_the_modules_to_the_bit(
+    tables: Tables, split: Split
+) -> None:
     """If every draw is its own source, as the draws of a generator are."""
     real, draws = tables.scores[split.real], tables.scores[split.draws]
     sources = tables.sources[split.real]
     shared = np.broadcast_to(draws, (len(real), *draws.shape))
-    expected = fidelity.nearness(real, shared, sources).per_table
+    expected = realism.measure_diversity(real, shared, sources).per_table
     alone = np.arange(len(draws))
-    assert np.array_equal(measures.rank_nearness(real, draws, sources, alone), expected)
+    assert np.array_equal(measures.measure_diversity(real, draws, sources, alone), expected)
 
 
-def test_the_nearness_leaves_a_draws_own_source_out_of_its_neighbors() -> None:
+def test_the_diversity_leaves_a_draws_own_source_out_of_its_neighbors() -> None:
     """Two pairs of twins, at 20 and 40, and a real table at 10 with others at 0, 20 and 30.
     It codes at 1/3 and the twins at 1/2 and 1, so it lies 1/6 from its nearest draw.
     A draw lies 0 from its twin, and 1/2 from the next draw if its twin is left out.
+    So the real table ranks last or first among them.
     """
     real, draws = (
         np.array([[0.0], [10.0], [20.0], [30.0]]),
         np.array([[20.0], [20.0], [40.0], [40.0]]),
     )
     sources = np.arange(4)
-    alone = measures.rank_nearness(real, draws, sources, np.array([0, 1, 2, 3]), neighbors=1)
-    twins = measures.rank_nearness(real, draws, sources, np.array([0, 0, 1, 1]), neighbors=1)
-    assert alone[1] == 1
-    assert twins[1] == 0
+    alone = measures.measure_diversity(real, draws, sources, np.array([0, 1, 2, 3]), neighbors=1)
+    twins = measures.measure_diversity(real, draws, sources, np.array([0, 0, 1, 1]), neighbors=1)
+    assert alone[1] == -1 / 2
+    assert twins[1] == 1 / 2
 
 
 def test_pooled_ranks_count_each_draw_once_per_real_table() -> None:
@@ -203,8 +207,8 @@ def _arrays(splits: int = 20) -> dict[str, np.ndarray]:
     noise = rng.normal(0, 0.01, (splits, 1, len(PER_AXIS), len(AXES)))
     return {
         'per_axis': np.repeat(noise, len(CELLS), axis=1),
-        'precision': np.repeat(rng.normal(0.5, 0.01, (splits, 1)), len(CELLS), axis=1),
-        'nearness': np.repeat(rng.normal(0.5, 0.01, (splits, 1)), len(CELLS), axis=1),
+        'fidelity': np.repeat(rng.normal(0, 0.01, (splits, 1)), len(CELLS), axis=1),
+        'diversity': np.repeat(rng.normal(0, 0.01, (splits, 1)), len(CELLS), axis=1),
         'own': np.ones((splits, len(CELLS), len(AXES)), dtype=bool),
     }
 
@@ -225,7 +229,7 @@ def _move(arrays: dict[str, np.ndarray], fault: str, measure: str, changes: list
         arrays['per_axis'][:, CELLS.index((fault, dose)), PER_AXIS.index(measure)] += change
 
 
-MOVED_WIDTHS = [
+MOVED_DISPERSIONS = [
     pytest.param([-0.1, -0.2, -0.3], [1], [1], id='falls more with every dose'),
     pytest.param([-0.1, -0.3, -0.2], [0], [1], id='falls less at the largest dose'),
     pytest.param([0.1, 0.2, 0.3], [0], [0], id='rises instead'),
@@ -233,68 +237,68 @@ MOVED_WIDTHS = [
 ]
 
 
-@pytest.mark.parametrize(('changes', 'dose', 'largest'), MOVED_WIDTHS)
+@pytest.mark.parametrize(('changes', 'dose', 'largest'), MOVED_DISPERSIONS)
 def test_a_reaction_has_to_grow_with_the_dose_and_show_in_the_expected_direction(
     changes: list[float], dose: list[float], largest: list[float]
 ) -> None:
     arrays = _arrays()
-    _move(arrays, 'too_narrow', 'width', changes)
+    _move(arrays, 'too_narrow', 'dispersion', changes)
     passes = _passes(arrays, 'too_narrow')
-    assert passes['dose', 'width'] == dose
-    assert passes['largest', 'width'] == largest
+    assert passes['dose', 'dispersion'] == dose
+    assert passes['largest', 'dispersion'] == largest
 
 
 def test_a_quiet_measure_fails_at_the_dose_that_moves_it_by_0_05() -> None:
     arrays = _arrays()
-    _move(arrays, 'too_narrow', 'center', [0.01, -0.04, -0.06])
-    assert _passes(arrays, 'too_narrow')['quiet', 'center'] == [1, 1, 0]
+    _move(arrays, 'too_narrow', 'bias', [0.01, -0.04, -0.06])
+    assert _passes(arrays, 'too_narrow')['quiet', 'bias'] == [1, 1, 0]
 
 
 @pytest.mark.parametrize('fault', ['too_wide', 'wrong_combinations', 'missing_axes'])
-def test_the_nearness_may_fall_but_not_rise_where_it_should_stay_quiet(fault: str) -> None:
+def test_the_diversity_may_rise_but_not_fall_where_it_should_stay_quiet(fault: str) -> None:
     arrays = _arrays()
-    for dose, change in zip(FAULTS[fault].doses, [-0.2, 0.04, 0.06]):
-        arrays['nearness'][:, CELLS.index((fault, dose))] += change
-    assert _passes(arrays, fault)['quiet', 'nearness'] == [1, 1, 0]
+    for dose, change in zip(FAULTS[fault].doses, [0.2, -0.04, -0.06]):
+        arrays['diversity'][:, CELLS.index((fault, dose))] += change
+    assert _passes(arrays, fault)['quiet', 'diversity'] == [1, 1, 0]
 
 
 @pytest.mark.parametrize('fault', ['crowded', 'crowded_wide'])
-def test_the_nearness_has_to_rise_with_the_crowding(fault: str) -> None:
-    """The center moves too, which no rule reads."""
+def test_the_diversity_has_to_fall_with_the_crowding(fault: str) -> None:
+    """The bias moves too, which no rule reads."""
     rng = np.random.default_rng(4)
     cells = measures.CROWDED_CELLS
     arrays = {
         'per_axis': np.zeros((20, len(cells), len(PER_AXIS), 16)),
-        'precision': np.full((20, len(cells)), 0.5),
-        'nearness': np.repeat(rng.normal(0.5, 0.01, (20, 1)), len(cells), axis=1),
+        'fidelity': np.zeros((20, len(cells))),
+        'diversity': np.repeat(rng.normal(0, 0.01, (20, 1)), len(cells), axis=1),
     }
-    for share, change in zip((0.75, 0.5, 0.25), (0.1, 0.2, 0.3)):
-        arrays['nearness'][:, cells.index((fault, share))] += change
-        arrays['per_axis'][:, cells.index((fault, share)), PER_AXIS.index('center')] += 1
+    for share, change in zip((0.75, 0.5, 0.25), (-0.1, -0.2, -0.3)):
+        arrays['diversity'][:, cells.index((fault, share))] += change
+        arrays['per_axis'][:, cells.index((fault, share)), PER_AXIS.index('bias')] += 1
     passes = _find_passes(measures.judge_crowding(arrays), fault)
-    assert passes == {('dose', 'nearness'): [1], ('largest', 'nearness'): [1]}
+    assert passes == {('dose', 'diversity'): [1], ('largest', 'diversity'): [1]}
     other = ({'crowded', 'crowded_wide'} - {fault}).pop()
     unmoved = _find_passes(measures.judge_crowding(arrays), other)
-    assert unmoved == {('dose', 'nearness'): [0], ('largest', 'nearness'): [0]}
+    assert unmoved == {('dose', 'diversity'): [0], ('largest', 'diversity'): [0]}
 
 
-BACKUP_NEARNESSES = [
-    pytest.param(100, 0.0, [1], [1], id='every run passes at 0.5'),
+BACKUP_DIVERSITIES = [
+    pytest.param(100, 0.0, [1], [1], id='every run passes at 0'),
     pytest.param(94, 0.0, [0], [1], id='94 of the 100 runs pass'),
-    pytest.param(100, 0.05, [1], [0], id='the mean lies 5 SDs from 0.5'),
+    pytest.param(100, 0.05, [1], [0], id='the mean lies 5 SDs from 0'),
 ]
 
 
-@pytest.mark.parametrize(('passing', 'shift', 'verdict', 'perfect'), BACKUP_NEARNESSES)
-def test_the_backup_check_asks_the_nearness_for_95_passes_around_a_half(
+@pytest.mark.parametrize(('passing', 'shift', 'verdict', 'perfect'), BACKUP_DIVERSITIES)
+def test_the_backup_check_asks_the_diversity_for_95_passes_around_0(
     passing: int, shift: float, verdict: list[float], perfect: list[float]
 ) -> None:
-    estimates = 0.5 + shift + 0.01 * np.where(np.arange(100) % 2 == 0, 1, -1)
+    estimates = shift + 0.01 * np.where(np.arange(100) % 2 == 0, 1, -1)
     verdicts = np.where(np.arange(100) < passing, 'pass', 'undetermined')
-    records = measures.report_backup_nearness(estimates, verdicts)
+    records = measures.report_backup_diversity(estimates, verdicts)
     passes = _find_passes(records, 'untouched')
-    assert passes['backup', 'nearness'] == verdict
-    assert passes['perfect_value', 'nearness'] == perfect
+    assert passes['backup', 'diversity'] == verdict
+    assert passes['perfect_value', 'diversity'] == perfect
 
 
 def test_a_removed_structure_is_read_on_its_own_axes_by_the_absolute_change() -> None:
@@ -306,11 +310,11 @@ def test_a_removed_structure_is_read_on_its_own_axes_by_the_absolute_change() ->
     for dose, change in zip(measures.SHARES, [0.1, 0.2, 0.3]):
         cell = CELLS.index(('no_poisson', dose))
         arrays['own'][:, cell] = own
-        arrays['per_axis'][:, cell, PER_AXIS.index('center')] += change * signs
+        arrays['per_axis'][:, cell, PER_AXIS.index('bias')] += change * signs
     assert _passes(arrays, 'no_poisson') == {
-        ('dose', 'center'): [1],
-        ('largest', 'center'): [1],
-        ('quiet', 'center'): [1, 1, 1],
+        ('dose', 'bias'): [1],
+        ('largest', 'bias'): [1],
+        ('quiet', 'bias'): [1, 1, 1],
     }
 
 
@@ -321,11 +325,11 @@ def test_a_distance_beats_the_current_one_only_if_it_is_sharper_on_every_fault()
     shape = (20, cells, 2, len(measures.DISTANCES), len(measures.NEIGHBORS))
     # one noise for every distance, so that only the falls differ
     noise = rng.normal(0, 0.01, (20, cells, 1, 1, 1))
-    shares = 0.5 + np.broadcast_to(noise, shape).copy()
-    shares[:, 1:] -= 0.1
-    shares[:, 1:, :, measures.DISTANCES.index('ranks_pooled')] -= 0.1
-    shares[:, 4:, :, measures.DISTANCES.index('ranks_among_blocks')] -= 0.1
-    records = pd.DataFrame(measures.report_distances(shares))
+    fidelity = np.broadcast_to(noise, shape).copy()
+    fidelity[:, 1:] -= 0.1
+    fidelity[:, 1:, :, measures.DISTANCES.index('ranks_pooled')] -= 0.1
+    fidelity[:, 4:, :, measures.DISTANCES.index('ranks_among_blocks')] -= 0.1
+    records = pd.DataFrame(measures.report_distances(fidelity))
     beats = records[records['statistic'] == 'beats_current'].set_index('measure')['value']
     assert beats['ranks_pooled_5'] == 1
     assert beats['ranks_among_blocks_5'] == 0
