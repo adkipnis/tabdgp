@@ -41,11 +41,11 @@ report: per population
 Run from the repository root: plan once, the tables as cluster array jobs (axes.sbatch),
 then collect and report:
 
-    uv run --group registry python experiments/fidelity/axes.py plan
-    uv run --group registry python experiments/fidelity/axes.py run <task> --cache <dir> \
+    uv run --group registry python experiments/realism/axes.py plan
+    uv run --group registry python experiments/realism/axes.py run <task> --cache <dir> \
         --openml-cache <dir>
-    uv run --group registry python experiments/fidelity/axes.py collect
-    uv run --group registry python experiments/fidelity/axes.py report
+    uv run --group registry python experiments/realism/axes.py collect
+    uv run --group registry python experiments/realism/axes.py report
 """
 
 from __future__ import annotations

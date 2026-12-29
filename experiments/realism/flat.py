@@ -24,7 +24,7 @@ per part:
                                                                     measure_schema
 per stratum:
 -> the two-sample test and the distances between the two parts     _report_parts
--> per arm and part: recall per axis against its gate, the precision
+-> per arm and part: the ranks per axis against their gate, the fidelity
    at 5, 3 and 10 neighbors, the two-sample test and the distance
    per axis                                                         _report_arm
 -> flat-report.csv
@@ -33,11 +33,11 @@ Run from the repository root. The tables inside the default sizes take minutes o
 the large tables' measure and the draws of the tables outside run on the cluster (flat.sbatch).
 The TabICL arm needs its own dependency group:
 
-    uv run --group registry python experiments/fidelity/flat.py measure --cache <dir>
-    uv run --group registry python experiments/fidelity/flat.py run default inside
-    uv run --group registry python experiments/fidelity/flat.py run independent inside
-    uv run --group registry --group tabicl python experiments/fidelity/flat.py run tabicl inside
-    uv run --group registry python experiments/fidelity/flat.py report --strata inside
+    uv run --group registry python experiments/realism/flat.py measure --cache <dir>
+    uv run --group registry python experiments/realism/flat.py run default inside
+    uv run --group registry python experiments/realism/flat.py run independent inside
+    uv run --group registry --group tabicl python experiments/realism/flat.py run tabicl inside
+    uv run --group registry python experiments/realism/flat.py report --strata inside
 """
 
 from __future__ import annotations
@@ -54,7 +54,7 @@ import pandas as pd
 from preparation import Prepared, prepare, prepare_tables
 from scipy.stats import binom
 
-from tabdgp import Scm, draw_dataset, fidelity, summary
+from tabdgp import Scm, draw_dataset, realism, summary
 from tabdgp.column import Column, ColumnType
 from tabdgp.covariates import Covariates
 from tabdgp.outcome import Outcome
@@ -74,9 +74,9 @@ SEED = 2026
 DRAWS = 39
 PERMUTATIONS = 100  # of the two-sample test's and the distances' null
 SCHEMA_DRAWS = 1000  # of the defaults, for the type mix and the levels
-# the gates of the fidelity checks, which change like a default, with an issue first:
-# recall's by gate_recall, and these
-PRECISION_FLOOR = 0.25  # the least share of draws within their real table's reach
+# the gates of the realism checks, which change like a default, with an issue first:
+# the ranks' by gate_outside, and these
+FIDELITY_FLOOR = -0.25  # the least fidelity
 OUTSIDE_SHARE = 0.02  # the most real tables beyond a limit of the sizes
 SCHEMA_DISTANCE = 0.1  # the most distance of an entry of MIX to the drawn schemas
 
@@ -451,7 +451,7 @@ def _record_distances(
     cell: dict,
 ) -> list[dict]:
     """The distance per axis between two samples, and its p-value."""
-    comparison = fidelity.distances(a, b, rng, PERMUTATIONS)
+    comparison = realism.distances(a, b, rng, PERMUTATIONS)
     records = _record_axes(statistic, cell, axes, comparison.statistic)
     records += _record_axes(f'{statistic}_p', cell, axes, comparison.p_value)
     return records
@@ -479,7 +479,7 @@ def _report_parts(real: pd.DataFrame, stratum: Stratum) -> list[dict]:
 def _report_two_samples(a: np.ndarray, b: np.ndarray, seeds: list[int], cell: dict) -> list[dict]:
     """The two-sample test of two samples of summary vectors, and their distance per axis."""
     rng = np.random.default_rng(seeds)
-    test = fidelity.c2st(a, b, rng, PERMUTATIONS)
+    test = realism.c2st(a, b, rng, PERMUTATIONS)
     records = [
         {'statistic': 'c2st', **cell, 'value': test.statistic},
         {'statistic': 'c2st_p', **cell, 'value': test.p_value},
@@ -494,8 +494,8 @@ def _report_two_samples(a: np.ndarray, b: np.ndarray, seeds: list[int], cell: di
 
 
 def _report_arm(arm: Arm, stratum: Stratum, real: pd.DataFrame, draws: pd.DataFrame) -> list[dict]:
-    """Recall, precision, the two-sample test and the distances of one arm in one stratum,
-    per part. The precision's neighbors are the real tables of the same part and stratum.
+    """The ranks, the fidelity, the two-sample test and the distances of one arm in one stratum,
+    per part. The fidelity's neighbors are the real tables of the same part and stratum.
     """
     records = []
     for part in PARTS:
@@ -504,22 +504,22 @@ def _report_arm(arm: Arm, stratum: Stratum, real: pd.DataFrame, draws: pd.DataFr
         real_vectors = tables[AXES].to_numpy()  # (t, p)
         draw_vectors = pair_draws(draws, tables)  # (t, s, p)
 
-        recall = fidelity.recall(real_vectors, draw_vectors)
+        paired = realism.rank_tables(real_vectors, draw_vectors)
         per_axis = {
-            'tables': recall.tables,
-            'outside': recall.outside,
-            'below': np.sum(recall.ranks == 0, axis=0),  # the tables under every draw
-            'gate': gate_recall(recall.tables),
-            'mean_rank': recall.mean_rank,
+            'tables': paired.tables,
+            'outside': paired.outside,
+            'below': np.sum(paired.ranks == 0, axis=0),  # the tables under every draw
+            'gate': gate_outside(paired.tables),
+            'mean_rank': paired.mean_rank,
         }
         for statistic, values in per_axis.items():
             records += _record_axes(statistic, cell, AXES, values)
-        # the gate reads the precision at 5 neighbors, and 3 and 10 show how far it moves
-        statistics = {'precision': 5, 'precision_3': 3, 'precision_10': 10}
+        # the gate reads the fidelity at 5 neighbors, and 3 and 10 show how far it moves
+        statistics = {'fidelity': 5, 'fidelity_3': 3, 'fidelity_10': 10}
         sources = tables['source'].to_numpy()
         for statistic, neighbors in statistics.items():
-            precision = fidelity.precision(real_vectors, draw_vectors, sources, neighbors)
-            records.append({'statistic': statistic, **cell, 'value': precision.share})
+            fidelity = realism.measure_fidelity(real_vectors, draw_vectors, sources, neighbors)
+            records.append({'statistic': statistic, **cell, 'value': fidelity.mean})
         # two samples of t tables each: the real ones and the first draw of each
         seeds = [SEED, ARMS.index(arm), PARTS.index(part), PAIRED.index(stratum)]
         records += _report_two_samples(real_vectors, draw_vectors[:, 0], seeds, cell)
@@ -536,7 +536,7 @@ def pair_draws(draws: pd.DataFrame, tables: pd.DataFrame) -> np.ndarray:
     return own[AXES].to_numpy().reshape(len(tables), DRAWS, len(AXES))  # (t, s, p)
 
 
-def gate_recall(tables: np.ndarray) -> np.ndarray:
+def gate_outside(tables: np.ndarray) -> np.ndarray:
     """The most real tables that may lie outside their draws' range before an axis fails:
     5 % lie outside under a calibrated generator, and the tolerance is the quantile
     1 − 0.01 / p of that binomial count, over the p axes.

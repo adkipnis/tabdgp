@@ -1,7 +1,7 @@
 """Checks the 99 candidate axes of the summary vector, each new statistic worked by hand on a
 table small enough to check by eye. Run by hand from the repository root:
 
-    uv run pytest experiments/fidelity/test_candidates.py
+    uv run pytest experiments/realism/test_candidates.py
 """
 
 import sys

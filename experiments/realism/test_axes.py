@@ -1,7 +1,7 @@
 """Checks the axes' study: the halves, the planted faults and the harmless changes on tables small
 enough to check by eye, and each check on hand-set values. Run by hand from the repository root:
 
-    uv run pytest experiments/fidelity/test_axes.py
+    uv run pytest experiments/realism/test_axes.py
 """
 
 import sys

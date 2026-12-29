@@ -1,5 +1,5 @@
-"""The fidelity checks of `Scm.flat()` (docs/fidelity.md), on the real flat tables that
-experiments/fidelity/flat.py measured.
+"""The realism checks of `Scm.flat()` (docs/realism.md), on the real flat tables that
+experiments/realism/flat.py measured.
 They redraw from the current code at the committed keys, so a changed default can break them.
 The seeds, the draws and the gates are flat.py's, so its report and these tests judge alike.
 The named gaps and the controls are this file's.
@@ -15,10 +15,10 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from tabdgp import Scm, fidelity
+from tabdgp import Scm, realism
 
 # flat.py is a script's module, not a package's
-sys.path.insert(0, str(Path(__file__).parents[1] / 'experiments' / 'fidelity'))
+sys.path.insert(0, str(Path(__file__).parents[1] / 'experiments' / 'realism'))
 
 import flat
 
@@ -149,11 +149,11 @@ def _draw_stand_ins(tables: pd.DataFrame) -> np.ndarray:
     return np.stack(stand_ins)  # (t, p)
 
 
-def _fail_recall(recall: fidelity.Recall) -> set[str]:
+def _find_failing(paired: realism.Ranks) -> set[str]:
     """The axes on which more real tables lie outside their draws than the gate allows."""
-    gate = flat.gate_recall(recall.tables)
+    gate = flat.gate_outside(paired.tables)
     failing = set()
-    for axis, outside, most in zip(flat.AXES, recall.outside, gate):
+    for axis, outside, most in zip(flat.AXES, paired.outside, gate):
         if outside > most:
             failing.add(axis)
     return failing
@@ -205,7 +205,7 @@ def test_the_schema_check_fails_only_on_its_named_gaps() -> None:
     drawn = flat.draw_schemas()
     rng = np.random.default_rng(flat.SEED)
     # the distances alone, without their null
-    comparison = fidelity.distances(inside[flat.MIX].to_numpy(), drawn[flat.MIX].to_numpy(), rng, 0)
+    comparison = realism.distances(inside[flat.MIX].to_numpy(), drawn[flat.MIX].to_numpy(), rng, 0)
     for axis, distance in zip(flat.MIX, comparison.statistic):
         if distance > flat.SCHEMA_DISTANCE:
             failing.add(axis)
@@ -219,22 +219,24 @@ def test_the_schema_check_fails_only_on_its_named_gaps() -> None:
 
 @pytest.mark.slow
 @OLD_AXES
-def test_recall_fails_only_on_its_named_gaps(
+def test_the_ranks_fail_only_on_their_named_gaps(
     tables: pd.DataFrame, default_draws: np.ndarray
 ) -> None:
     """An axis that fails outside the list is a new gap, and a listed axis that passes
     has closed its gap and leaves the list.
     """
     real = tables[flat.AXES].to_numpy()  # (t, p)
-    assert _fail_recall(fidelity.recall(real, default_draws)) == set(NAMED_GAPS['content'])
+    assert _find_failing(realism.rank_tables(real, default_draws)) == set(NAMED_GAPS['content'])
 
 
 @pytest.mark.slow
 @OLD_AXES
-def test_precision_stays_above_its_floor(tables: pd.DataFrame, default_draws: np.ndarray) -> None:
+def test_the_fidelity_stays_above_its_floor(
+    tables: pd.DataFrame, default_draws: np.ndarray
+) -> None:
     real = tables[flat.AXES].to_numpy()  # (t, p)
-    precision = fidelity.precision(real, default_draws, tables['source'].to_numpy())
-    assert precision.share >= flat.PRECISION_FLOOR
+    fidelity = realism.measure_fidelity(real, default_draws, tables['source'].to_numpy())
+    assert fidelity.mean >= flat.FIDELITY_FLOOR
 
 
 # =====================================================================================
@@ -244,7 +246,7 @@ def test_precision_stays_above_its_floor(tables: pd.DataFrame, default_draws: np
 
 @pytest.mark.slow
 @OLD_AXES
-def test_independent_covariates_fail_recall_on_the_relations(tables: pd.DataFrame) -> None:
+def test_independent_covariates_fail_the_ranks_on_the_relations(tables: pd.DataFrame) -> None:
     """The negative control: a check that passes tables without relations between their columns
     is too loose. While the defaults fail these axes too, it shows only that the gates are not
     too wide.
@@ -253,13 +255,13 @@ def test_independent_covariates_fail_recall_on_the_relations(tables: pd.DataFram
     """
     draws = _draw_arm(tables, {'dependence': 'none'})
     real = tables[flat.AXES].to_numpy()  # (t, p)
-    recall = fidelity.recall(real, draws)
-    gate = flat.gate_recall(recall.tables)
+    paired = realism.rank_tables(real, draws)
+    gate = flat.gate_outside(paired.tables)
     testable = set()
-    for axis, ranked, most in zip(flat.AXES, recall.tables, gate):
+    for axis, ranked, most in zip(flat.AXES, paired.tables, gate):
         if axis in RELATIONS and ranked > most:
             testable.add(axis)
-    assert testable - _fail_recall(recall) == set()
+    assert testable - _find_failing(paired) == set()
 
 
 @pytest.mark.slow
@@ -271,6 +273,6 @@ def test_a_drawn_table_in_a_real_tables_place_passes_every_gate(
     It also closes every named gap of the content check.
     """
     stand_ins = _draw_stand_ins(tables)
-    assert _fail_recall(fidelity.recall(stand_ins, default_draws)) == set()
-    precision = fidelity.precision(stand_ins, default_draws, tables['source'].to_numpy())
-    assert precision.share >= flat.PRECISION_FLOOR
+    assert _find_failing(realism.rank_tables(stand_ins, default_draws)) == set()
+    fidelity = realism.measure_fidelity(stand_ins, default_draws, tables['source'].to_numpy())
+    assert fidelity.mean >= flat.FIDELITY_FLOOR

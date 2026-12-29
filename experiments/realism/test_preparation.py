@@ -1,7 +1,7 @@
 """Checks the rules that prepare a real table for its measure, one case per rule.
 Run by hand from the repository root:
 
-    uv run pytest experiments/fidelity/test_preparation.py
+    uv run pytest experiments/realism/test_preparation.py
 """
 
 import datetime

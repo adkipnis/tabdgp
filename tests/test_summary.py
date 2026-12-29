@@ -21,7 +21,7 @@ from tabdgp.summary import AXES, measure
 from tests.fixtures.build import grouping_of
 
 # candidates.py is a script's module, not a package's
-sys.path.insert(0, str(Path(__file__).parents[1] / 'experiments' / 'fidelity'))
+sys.path.insert(0, str(Path(__file__).parents[1] / 'experiments' / 'realism'))
 
 import candidates
 
@@ -530,7 +530,7 @@ def _read_outcome(table: pd.DataFrame, column: Column) -> Outcome:
 @pytest.mark.parametrize('index', range(3))
 @pytest.mark.parametrize('preset', ['flat', 'grouped'])
 def test_a_drawn_dataset_and_its_table_read_back_give_one_vector(preset: str, index: int) -> None:
-    """The fidelity checks measure real tables through from_pandas and draws as they come,
+    """The realism checks measure real tables through from_pandas and draws as they come,
     so the two routes have to agree bit for bit.
     """
     dataset = draw_dataset(0, index, getattr(Scm, preset)())
