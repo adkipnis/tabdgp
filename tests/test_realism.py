@@ -1,5 +1,6 @@
-"""The fidelity module's seams: c2st, distances and containment,
-each on two samples of summary vectors, the first two against their null.
+"""The realism module's seams: c2st, distances and containment on two samples of summary vectors
+(the first two against their null), and the bias, the dispersion, the diversity and the fidelity
+of real tables and their paired draws, with their verdicts.
 """
 
 from __future__ import annotations
@@ -11,16 +12,15 @@ from hypothesis import given
 from hypothesis import strategies as st
 from hypothesis.extra.numpy import arrays
 
-from tabdgp.fidelity import (
-    Nearness,
-    Precision,
-    Recall,
+from tabdgp.realism import (
+    JointMeasure,
+    Ranks,
     c2st,
     containment,
     distances,
-    nearness,
-    precision,
-    recall,
+    measure_diversity,
+    measure_fidelity,
+    rank_tables,
 )
 
 # worked by hand: an axis is coded as (r − ½)/N on the pooled ranks of its N observed values,
@@ -53,7 +53,7 @@ def _tied_and_missing(rng: np.random.Generator) -> tuple[np.ndarray, np.ndarray]
 
 
 def test_the_distances_of_a_fixed_pair_keep_their_values_to_the_bit() -> None:
-    """The values were read off fidelity's own permutation null, before BayesVet's,
+    """The values were read off the module's own permutation null, before BayesVet's,
     which leaves the statistic unchanged.
     """
     a, b = _tied_and_missing(np.random.default_rng(7))
@@ -159,7 +159,7 @@ def test_a_real_value_is_ranked_among_its_paired_draws(
 ) -> None:
     # ten copies of each draw, since a rank needs 20 draws
     repeated = np.repeat(draws, 10)
-    paired = recall(np.array([[real]]), repeated[None, :, None])
+    paired = rank_tables(np.array([[real]]), repeated[None, :, None])
     assert paired.ranks.item() == pytest.approx(expected, nan_ok=True)
 
 
@@ -168,11 +168,11 @@ def test_a_real_table_is_ranked_only_if_20_of_its_draws_show_the_axis() -> None:
     draws = np.zeros((1, 25, 2))
     draws[0, 20:, 0] = np.nan
     draws[0, 19:, 1] = np.nan
-    ranks = recall(np.ones((1, 2)), draws).ranks
+    ranks = rank_tables(np.ones((1, 2)), draws).ranks
     assert ranks[0].tolist() == pytest.approx([1.0, np.nan], nan_ok=True)
 
 
-def test_recall_counts_per_axis_the_tables_it_ranks_and_those_outside_their_draws() -> None:
+def test_the_ranks_count_per_axis_the_tables_ranked_and_those_outside_their_draws() -> None:
     """Worked by hand, every table's draws at 1, 2, 3, 4 on both axes.
     Axis 0 ranks 0 and 1/2, and the third table lacks it.
     Axis 1 ranks 1/8 (a tie with the range's end, so inside), 1 and 3/8.
@@ -180,22 +180,22 @@ def test_recall_counts_per_axis_the_tables_it_ranks_and_those_outside_their_draw
     real = np.array([[0.0, 1.0], [2.5, 5.0], [np.nan, 2.0]])
     # five copies of each draw, since a rank needs 20 draws
     draws = np.tile(np.array([1.0, 2.0, 3.0, 4.0])[None, :, None], (3, 5, 2))
-    paired = recall(real, draws)
+    paired = rank_tables(real, draws)
     assert paired.tables.tolist() == [2, 3]
     assert paired.outside.tolist() == [1, 1]
     assert paired.mean_rank.tolist() == pytest.approx([0.25, 0.5])
 
 
-# worked by hand on one axis: the width averages (covered − α) over the levels 0.50, ..., 0.99,
-# whose mean is 0.745, and the PIT distance is the area between the ranks' distribution function
+# worked by hand on one axis: the bias is 1/2 minus the mean rank, the dispersion averages (covered − α)
+# over the levels 0.50, ..., 0.99, whose mean is 0.745, and the PIT distance is the area between the ranks' distribution function
 # and the diagonal
-WORKED_RECALLS = [
+WORKED_MEASURES = [
     pytest.param([0.5], 0.0, 0.255, 1 / 4, id='in the middle: covered at every level'),
-    pytest.param([0.0, 0.0], -0.5, -0.745, 1 / 2, id='below every draw: covered at none'),
-    pytest.param([0.0, 1.0], 0.0, -0.745, 1 / 4, id='one at each end: centered but too narrow'),
+    pytest.param([0.0, 0.0], 0.5, -0.745, 1 / 2, id='below every draw: covered at none'),
+    pytest.param([0.0, 1.0], 0.0, -0.745, 1 / 4, id='one at each end: unbiased but too narrow'),
     pytest.param(
         [1 / 8, 1 / 2, np.nan],
-        -3 / 16,
+        3 / 16,
         0.005,
         13 / 64,
         id='a rank of 1/8 is covered from 0.75 on, and an unranked table is left out',
@@ -204,13 +204,13 @@ WORKED_RECALLS = [
 ]
 
 
-@pytest.mark.parametrize(('ranks', 'center', 'width', 'pit_distance'), WORKED_RECALLS)
-def test_recall_reads_the_center_the_width_and_the_pit_distance_off_the_ranks(
-    ranks: list[float], center: float, width: float, pit_distance: float
+@pytest.mark.parametrize(('ranks', 'bias', 'dispersion', 'pit_distance'), WORKED_MEASURES)
+def test_the_bias_the_dispersion_and_the_pit_distance_are_read_off_the_ranks(
+    ranks: list[float], bias: float, dispersion: float, pit_distance: float
 ) -> None:
-    paired = Recall(ranks=np.array(ranks)[:, None])
-    assert paired.center.item() == pytest.approx(center, nan_ok=True)
-    assert paired.width.item() == pytest.approx(width, nan_ok=True)
+    paired = Ranks(ranks=np.array(ranks)[:, None])
+    assert paired.bias.item() == pytest.approx(bias, nan_ok=True)
+    assert paired.dispersion.item() == pytest.approx(dispersion, nan_ok=True)
     # BayesVet reads the ranks off a grid
     assert paired.pit_distance.item() == pytest.approx(pit_distance, abs=1e-3, nan_ok=True)
 
@@ -218,11 +218,11 @@ def test_recall_reads_the_center_the_width_and_the_pit_distance_off_the_ranks(
 EVEN = np.linspace(0, 1, 400)  # the ranks of 400 real tables among calibrated draws
 FEW = np.array([0.0, 0.2, 0.4, 0.6, 0.8, 1.0])
 
-# the tolerance is 0.10 for both, and only a negative width can fail
+# the tolerance is 0.10 for both, and only a negative dispersion can fail
 JUDGED_RANKS = [
     pytest.param(EVEN, 'pass', 'pass', id='calibrated'),
-    pytest.param(0.5 + EVEN / 2, 'fail', 'pass', id='the draws lie too low: center 0.25'),
-    pytest.param(EVEN / 2, 'fail', 'pass', id='the draws lie too high: center -0.25'),
+    pytest.param(0.5 + EVEN / 2, 'fail', 'pass', id='the draws lie too low: bias -0.25'),
+    pytest.param(EVEN / 2, 'fail', 'pass', id='the draws lie too high: bias 0.25'),
     pytest.param(np.round(EVEN), 'pass', 'fail', id='too narrow: every rank at an end'),
     pytest.param(0.4 + EVEN / 5, 'pass', 'pass', id='too wide: every rank near the middle'),
     pytest.param(FEW, 'undetermined', 'undetermined', id='6 tables'),
@@ -230,48 +230,31 @@ JUDGED_RANKS = [
 ]
 
 
-@pytest.mark.parametrize(('ranks', 'center', 'width'), JUDGED_RANKS)
-def test_the_center_and_the_width_pass_fail_or_stay_undetermined(
-    ranks: np.ndarray, center: str, width: str
+@pytest.mark.parametrize(('ranks', 'bias', 'dispersion'), JUDGED_RANKS)
+def test_the_bias_and_the_dispersion_pass_fail_or_stay_undetermined(
+    ranks: np.ndarray, bias: str, dispersion: str
 ) -> None:
     """Every table is its own source."""
-    paired = Recall(ranks=ranks[:, None])
+    paired = Ranks(ranks=ranks[:, None])
     sources = np.arange(len(ranks))
     rng = np.random.default_rng(11)
-    assert paired.judge_center(sources, rng).verdict.tolist() == [center]
-    assert paired.judge_width(sources, rng).verdict.tolist() == [width]
+    assert paired.judge_bias(sources, rng).verdict.tolist() == [bias]
+    assert paired.judge_dispersion(sources, rng).verdict.tolist() == [dispersion]
 
 
-JUDGED_SHARES = [
-    pytest.param([0.45, 0.55], 'pass', id='above the floor of 0.40'),
-    pytest.param([0.25, 0.35], 'fail', id='below the floor'),
-    pytest.param([0.0, 0.9], 'undetermined', id='the interval holds the floor'),
-    pytest.param([0.9, 1.0], 'pass', id='no gate at the top'),
+JUDGED_MEASURES = [
+    pytest.param([-0.05, 0.05], 'pass', id='within the tolerance of 0.10'),
+    pytest.param([-0.25, -0.15], 'fail', id='below the tolerance'),
+    pytest.param([-0.5, 0.4], 'undetermined', id='the interval holds the limit'),
+    pytest.param([0.4, 0.5], 'pass', id='no gate at the top'),
 ]
 
 
-@pytest.mark.parametrize(('per_table', 'verdict'), JUDGED_SHARES)
-def test_precision_passes_fails_or_stays_undetermined_at_its_floor(
+@pytest.mark.parametrize(('per_table', 'verdict'), JUDGED_MEASURES)
+def test_a_joint_measure_passes_fails_or_stays_undetermined_at_its_lower_limit(
     per_table: list[float], verdict: str
 ) -> None:
-    measured = Precision(per_table=np.tile(per_table, 10))
-    judged = measured.judge(np.arange(20), np.random.default_rng(12))
-    assert judged.verdict.tolist() == [verdict]
-
-
-JUDGED_NEARNESSES = [
-    pytest.param([0.45, 0.55], 'pass', id='below the ceiling of 0.60'),
-    pytest.param([0.65, 0.75], 'fail', id='above the ceiling'),
-    pytest.param([0.1, 1.0], 'undetermined', id='the interval holds the ceiling'),
-    pytest.param([0.0, 0.1], 'pass', id='no gate at the bottom'),
-]
-
-
-@pytest.mark.parametrize(('per_table', 'verdict'), JUDGED_NEARNESSES)
-def test_nearness_passes_fails_or_stays_undetermined_at_its_ceiling(
-    per_table: list[float], verdict: str
-) -> None:
-    measured = Nearness(per_table=np.tile(per_table, 10))
+    measured = JointMeasure(per_table=np.tile(per_table, 10))
     judged = measured.judge(np.arange(20), np.random.default_rng(12))
     assert judged.verdict.tolist() == [verdict]
 
@@ -282,9 +265,9 @@ def test_the_interval_resamples_sources_not_tables() -> None:
     in its source, n is 100, so the interval doubles.
     """
     ranks = np.repeat(np.linspace(0, 1, 100), 4)
-    paired = Recall(ranks=ranks[:, None])
-    alone = paired.judge_center(np.arange(400), np.random.default_rng(13))
-    siblings = paired.judge_center(np.repeat(np.arange(100), 4), np.random.default_rng(13))
+    paired = Ranks(ranks=ranks[:, None])
+    alone = paired.judge_bias(np.arange(400), np.random.default_rng(13))
+    siblings = paired.judge_bias(np.repeat(np.arange(100), 4), np.random.default_rng(13))
     for judged, independent in ((alone, 400), (siblings, 100)):
         half_width = 1.96 * np.sqrt(1 / 12 / independent)
         assert judged.estimate.item() == pytest.approx(0, abs=1e-9)
@@ -305,7 +288,7 @@ def test_draws_from_the_real_tables_distribution_leave_5_percent_outside_at_a_me
     """A real table is the smallest or the largest of itself and its s draws with chance 2/(s + 1),
     5 % at 39 draws.
     """
-    paired = recall(*_paired_normal(np.random.default_rng(7)))
+    paired = rank_tables(*_paired_normal(np.random.default_rng(7)))
     assert paired.outside / paired.tables == pytest.approx(0.05, abs=0.02)
     assert paired.mean_rank == pytest.approx(0.5, abs=0.03)
 
@@ -318,13 +301,13 @@ def _distance_from_middle(ranks: np.ndarray) -> float:
 def test_narrow_draws_leave_more_tables_outside_and_wide_draws_pile_the_ranks_in_the_middle() -> (
     None
 ):
-    """Recall shows both failures: draws half as wide as the real tables leave more of them outside,
+    """The ranks show both failures: draws half as wide as the real tables leave more of them outside,
     and draws twice as wide leave fewer and rank them near 1/2.
     """
     rng = np.random.default_rng(8)
-    calibrated = recall(*_paired_normal(rng))
-    narrow = recall(*_paired_normal(rng, spread=0.5))
-    wide = recall(*_paired_normal(rng, spread=2.0))
+    calibrated = rank_tables(*_paired_normal(rng))
+    narrow = rank_tables(*_paired_normal(rng, spread=0.5))
+    wide = rank_tables(*_paired_normal(rng, spread=2.0))
     assert np.all(narrow.outside > 2 * calibrated.outside)
     assert np.all(2 * wide.outside < calibrated.outside)
     assert _distance_from_middle(calibrated.ranks) == pytest.approx(0.25, abs=0.02)
@@ -335,17 +318,18 @@ def test_narrow_draws_leave_more_tables_outside_and_wide_draws_pile_the_ranks_in
 # below it (a tie counting half), and those tables by their share among themselves.
 # with 3 others coded 1/6, 1/2 and 5/6, a value between two of them codes at their midpoint
 # and reaches 1/6 on 2 neighbors, and a value beyond them all codes at 0 or 1 and reaches 1/3.
+# the fidelity is the share of draws within reach, minus 1/2.
 # the real tables lie at 2, 5, 8 and 11, with the draws 1 and 6, 3 and 12, 5 and 9, 10 and 7
 WORKED_REACHES = [
     pytest.param(
         [0, 1, 2, 3],
-        [3 / 4, 1 / 4, 1 / 2, 3 / 4],
+        [1 / 4, -1 / 4, 0, 1 / 4],
         id='own sources: the real tables reach 1/3, 1/6, 1/6, 1/3; '
         'the draws 1/3, 1/6; 1/6, 1/3; 1/6, 1/6; 1/3, 1/6',
     ),
     pytest.param(
         [0, 0, 1, 2],
-        [1 / 2, 1 / 2, 1 / 2, 3 / 4],
+        [0, 0, 0, 1 / 4],
         id='a sibling is left out: the first two tables have 2 others, coded 1/4 and 3/4, '
         'so they and their draws reach 1/2',
     ),
@@ -353,7 +337,7 @@ WORKED_REACHES = [
 
 
 @pytest.mark.parametrize(('sources', 'expected'), WORKED_REACHES)
-def test_precision_is_the_share_of_draws_within_their_real_tables_reach(
+def test_the_fidelity_is_the_share_of_draws_within_their_real_tables_reach_minus_half(
     sources: list[int], expected: list[float]
 ) -> None:
     """A table's reach is its mean distance to the 2 nearest real tables of other sources.
@@ -361,31 +345,31 @@ def test_precision_is_the_share_of_draws_within_their_real_tables_reach(
     """
     real = np.array([[2.0], [5.0], [8.0], [11.0]])
     draws = np.array([[[1.0], [6.0]], [[3.0], [12.0]], [[5.0], [9.0]], [[10.0], [7.0]]])
-    measured = precision(real, draws, np.array(sources), neighbors=2)
+    measured = measure_fidelity(real, draws, np.array(sources), neighbors=2)
     assert measured.per_table.tolist() == pytest.approx(expected)
-    assert measured.share == pytest.approx(np.mean(expected))
+    assert measured.mean == pytest.approx(np.mean(expected))
 
 
-def test_a_tables_precision_does_not_depend_on_the_other_tables_draws() -> None:
+def test_a_tables_fidelity_does_not_depend_on_the_other_tables_draws() -> None:
     """The real tables of other sources are the ruler, the same for every generator.
-    Draws ten times as wide at the last table leave every other table's precision unchanged.
+    Draws ten times as wide at the last table leave every other table's fidelity unchanged.
     """
     rng = np.random.default_rng(10)
     real = rng.standard_normal((30, 3))  # (t, p)
     draws = rng.standard_normal((30, 39, 3))  # (t, s, p)
     wider = np.concatenate([draws[:-1], 10 * draws[-1:]])
     sources = np.arange(30)
-    before = precision(real, draws, sources).per_table
-    after = precision(real, wider, sources).per_table
+    before = measure_fidelity(real, draws, sources).per_table
+    after = measure_fidelity(real, wider, sources).per_table
     assert np.array_equal(before[:-1], after[:-1])
 
 
-def test_precision_and_nearness_read_3_neighbors() -> None:
-    """The choice of #111, on the faults that the precision has to catch."""
+def test_the_diversity_and_the_fidelity_read_3_neighbors() -> None:
+    """The choice of #111, on the faults to which the fidelity has to be sensitive."""
     rng = np.random.default_rng(14)
     real = rng.standard_normal((30, 3))  # (t, p)
     draws = rng.standard_normal((30, 20, 3))  # (t, s, p)
-    for measure in (precision, nearness):
+    for measure in (measure_diversity, measure_fidelity):
         default = measure(real, draws, np.arange(30)).per_table
         assert np.array_equal(default, measure(real, draws, np.arange(30), neighbors=3).per_table)
         assert not np.array_equal(
@@ -400,12 +384,13 @@ def test_an_axis_only_one_of_two_tables_shows_costs_1_and_one_neither_shows_cost
     """
     real = np.array([[3.0], [np.nan]])
     draws = np.array([[[5.0], [np.nan]], [[np.nan], [np.nan]]])
-    measured = precision(real, draws, np.array([0, 1]), neighbors=1)
-    assert measured.per_table.tolist() == [0.75, 0.5]
+    measured = measure_fidelity(real, draws, np.array([0, 1]), neighbors=1)
+    # the shares are 3/4 and 1/2
+    assert measured.per_table.tolist() == [0.25, 0]
 
 
-def _share_at(spread: float) -> float:
-    """The precision of 39 draws per real table, `spread` times as wide as the real tables are
+def _fidelity_at(spread: float) -> float:
+    """The fidelity of 39 draws per real table, `spread` times as wide as the real tables are
     around their centers: 200 tables by 4 summaries, each table its own source.
     Every spread reads the same real tables and stretches the same draws.
     """
@@ -413,15 +398,15 @@ def _share_at(spread: float) -> float:
     centers = rng.standard_normal((200, 4))  # (t, p)
     real = centers + rng.standard_normal((200, 4))
     draws = centers[:, None] + spread * rng.standard_normal((200, 39, 4))  # (t, s, p)
-    return precision(real, draws, sources=np.arange(200)).share
+    return measure_fidelity(real, draws, sources=np.arange(200)).mean
 
 
-def test_precision_is_half_for_draws_from_the_real_tables_distribution_and_falls_as_they_widen() -> (
+def test_the_fidelity_is_0_for_draws_from_the_real_tables_distribution_and_falls_as_they_widen() -> (
     None
 ):
     """A real table and its draws are then exchangeable, so each draw is within reach with chance 1/2."""
-    calibrated, wide, wider = _share_at(1.0), _share_at(2.0), _share_at(4.0)
-    assert calibrated == pytest.approx(0.5, abs=0.06)
+    calibrated, wide, wider = _fidelity_at(1.0), _fidelity_at(2.0), _fidelity_at(4.0)
+    assert calibrated == pytest.approx(0, abs=0.06)
     assert calibrated - 0.1 > wide > wider
 
 
@@ -430,66 +415,67 @@ REAL_TABLES = arrays(np.float64, st.tuples(st.integers(2, 10), st.integers(1, 4)
 
 
 @given(real=REAL_TABLES)
-def test_draws_that_copy_their_real_table_rank_it_at_half_on_every_measure(
+def test_draws_that_copy_their_real_table_are_perfect_on_every_measure(
     real: np.ndarray,
 ) -> None:
     """Every draw ties with its real table, on each axis, on the reach and on the distance to the
-    nearest draws, and a tie counts half.
+    nearest draws, and a tie counts half. So every rank is 1/2, and the joint measures are 0.
     """
     draws = np.repeat(real[:, None], 20, axis=1)
-    ranks = recall(real, draws).ranks
+    ranks = rank_tables(real, draws).ranks
     assert np.all(ranks[~np.isnan(real)] == 0.5) and np.all(np.isnan(ranks[np.isnan(real)]))
     sources = np.arange(len(real))
-    assert np.all(precision(real, draws, sources, neighbors=1).per_table == 0.5)
-    assert np.all(nearness(real, draws, sources, neighbors=1).per_table == 0.5)
+    assert np.all(measure_fidelity(real, draws, sources, neighbors=1).per_table == 0)
+    assert np.all(measure_diversity(real, draws, sources, neighbors=1).per_table == 0)
 
 
-def test_precision_refuses_a_source_that_leaves_fewer_real_tables_than_neighbors() -> None:
+def test_the_fidelity_refuses_a_source_that_leaves_fewer_real_tables_than_neighbors() -> None:
     """The first source holds two of the three tables, so its tables have one neighbor."""
     real = np.array([[2.0], [5.0], [8.0]])
     draws = np.repeat(real[:, None], 2, axis=1)
     with pytest.raises(ValueError, match='1 real tables of other sources'):
-        precision(real, draws, np.array([0, 0, 1]), neighbors=2)
+        measure_fidelity(real, draws, np.array([0, 0, 1]), neighbors=2)
 
 
 # worked by hand on one axis: with two real tables of other sources, a value codes at 0, 1/2 or 1
 # below, between or above them, and at 1/4 or 3/4 on them. a real table's distance to its nearest
-# draws is ranked among each draw's distance to the nearest other draws.
+# draws is ranked among each draw's distance to the nearest other draws, and the diversity is
+# 1/2 minus this rank.
 # the real tables lie at 2, 5 and 8, with the draws 3, 6, 9 and 8, 9, 10 and 1, 3, 2
-WORKED_NEARNESSES = [
+WORKED_DIVERSITIES = [
     pytest.param(
         [0, 1, 2],
         1,
-        [0, 5 / 6, 1],
+        [1 / 2, -1 / 3, -1 / 2],
         id='own sources: the real tables code at 0, 1/2, 1 and lie 0, 1/4, 1/2 from a draw; '
         'the draws lie 1/2, 1/2, 1/2; 1/4, 0, 0; 1/4, 1/4, 1/4 from another',
     ),
     pytest.param(
         [0, 1, 2],
         2,
-        [0, 1, 1],
+        [1 / 2, -1 / 2, -1 / 2],
         id='2 neighbors: the real tables lie 1/4, 3/8, 5/8 from two draws; '
         'the draws lie 3/4, 1/2, 3/4; 1/4, 1/8, 1/8; 3/8, 3/8, 1/4 from two others',
     ),
     pytest.param(
         [0, 0, 1],
         1,
-        [1 / 3, 5 / 6, 1],
+        [1 / 6, -1 / 3, -1 / 2],
         id='a sibling is left out of the ruler: the first two tables have 1 other, at 8, '
         'so they code at 0; their draws code at 0, 0, 1 and 1/2, 1, 1',
     ),
 ]
 
 
-@pytest.mark.parametrize(('sources', 'neighbors', 'expected'), WORKED_NEARNESSES)
-def test_nearness_ranks_a_real_tables_nearest_draws_among_the_draws_own(
+@pytest.mark.parametrize(('sources', 'neighbors', 'expected'), WORKED_DIVERSITIES)
+def test_the_diversity_ranks_a_real_tables_nearest_draws_among_the_draws_own(
     sources: list[int], neighbors: int, expected: list[float]
 ) -> None:
     real = np.array([[2.0], [5.0], [8.0]])
     draws = np.array([[[3.0], [6.0], [9.0]], [[8.0], [9.0], [10.0]], [[1.0], [3.0], [2.0]]])
-    measured = nearness(real, draws, np.array(sources), neighbors=neighbors)
+    measured = measure_diversity(real, draws, np.array(sources), neighbors=neighbors)
     assert measured.per_table.tolist() == pytest.approx(expected)
-    assert measured.share == pytest.approx(np.mean(expected))
+    assert measured.mean == pytest.approx(np.mean(expected))
 
 
 def test_an_axis_that_a_draw_lacks_moves_it_away_and_one_the_ruler_lacks_is_left_out() -> None:
@@ -502,15 +488,15 @@ def test_an_axis_that_a_draw_lacks_moves_it_away_and_one_the_ruler_lacks_is_left
     real = np.array([[0.0, 0.0], [0.0, np.nan]])
     draws = np.zeros((2, 4, 2))
     draws[0, :, 1] = [1.0, 50.0, -50.0, np.nan]
-    measured = nearness(real, draws, np.array([0, 1]), neighbors=1)
-    # three ties count half, and the draw apart counts as farther
-    assert measured.per_table[0] == pytest.approx(3 / 8)
+    measured = measure_diversity(real, draws, np.array([0, 1]), neighbors=1)
+    # three ties count half, and the draw apart counts as farther: 1/2 - 3/8
+    assert measured.per_table[0] == pytest.approx(1 / 8)
 
 
-def test_nearness_is_half_for_exchangeable_draws_and_rises_if_they_are_crowded() -> None:
+def test_the_diversity_is_0_for_exchangeable_draws_and_negative_if_they_are_crowded() -> None:
     """200 real tables by 4 summaries, each with 80 draws from its own distribution.
     They are crowded in two ways: only the half near their center is kept, or 16 of them stand
-    for five draws each. The width does not fail these clumps, since they spread like the draws.
+    for five draws each. The dispersion does not fail these clumps, since they spread like the draws.
     """
     rng = np.random.default_rng(15)
     centers = rng.standard_normal((200, 1, 4))
@@ -521,18 +507,18 @@ def test_nearness_is_half_for_exchangeable_draws_and_rises_if_they_are_crowded()
     trimmed = np.take_along_axis(draws, central[:, :, None], axis=1)
     clumped = np.repeat(draws[:, :16], 5, axis=1) + 0.1 * rng.standard_normal((200, 80, 4))
     sources = np.arange(200)
-    assert nearness(real, draws, sources).share == pytest.approx(0.5, abs=0.06)
-    assert nearness(real, trimmed, sources).share > 0.6
-    assert nearness(real, clumped, sources).share > 0.6
-    assert 'fail' not in recall(real, clumped).judge_width(sources, rng).verdict
+    assert measure_diversity(real, draws, sources).mean == pytest.approx(0, abs=0.06)
+    assert measure_diversity(real, trimmed, sources).mean < -0.1
+    assert measure_diversity(real, clumped, sources).mean < -0.1
+    assert 'fail' not in rank_tables(real, clumped).judge_dispersion(sources, rng).verdict
 
 
-def test_nearness_refuses_fewer_other_draws_than_neighbors() -> None:
+def test_the_diversity_refuses_fewer_other_draws_than_neighbors() -> None:
     """Of 3 draws, each has 2 others."""
     real = np.array([[2.0], [5.0]])
     draws = np.zeros((2, 3, 1))
     with pytest.raises(ValueError, match='2 other draws'):
-        nearness(real, draws, np.array([0, 1]), neighbors=3)
+        measure_diversity(real, draws, np.array([0, 1]), neighbors=3)
 
 
 def _comparisons_at(a: np.ndarray, b: np.ndarray, seed: int) -> list[float]:
