@@ -1,4 +1,4 @@
-"""measures.py checks on real tables alone that recall and precision catch their faults (#111).
+"""measures.py checks on real tables alone that the realism measures catch their faults (#111).
 
 The real tables of the fitting part are split by source: one half plays the real tables, the other
 half plays the draws, so an untouched split is perfect up to chance. Known faults are then planted
@@ -8,8 +8,9 @@ Crowding is planted among the tables that show the same axes, so that it cannot 
 table, which draws at their real table's schema never lack.
 Two checks ask for no false alarm: a null that is perfect by construction, and the generator
 against its own draws, the only place where a generated table enters.
-The precision's distance and its number of neighbors are compared on the faults it has to catch.
+The fidelity's distance and its number of neighbors are compared on the faults it has to catch.
 measures.ipynb reads the report.
+The study ran under the measures' old names and signs, which measures-setup.json still holds (#113).
 
 pipeline:
 ---------
@@ -18,15 +19,15 @@ plan:
 bed: per split of the sources
 -> the draws under each fault and dose                               plant_faults
 -> each measure per axis, for all, small and large real tables       _measure_cell
--> the precision, each reach measured once per source                rank_reaches
--> the precision under each distance and number of neighbors         _compare_distances
--> the nearness, each distance measured once per source              rank_nearness
+-> the fidelity, each reach measured once per source                 measure_fidelity
+-> the fidelity under each distance and number of neighbors          _compare_distances
+-> the diversity, each distance measured once per source             measure_diversity
 check:
--> the first split's precision and nearness against fidelity's,
+-> the first split's fidelity and diversity against the module's,
    bitwise                                                           check
 crowding: per split of the tables that show the same axes
 -> the draws crowded, and crowded and widened                        select_alike, plant_crowding
--> each measure and the nearness                                     _run_crowding
+-> each measure and the diversity                                    _run_crowding
 null:
 -> the verdicts on real tables resampled from the draws              null
 draw, backup:
@@ -39,7 +40,7 @@ Run from the repository root. Every step but `report` and `smoke` needs a clean 
 and refuses a setup that differs from the plan's, its commit included:
 
     for step in plan check bed crowding null draw backup report; do
-        uv run --group registry python experiments/fidelity/measures.py $step
+        uv run --group registry python experiments/realism/measures.py $step
     done
 """
 
@@ -67,7 +68,7 @@ from candidates import AXES as POOL
 from flat import AXES, REAL, SEED, measure_draw
 from scipy import stats
 
-from tabdgp import Scm, fidelity
+from tabdgp import Scm, realism
 
 # =====================================================================================
 # the setup, fixed in #111 before the run
@@ -98,12 +99,12 @@ MOST_BACKUP_ALARMS = 5  # of the 100 runs
 LEAST_BACKUP_PASSES = 95
 
 Measure = Literal[
-    'center', 'width', 'center_small', 'center_large', 'width_small', 'width_large',
-    'pit_distance', 'shown', 'precision', 'nearness',
+    'bias', 'dispersion', 'bias_small', 'bias_large', 'dispersion_small', 'dispersion_large',
+    'pit_distance', 'shown', 'fidelity', 'diversity',
 ]  # fmt: skip
 # the measures with a value per axis, in the order of the arrays
 PER_AXIS: tuple[Measure, ...] = (
-    'center', 'width', 'center_small', 'center_large', 'width_small', 'width_large',
+    'bias', 'dispersion', 'bias_small', 'bias_large', 'dispersion_small', 'dispersion_large',
     'pit_distance', 'shown',
 )  # fmt: skip
 
@@ -119,7 +120,7 @@ class Reaction:
 @dataclass(frozen=True)
 class Fault:
     """A planted fault's doses, the measures that react and those that stay quiet
-    (the nearness is quiet if it does not rise, since a fall is harmless).
+    (the diversity is quiet if it does not fall, since a rise is harmless).
     """
 
     doses: tuple[float, ...]
@@ -131,50 +132,50 @@ class Fault:
 
 
 SHARES = (0.25, 0.5, 1.0)  # of the draws' tables
-CENTER_FALLS = Reaction('center', -1)  # draws shifted up leave the real tables low among them
-WIDTH_FALLS = Reaction('width', -1)
-PRECISION_FALLS = Reaction('precision', -1)
+BIAS_RISES = Reaction('bias', 1)  # with draws shifted up
+DISPERSION_FALLS = Reaction('dispersion', -1)
+FIDELITY_FALLS = Reaction('fidelity', -1)
 
 FAULTS: dict[str, Fault] = {
     # the draws shifted by the dose in SD
-    'off_center': Fault((0.25, 0.5, 1.0), (CENTER_FALLS,)),
+    'off_center': Fault((0.25, 0.5, 1.0), (BIAS_RISES,)),
     # this many random axes shifted by 1 SD
-    'few_off_center': Fault((1, 4, 11), (CENTER_FALLS,), ('center',), grows=False, some_axes=True),
+    'few_off_center': Fault((1, 4, 11), (BIAS_RISES,), ('bias',), grows=False, some_axes=True),
     # the draws' scores times the dose
-    'too_narrow': Fault((0.8, 0.67, 0.5), (WIDTH_FALLS,), ('center',)),
+    'too_narrow': Fault((0.8, 0.67, 0.5), (DISPERSION_FALLS,), ('bias',)),
     'too_wide': Fault(
-        (1.25, 1.5, 2.0), (PRECISION_FALLS, Reaction('width', 1)), ('center', 'nearness')
+        (1.25, 1.5, 2.0), (FIDELITY_FALLS, Reaction('dispersion', 1)), ('bias', 'diversity')
     ),
     # the axes shuffled across a share of the tables
-    'wrong_combinations': Fault(SHARES, (PRECISION_FALLS,), ('center', 'width', 'nearness')),
+    'wrong_combinations': Fault(SHARES, (FIDELITY_FALLS,), ('bias', 'dispersion', 'diversity')),
     # a share of the values missing
     'missing_axes': Fault(
         (0.02, 0.05, 0.1),
-        (PRECISION_FALLS, Reaction('shown', -1)),
-        ('center', 'width', 'nearness'),
+        (FIDELITY_FALLS, Reaction('shown', -1)),
+        ('bias', 'dispersion', 'diversity'),
     ),
     # the scores times the dose, then the axes shuffled across a share of the tables (SHARES)
-    'narrow_and_wrong': Fault((0.8, 0.67, 0.5), (WIDTH_FALLS,), ('center',)),
+    'narrow_and_wrong': Fault((0.8, 0.67, 0.5), (DISPERSION_FALLS,), ('bias',)),
     # a large real table's draws shifted up by the dose in SD, a small one's down
     'opposite_shifts': Fault(
         (0.25, 0.5, 1.0),
-        (Reaction('center_large', -1), Reaction('center_small', 1)),
-        ('center',),
+        (Reaction('bias_large', 1), Reaction('bias_small', -1)),
+        ('bias',),
     ),
 }
 # one structure removed from a share of the tables, by the faults of the axes' study
 FAULTS |= {
-    f'no_{structure}': Fault(SHARES, (Reaction('center', 0),), ('center',), some_axes=True)
+    f'no_{structure}': Fault(SHARES, (Reaction('bias', 0),), ('bias',), some_axes=True)
     for structure in STRUCTURES
 }
 # planted among the tables that show the same axes: the share of the draws kept, those nearest to
 # the other draws, and the same draws widened
 KEPT = (0.75, 0.5, 0.25)
 WIDENED = 1.25
-NEARNESS_RISES = Reaction('nearness', 1)
+DIVERSITY_FALLS = Reaction('diversity', -1)
 CROWDINGS: dict[str, Fault] = {
-    'crowded': Fault(KEPT, (NEARNESS_RISES,)),
-    'crowded_wide': Fault(KEPT, (NEARNESS_RISES,)),
+    'crowded': Fault(KEPT, (DIVERSITY_FALLS,)),
+    'crowded_wide': Fault(KEPT, (DIVERSITY_FALLS,)),
 }
 
 
@@ -187,20 +188,20 @@ def _list_cells(faults: dict[str, Fault]) -> list[tuple[str, float]]:
 
 CELLS = _list_cells(FAULTS)
 CROWDED_CELLS = _list_cells(CROWDINGS)
-# the faults on which the test bed reads the nearness
-NEARNESS_READ = ['untouched'] + [
-    name for name, fault in FAULTS.items() if 'nearness' in fault.quiet
+# the faults on which the test bed reads the diversity
+DIVERSITY_READ = ['untouched'] + [
+    name for name, fault in FAULTS.items() if 'diversity' in fault.quiet
 ]
 
 # -------------------------------------------------------------------------------------
-# the precision's distances
+# the fidelity's distances
 # -------------------------------------------------------------------------------------
 
 Distance = Literal['ranks_among', 'ranks_pooled', 'ranks_among_blocks', 'robust']
 DISTANCES: tuple[Distance, ...] = ('ranks_among', 'ranks_pooled', 'ranks_among_blocks', 'robust')
 NEIGHBORS = (3, 5, 10)
-CURRENT: tuple[Distance, int] = ('ranks_among', fidelity.NEIGHBORS)  # `fidelity.precision`'s
-# the faults that precision has to catch
+CURRENT: tuple[Distance, int] = ('ranks_among', realism.NEIGHBORS)  # the module's
+# the faults that the fidelity has to catch
 COMPARED = ('too_wide', 'wrong_combinations', 'missing_axes')
 
 
@@ -398,31 +399,31 @@ def crowd(draws: np.ndarray, sources: np.ndarray, share: float) -> np.ndarray:
 
 
 def _measure_cell(tables: Tables, split: Split, planted: Planted) -> tuple[np.ndarray, float]:
-    """Each measure per axis (measures, p) and the precision."""
+    """Each measure per axis (measures, p) and the fidelity."""
     real = tables.scores[split.real]  # (t, p)
     sources = tables.sources[split.real]
     large = tables.large[split.real]
     ranks = _rank_real(real, planted.draws)  # (t, p)
-    per_table = rank_reaches(real, planted.draws, sources)  # (t,)
+    per_table = measure_fidelity(real, planted.draws, sources)  # (t,)
     shown = np.mean(~np.isnan(planted.draws), axis=0)  # (p,)
     if planted.small_draws is not None:
         small_ranks = _rank_real(real, planted.small_draws)
         ranks = np.where(large[:, None], ranks, small_ranks)
-        small_per_table = rank_reaches(real, planted.small_draws, sources)
+        small_per_table = measure_fidelity(real, planted.small_draws, sources)
         per_table = np.where(large, per_table, small_per_table)
-    recall = fidelity.Recall(ranks=ranks)
-    small = fidelity.Recall(ranks=ranks[~large])
-    big = fidelity.Recall(ranks=ranks[large])
+    every = realism.Ranks(ranks=ranks)
+    small = realism.Ranks(ranks=ranks[~large])
+    big = realism.Ranks(ranks=ranks[large])
     per_axis = [
-        recall.center, recall.width, small.center, big.center, small.width, big.width,
-        recall.pit_distance, shown,
+        every.bias, every.dispersion, small.bias, big.bias, small.dispersion, big.dispersion,
+        every.pit_distance, shown,
     ]  # fmt: skip
-    return np.stack(per_axis), fidelity.Precision(per_table=per_table).share
+    return np.stack(per_axis), realism.JointMeasure(per_table=per_table).mean
 
 
 def _rank_real(real: np.ndarray, draws: np.ndarray) -> np.ndarray:
     """Each real table's ranks among the shared draws (t, p)."""
-    return fidelity.recall(real, _share_draws(real, draws)).ranks
+    return realism.rank_tables(real, _share_draws(real, draws)).ranks
 
 
 def _share_draws(real: np.ndarray, draws: np.ndarray) -> np.ndarray:
@@ -431,14 +432,14 @@ def _share_draws(real: np.ndarray, draws: np.ndarray) -> np.ndarray:
 
 
 # -------------------------------------------------------------------------------------
-# the precision on shared draws
+# the fidelity and the diversity on shared draws
 # -------------------------------------------------------------------------------------
 
 
-def rank_reaches(
+def measure_fidelity(
     real: np.ndarray, draws: np.ndarray, sources: np.ndarray, neighbors: int = CURRENT[1]
 ) -> np.ndarray:
-    """`fidelity.precision` per table (t,), on draws (d, p) that every real table shares."""
+    """`realism.measure_fidelity` per table (t,), on draws (d, p) that every real table shares."""
     return compare_neighbors(real, draws, sources, CURRENT[0], (neighbors,))[0]
 
 
@@ -449,7 +450,7 @@ def compare_neighbors(
     distance: Distance,
     neighbors: tuple[int, ...] = NEIGHBORS,
 ) -> np.ndarray:
-    """The precision per table for each number of neighbors (counts, t). The tables of a source
+    """The fidelity per table for each number of neighbors (counts, t). The tables of a source
     share their ruler and their draws, so the draws' reaches are measured once per source.
     """
     if distance == 'ranks_pooled':
@@ -460,18 +461,19 @@ def compare_neighbors(
         together = np.concatenate([real[own], draws])  # (own + d, p)
         apart = _measure_distances(distance, together, real[sources != source])
         for index, count in enumerate(neighbors):
-            per_table[index, own] = _rank_first(_measure_reaches(apart, count), len(own))
+            shares = _rank_first(_measure_reaches(apart, count), len(own))  # (own,)
+            per_table[index, own] = shares - 0.5
     return per_table
 
 
-def rank_nearness(
+def measure_diversity(
     real: np.ndarray,
     draws: np.ndarray,
     sources: np.ndarray,
     draw_sources: np.ndarray,
     neighbors: int = CURRENT[1],
 ) -> np.ndarray:
-    """`fidelity.nearness` per table (t,), on draws (d, p) that every real table shares.
+    """`realism.measure_diversity` per table (t,), on draws (d, p) that every real table shares.
     These draws are real tables too, so a draw's own source (d,) is left out of its neighbors,
     like a real table's, which is not among the draws.
     """
@@ -482,7 +484,8 @@ def rank_nearness(
         together = np.concatenate([real[own], draws])  # (own + d, p)
         apart = _measure_distances(CURRENT[0], together, draws, ruler=real[sources != source])
         apart[len(own) :][siblings] = np.inf
-        per_table[own] = _rank_first(_measure_reaches(apart, neighbors), len(own))
+        shares = _rank_first(_measure_reaches(apart, neighbors), len(own))  # (own,)
+        per_table[own] = 0.5 - shares
     return per_table
 
 
@@ -631,12 +634,10 @@ def _state_setup() -> dict:
         'distances': DISTANCES,
         'neighbors': NEIGHBORS,
         'gates': {
-            'tolerance': fidelity.TOLERANCE,
-            'floor': fidelity.FLOOR,
-            'ceiling': fidelity.CEILING,
-            'neighbors': fidelity.NEIGHBORS,
-            'fewest_draws': fidelity.FEWEST_DRAWS,
-            'resamplings': fidelity.RESAMPLINGS,
+            'tolerance': realism.TOLERANCE,
+            'neighbors': realism.NEIGHBORS,
+            'fewest_draws': realism.FEWEST_DRAWS,
+            'resamplings': realism.RESAMPLINGS,
         },
         'rules': {
             'share_reacting': SHARE_REACTING,
@@ -688,53 +689,55 @@ def _run_split(index: int) -> dict[str, np.ndarray]:
     tables = load_tables()
     split = split_tables(tables.sources, index)
     read = np.sum(~np.isnan(tables.scores[split.real]), axis=0) >= SUPPORT  # (p,)
-    per_axis, precision, nearness, own, distances = [], [], [], [], []
+    per_axis, fidelity, diversity, own, distances = [], [], [], [], []
     for planted in plant_faults(tables, split, read, index):
-        cell_per_axis, cell_precision = _measure_cell(tables, split, planted)
+        cell_per_axis, cell_fidelity = _measure_cell(tables, split, planted)
         per_axis.append(np.where(read, cell_per_axis, np.nan))
-        precision.append(cell_precision)
-        nearness.append(
-            _measure_nearness(tables, split, planted) if planted.fault in NEARNESS_READ else np.nan
+        fidelity.append(cell_fidelity)
+        diversity.append(
+            _average_diversity(tables, split, planted)
+            if planted.fault in DIVERSITY_READ
+            else np.nan
         )
         own.append(np.ones(len(AXES), dtype=bool) if planted.own is None else planted.own)
         if planted.fault in COMPARED or planted.fault == 'untouched':
             distances.append(_compare_distances(tables, split, planted, index))
     return {
         'per_axis': np.stack(per_axis),  # (cells, measures, p)
-        'precision': np.array(precision),  # (cells,)
-        'nearness': np.array(nearness),  # (cells,), NaN where it is not read
+        'fidelity': np.array(fidelity),  # (cells,)
+        'diversity': np.array(diversity),  # (cells,), NaN where it is not read
         'own': np.stack(own),  # (cells, p)
         'read': read,  # (p,)
         'distances': np.stack(distances),  # (compared cells, scales, distances, neighbors)
     }
 
 
-def _measure_nearness(tables: Tables, split: Split, planted: Planted) -> float:
-    """The nearness of a cell's draws, averaged over the real tables."""
+def _average_diversity(tables: Tables, split: Split, planted: Planted) -> float:
+    """The diversity of a cell's draws, averaged over the real tables."""
     draw_sources = tables.sources[split.draws]
     if planted.kept is not None:
         draw_sources = draw_sources[planted.kept]
     real, sources = tables.scores[split.real], tables.sources[split.real]
-    return float(rank_nearness(real, planted.draws, sources, draw_sources).mean())
+    return float(measure_diversity(real, planted.draws, sources, draw_sources).mean())
 
 
 def _compare_distances(tables: Tables, split: Split, planted: Planted, index: int) -> np.ndarray:
-    """The precision per scale (normal scores, values), distance and number of neighbors.
+    """The fidelity per scale (normal scores, values), distance and number of neighbors.
     Ranks are the same on both scales. The robust distance reads the values where the fault moves
     none of them, and the normal scores where the fault stretches them.
     """
     sources = tables.sources[split.real]
-    shares = np.full((2, len(DISTANCES), len(NEIGHBORS)), np.nan)
+    fidelity = np.full((2, len(DISTANCES), len(NEIGHBORS)), np.nan)
     for position, distance in enumerate(DISTANCES):
         real = tables.scores[split.real]
         if distance != 'robust' or planted.fault in ('untouched', 'too_wide'):
             per_table = compare_neighbors(real, planted.draws, sources, distance)
-            shares[0, position] = per_table.mean(axis=1)
+            fidelity[0, position] = per_table.mean(axis=1)
         if distance == 'robust' and planted.fault != 'too_wide':
             draws = _restore_values(tables, planted.draws)
             per_table = compare_neighbors(tables.values[split.real], draws, sources, distance)
-            shares[1, position] = per_table.mean(axis=1)
-    return shares
+            fidelity[1, position] = per_table.mean(axis=1)
+    return fidelity
 
 
 def _restore_values(tables: Tables, scores: np.ndarray) -> np.ndarray:
@@ -751,19 +754,19 @@ def _restore_values(tables: Tables, scores: np.ndarray) -> np.ndarray:
 
 
 def check(cells: int | None = None) -> None:
-    """Refuses a precision or a nearness on the first split that differs from fidelity's in any
+    """Refuses a fidelity or a diversity on the first split that differs from the module's in any
     bit.
     """
     positions = range(len(CELLS))[:cells]
     with ProcessPoolExecutor(WORKERS) as pool:
         differing = [cell for cell in pool.map(_check_cell, positions) if cell is not None]
     if differing:
-        raise RuntimeError(f'the shared draws give another precision or nearness at {differing}')
-    print(f'{len(positions)} cells agree with fidelity to the bit')
+        raise RuntimeError(f'the shared draws give another fidelity or diversity at {differing}')
+    print(f'{len(positions)} cells agree with the module to the bit')
 
 
 def _check_cell(position: int) -> tuple[str, float] | None:
-    """The cell, if its precision or its nearness per table differs."""
+    """The cell, if its fidelity or its diversity per table differs."""
     tables = load_tables()
     split = split_tables(tables.sources, 0)
     read = np.sum(~np.isnan(tables.scores[split.real]), axis=0) >= SUPPORT  # (p,)
@@ -772,14 +775,15 @@ def _check_cell(position: int) -> tuple[str, float] | None:
     for draws in (planted.draws, planted.small_draws):
         if draws is None:
             continue
-        measured = fidelity.precision(real, _share_draws(real, draws), sources).per_table
-        if not np.array_equal(measured, rank_reaches(real, draws, sources)):
+        measured = realism.measure_fidelity(real, _share_draws(real, draws), sources).per_table
+        if not np.array_equal(measured, measure_fidelity(real, draws, sources)):
             return CELLS[position]
-    if planted.fault in NEARNESS_READ:
-        measured = fidelity.nearness(real, _share_draws(real, planted.draws), sources).per_table
-        # fidelity takes every draw as its own source
+    if planted.fault in DIVERSITY_READ:
+        shared = _share_draws(real, planted.draws)
+        measured = realism.measure_diversity(real, shared, sources).per_table
+        # the module takes every draw as its own source
         alone = np.arange(len(planted.draws))
-        if not np.array_equal(measured, rank_nearness(real, planted.draws, sources, alone)):
+        if not np.array_equal(measured, measure_diversity(real, planted.draws, sources, alone)):
             return CELLS[position]
     return None
 
@@ -798,16 +802,16 @@ def _run_crowding(index: int) -> dict[str, np.ndarray]:
     """One split's measures per cell of CROWDED_CELLS."""
     tables = select_alike(load_tables())
     split = split_tables(tables.sources, index)
-    per_axis, precision, nearness = [], [], []
+    per_axis, fidelity, diversity = [], [], []
     for planted in plant_crowding(tables, split):
-        cell_per_axis, cell_precision = _measure_cell(tables, split, planted)
+        cell_per_axis, cell_fidelity = _measure_cell(tables, split, planted)
         per_axis.append(cell_per_axis)
-        precision.append(cell_precision)
-        nearness.append(_measure_nearness(tables, split, planted))
+        fidelity.append(cell_fidelity)
+        diversity.append(_average_diversity(tables, split, planted))
     return {
         'per_axis': np.stack(per_axis),  # (cells, measures, p)
-        'precision': np.array(precision),  # (cells,)
-        'nearness': np.array(nearness),  # (cells,)
+        'fidelity': np.array(fidelity),  # (cells,)
+        'diversity': np.array(diversity),  # (cells,)
     }
 
 
@@ -826,7 +830,7 @@ def null(runs_of_null: int, runs: Path) -> None:
 
 
 def _run_null(index: int) -> np.ndarray:
-    """One run's verdicts on the center and the width (2, p)."""
+    """One run's verdicts on the bias and the dispersion (2, p)."""
     ranks, sources = _rank_population()
     rng = np.random.default_rng([NULL_SEED, index])
     names = np.unique(sources)
@@ -834,8 +838,8 @@ def _run_null(index: int) -> np.ndarray:
     drawn = rng.choice(names, size=len(names))
     rows = [np.flatnonzero(sources == name) for name in drawn]
     labels = np.repeat(np.arange(len(drawn)), [len(own) for own in rows])
-    recall = fidelity.Recall(ranks=ranks[np.concatenate(rows)])
-    return _judge_recall(recall, labels, rng)
+    paired = realism.Ranks(ranks=ranks[np.concatenate(rows)])
+    return _judge_ranks(paired, labels, rng)
 
 
 @cache
@@ -845,15 +849,15 @@ def _rank_population() -> tuple[np.ndarray, np.ndarray]:
     return _rank_real(tables.scores, tables.scores), tables.sources
 
 
-def _judge_recall(
-    recall: fidelity.Recall, sources: np.ndarray, rng: np.random.Generator
+def _judge_ranks(
+    paired: realism.Ranks, sources: np.ndarray, rng: np.random.Generator
 ) -> np.ndarray:
-    """The verdicts on the center and the width (2, p), '' on an axis that is not read."""
+    """The verdicts on the bias and the dispersion (2, p), '' on an axis that is not read."""
     verdicts = [
-        recall.judge_center(sources, rng).verdict,
-        recall.judge_width(sources, rng).verdict,
+        paired.judge_bias(sources, rng).verdict,
+        paired.judge_dispersion(sources, rng).verdict,
     ]
-    return np.where(recall.tables >= SUPPORT, np.stack(verdicts), '')
+    return np.where(paired.tables >= SUPPORT, np.stack(verdicts), '')
 
 
 # =====================================================================================
@@ -898,7 +902,7 @@ def backup(runs_of_backup: int, runs: Path) -> None:
 
 
 def _run_backup(task: tuple[int, Path]) -> dict[str, np.ndarray]:
-    """One run's verdicts, its precision and its nearness."""
+    """One run's verdicts, its fidelity and its diversity."""
     index, runs = task
     default = np.load(runs / 'backup-default.npy')  # (t, s, p)
     independent = np.load(runs / 'backup-independent.npy')  # (t, s, p)
@@ -907,20 +911,20 @@ def _run_backup(task: tuple[int, Path]) -> dict[str, np.ndarray]:
     real = default[:, index]  # (t, p)
     others = np.delete(default, index, axis=1)  # (t, s - 1, p)
     faulted = np.delete(independent, index, axis=1)  # (t, s - 1, p)
-    precision = fidelity.precision(real, others, sources).judge(sources, rng)
-    default_verdicts = _judge_recall(fidelity.recall(real, others), sources, rng)
-    independent_verdicts = _judge_recall(fidelity.recall(real, faulted), sources, rng)
-    # a shifted axis raises the nearness too
-    centered = default_verdicts[0] != 'fail'  # (p,)
-    nearness = fidelity.nearness(real[:, centered], others[:, :, centered], sources)
-    judged = nearness.judge(sources, rng)
+    fidelity = realism.measure_fidelity(real, others, sources).judge(sources, rng)
+    default_verdicts = _judge_ranks(realism.rank_tables(real, others), sources, rng)
+    independent_verdicts = _judge_ranks(realism.rank_tables(real, faulted), sources, rng)
+    # a shifted axis lowers the diversity too
+    unbiased = default_verdicts[0] != 'fail'  # (p,)
+    measured = realism.measure_diversity(real[:, unbiased], others[:, :, unbiased], sources)
+    diversity = measured.judge(sources, rng)
     return {
         'default': default_verdicts,
         'independent': independent_verdicts,
-        'precision': np.array([precision.estimate[0], precision.low[0], precision.high[0]]),
-        'precision_verdict': precision.verdict,
-        'nearness': np.array([judged.estimate[0], judged.low[0], judged.high[0]]),
-        'nearness_verdict': judged.verdict,
+        'fidelity': np.array([fidelity.estimate[0], fidelity.low[0], fidelity.high[0]]),
+        'fidelity_verdict': fidelity.verdict,
+        'diversity': np.array([diversity.estimate[0], diversity.low[0], diversity.high[0]]),
+        'diversity_verdict': diversity.verdict,
     }
 
 
@@ -961,7 +965,7 @@ def judge_rules(arrays: dict[str, np.ndarray]) -> list[dict]:
 
 
 def judge_crowding(arrays: dict[str, np.ndarray]) -> list[dict]:
-    """Rules 2 and 3 on the nearness of crowded draws."""
+    """Rules 2 and 3 on the diversity of crowded draws."""
     return _judge_faults(arrays, CROWDINGS, CROWDED_CELLS)
 
 
@@ -980,18 +984,18 @@ def _judge_faults(
             )
             for dose, change in zip(fault.doses, _average(changes, axis=0)):
                 record = _record('quiet', name, dose, measure, 'quiet')
-                # a fall of the nearness is harmless
-                moved = change if measure == 'nearness' else abs(change)
+                # a rise of the diversity is harmless
+                moved = -change if measure == 'diversity' else abs(change)
                 records += [record('change', change), record('passes', moved < QUIET)]
     return records
 
 
 def _judge_untouched(arrays: dict[str, np.ndarray]) -> list[dict]:
-    """The untouched split lies within one SD over the splits of its ideal."""
+    """The untouched split lies within one SD over the splits of 0."""
     records = []
-    for measure, ideal in (('center', 0.0), ('width', 0.0), ('precision', 0.5)):
-        if measure == 'precision':
-            values = arrays['precision'][:, 0]  # (splits,)
+    for measure in ('bias', 'dispersion', 'fidelity'):
+        if measure == 'fidelity':
+            values = arrays['fidelity'][:, 0]  # (splits,)
         else:
             per_axis = arrays['per_axis'][:, 0, PER_AXIS.index(measure)]  # (splits, p)
             values = np.nanmean(per_axis, axis=1)  # (splits,)
@@ -1000,7 +1004,7 @@ def _judge_untouched(arrays: dict[str, np.ndarray]) -> list[dict]:
         records += [
             record('mean', mean),
             record('sd', spread),
-            record('passes', abs(mean - ideal) <= spread),
+            record('passes', abs(mean) <= spread),
         ]
     return records
 
@@ -1042,7 +1046,7 @@ def _average_changes(
     arrays: dict[str, np.ndarray], cells: list[int], measure: str, axes: str, absolute: bool = False
 ) -> np.ndarray:
     """The change against the same split untouched, averaged over the axes (splits, doses)."""
-    if measure in ('precision', 'nearness'):
+    if measure in ('fidelity', 'diversity'):
         return arrays[measure][:, cells] - arrays[measure][:, :1]
     changes = _measure_changes(arrays, cells, measure)  # (splits, doses, p)
     if axes == 'own':
@@ -1077,11 +1081,11 @@ def _report_axes(arrays: dict[str, np.ndarray]) -> list[dict]:
             records += [_record('level', fault, dose, measure, 'all')('mean', overall)]
             for axis, value in zip(AXES, means[cell, position]):
                 records += [_record('axis', fault, dose, measure, axis)('mean', value)]
-        precision = arrays['precision'][:, cell].mean()
-        records += [_record('level', fault, dose, 'precision', 'all')('mean', precision)]
-        if fault in NEARNESS_READ:
-            nearness = arrays['nearness'][:, cell].mean()
-            records += [_record('level', fault, dose, 'nearness', 'all')('mean', nearness)]
+        fidelity = arrays['fidelity'][:, cell].mean()
+        records += [_record('level', fault, dose, 'fidelity', 'all')('mean', fidelity)]
+        if fault in DIVERSITY_READ:
+            diversity = arrays['diversity'][:, cell].mean()
+            records += [_record('level', fault, dose, 'diversity', 'all')('mean', diversity)]
     for axis, share in zip(AXES, arrays['read'].mean(axis=0)):
         records += [_record('axis', 'untouched', 0.0, 'read', axis)('share', share)]
     return records
@@ -1090,7 +1094,7 @@ def _report_axes(arrays: dict[str, np.ndarray]) -> list[dict]:
 def _report_crowding(arrays: dict[str, np.ndarray]) -> list[dict]:
     """Each measure's level under crowding, and its change against the same split untouched."""
     records = []
-    for measure in ('center', 'width', 'nearness', 'precision'):
+    for measure in ('bias', 'dispersion', 'diversity', 'fidelity'):
         levels = arrays.get(measure)  # (splits, cells)
         if levels is None:
             levels = _average(arrays['per_axis'][:, :, PER_AXIS.index(measure)], axis=2)
@@ -1106,13 +1110,13 @@ def _report_crowding(arrays: dict[str, np.ndarray]) -> list[dict]:
 
 
 # -------------------------------------------------------------------------------------
-# the precision's distances
+# the fidelity's distances
 # -------------------------------------------------------------------------------------
 
 
 def report_distances(distances: np.ndarray) -> list[dict]:
     """Per distance and number of neighbors, the mean change per SD over the splits at the largest
-    dose of each fault that precision has to catch, and whether it beats the current one on all.
+    dose of each fault that the fidelity has to catch, and whether it beats the current one on all.
     """
     cells = [cell for cell in CELLS if cell[0] == 'untouched' or cell[0] in COMPARED]
     sharpness = {}
@@ -1123,8 +1127,8 @@ def report_distances(distances: np.ndarray) -> list[dict]:
             for fault in COMPARED:
                 scale = 1 if distance == 'robust' and fault != 'too_wide' else 0
                 largest = cells.index((fault, FAULTS[fault].doses[-1]))
-                shares = distances[:, :, scale, position, index]  # (splits, cells)
-                falls = shares[:, 0] - shares[:, largest]  # (splits,)
+                fidelity = distances[:, :, scale, position, index]  # (splits, cells)
+                falls = fidelity[:, 0] - fidelity[:, largest]  # (splits,)
                 per_fault += [falls.mean() / falls.std(ddof=1)]
                 record = _record('distance', fault, cells[largest][1], f'{distance}_{count}', 'all')
                 records += [record('change', -falls.mean()), record('fall_per_sd', per_fault[-1])]
@@ -1144,7 +1148,7 @@ def report_distances(distances: np.ndarray) -> list[dict]:
 def _count_verdicts(verdicts: np.ndarray, check: str, fault: str) -> list[dict]:
     """The share of runs (runs, 2, p) with a failing axis, and the mean axes per verdict."""
     records = []
-    for position, measure in enumerate(['center', 'width']):
+    for position, measure in enumerate(['bias', 'dispersion']):
         judged = verdicts[:, position]  # (runs, p)
         record = _record(check, fault, 0.0, measure, 'all')
         records += [record('runs_failing', np.any(judged == 'fail', axis=1).mean())]
@@ -1156,7 +1160,7 @@ def _count_verdicts(verdicts: np.ndarray, check: str, fault: str) -> list[dict]:
 def _report_null(verdicts: np.ndarray) -> list[dict]:
     """Rule 5: any axis fails in at most 5 % of the runs."""
     records = _count_verdicts(verdicts, 'perfect', 'untouched')
-    for position, measure in enumerate(['center', 'width']):
+    for position, measure in enumerate(['bias', 'dispersion']):
         alarms = np.any(verdicts[:, position] == 'fail', axis=1).mean()
         record = _record('perfect', 'untouched', 0.0, measure, 'all')
         records += [record('passes', alarms <= MOST_NULL_ALARMS)]
@@ -1167,21 +1171,21 @@ def _report_backup(arrays: dict[str, np.ndarray]) -> list[dict]:
     """The generator passes against its own draws, and fails without relations."""
     records = _count_verdicts(arrays['default'], 'backup', 'untouched')
     records += _count_verdicts(arrays['independent'], 'backup', 'independent')
-    for position, measure in enumerate(['center', 'width']):
+    for position, measure in enumerate(['bias', 'dispersion']):
         alarms = np.any(arrays['default'][:, position] == 'fail', axis=1).sum()
         record = _record('backup', 'untouched', 0.0, measure, 'all')
         records += [record('passes', alarms <= MOST_BACKUP_ALARMS)]
-    passing = np.sum(arrays['precision_verdict'] == 'pass')
-    record = _record('backup', 'untouched', 0.0, 'precision', 'all')
+    passing = np.sum(arrays['fidelity_verdict'] == 'pass')
+    record = _record('backup', 'untouched', 0.0, 'fidelity', 'all')
     records += [
-        record('mean', arrays['precision'][:, 0].mean()),
+        record('mean', arrays['fidelity'][:, 0].mean()),
         record('runs_passing', passing),
         record('passes', passing >= LEAST_BACKUP_PASSES),
     ]
-    records += report_backup_nearness(arrays['nearness'][:, 0], arrays['nearness_verdict'][:, 0])
+    records += report_backup_diversity(arrays['diversity'][:, 0], arrays['diversity_verdict'][:, 0])
     relations = np.array([find_fault(POOL[axis]) == 'shuffled_covariates' for axis in AXES])
     caught = np.any(arrays['independent'][:, 0, relations] == 'fail', axis=1).sum()
-    record = _record('backup', 'independent', 0.0, 'center', 'relations')
+    record = _record('backup', 'independent', 0.0, 'bias', 'relations')
     records += [
         record('runs_failing', caught),
         record('passes', caught >= LEAST_BACKUP_PASSES),
@@ -1189,17 +1193,17 @@ def _report_backup(arrays: dict[str, np.ndarray]) -> list[dict]:
     return records
 
 
-def report_backup_nearness(estimates: np.ndarray, verdicts: np.ndarray) -> list[dict]:
-    """The nearness (runs,) passes in nearly every run, and its mean lies within one SD of 0.5."""
+def report_backup_diversity(estimates: np.ndarray, verdicts: np.ndarray) -> list[dict]:
+    """The diversity (runs,) passes in nearly every run, and its mean lies within one SD of 0."""
     passing = np.sum(verdicts == 'pass')
-    record = _record('backup', 'untouched', 0.0, 'nearness', 'all')
+    record = _record('backup', 'untouched', 0.0, 'diversity', 'all')
     records = [record('runs_passing', passing), record('passes', passing >= LEAST_BACKUP_PASSES)]
     mean, spread = estimates.mean(), estimates.std(ddof=1)
-    record = _record('perfect_value', 'untouched', 0.0, 'nearness', 'all')
+    record = _record('perfect_value', 'untouched', 0.0, 'diversity', 'all')
     records += [
         record('mean', mean),
         record('sd', spread),
-        record('passes', abs(mean - 0.5) <= spread),
+        record('passes', abs(mean) <= spread),
     ]
     return records
 
