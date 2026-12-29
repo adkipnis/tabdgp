@@ -1,4 +1,4 @@
-"""fidelity.py defines how two samples of summary vectors are compared.
+"""realism.py defines how two samples of summary vectors are compared.
 
 A sample is an array (s datasets with p summary statistics).
 The two-sample tests score each axis on its pooled ranks.
@@ -6,6 +6,9 @@ The classifier two-sample test (C2ST) and distances test their statistic against
 permutation null.
 Paired draws (s draws at the schema of each of t real tables) are compared with their own real table.
 A table's reach is measured on ranks among the real tables of other sources.
+Four measures read the paired draws: the bias and the dispersion per axis, the diversity and the
+fidelity over all axes at once.
+Each is 0 if the draws are as good as the real table itself, and one tolerance judges them all.
 
 pipeline:
 ---------
@@ -15,14 +18,14 @@ two samples, (s, p) each
 -> the share of one sample inside the other's band                    containment
 
 real tables (t, p) and their paired draws (t, s, p)
--> each real table's rank among its draws, per axis                   recall, _rank_paired
+-> each real table's rank among its draws, per axis                   rank_tables, _rank_paired
 -> each table's reach, each axis ranked among the real tables
-   of other sources                                                   precision, _measure_reach
--> the share of the draws within their real table's reach             _rank_paired
+   of other sources                                                   _measure_reach
+-> the share of the draws within their real table's reach             measure_fidelity
 -> each real table's distance to its nearest draws, ranked among
-   each draw's distance to its nearest other draws                    nearness, _rank_paired
--> the center, the width, the nearness and the precision, each with
-   an interval over resampled sources and a verdict                   Judgment, _judge
+   each draw's distance to its nearest other draws                    measure_diversity
+-> the bias, the dispersion, the diversity and the fidelity, each
+   with an interval over resampled sources and a verdict              Judgment, _judge
 """
 
 from __future__ import annotations
@@ -37,10 +40,10 @@ from pydantic.dataclasses import dataclass as pydantic_dataclass
 
 # a rank among fewer draws reads as too narrow
 FEWEST_DRAWS = 20
-TOLERANCE = 0.10  # of the center, and of a width that is too narrow
-FLOOR = 0.40  # of the precision, about that of draws twice as wide as the real tables
-CEILING = 0.60  # of the nearness, about that of draws cut to the 75 % nearest to each other
-NEIGHBORS = 3  # that the precision and the nearness read
+# the most that a measure may lie from 0. the fidelity of draws twice as wide as the real tables
+# lies about there, and so does the diversity of draws cut to the 75 % nearest to each other
+TOLERANCE = 0.10
+NEIGHBORS = 3  # that the diversity and the fidelity read
 RESAMPLINGS = 4000
 
 Verdict = Literal['pass', 'fail', 'undetermined']
@@ -60,8 +63,8 @@ class Containment:
 
 @pydantic_dataclass(frozen=True, config=ConfigDict(arbitrary_types_allowed=True))
 class Judgment:
-    """A measure on each axis (the nearness and the precision are a single one each), its 95 %
-    interval over resampled sources and its verdict.
+    """A measure on each axis (a joint measure counts as one axis), its 95 % interval over
+    resampled sources and its verdict.
     """
 
     estimate: np.ndarray  # (p,)
@@ -71,7 +74,7 @@ class Judgment:
 
 
 @pydantic_dataclass(frozen=True, config=ConfigDict(arbitrary_types_allowed=True))
-class Recall:
+class Ranks:
     """Each real table's rank among its paired draws, per axis."""
 
     ranks: np.ndarray  # (t, p), NaN where a table is not ranked on an axis
@@ -93,12 +96,14 @@ class Recall:
             return np.nansum(self.ranks, axis=0) / self.tables  # (p,)
 
     @property
-    def center(self) -> np.ndarray:
-        """The mean rank minus 1/2 on each axis, 0 if the draws are centered on the real tables."""
-        return self.mean_rank - 0.5  # (p,)
+    def bias(self) -> np.ndarray:
+        """1/2 minus the mean rank on each axis
+        (negative if the draws are too low, positive if they are too high).
+        """
+        return 0.5 - self.mean_rank  # (p,)
 
     @property
-    def width(self) -> np.ndarray:
+    def dispersion(self) -> np.ndarray:
         """The ranks' coverage error on each axis
         (negative if the draws are too narrow, positive if they are too wide).
         """
@@ -118,54 +123,34 @@ class Recall:
                 measured[axis] = distance.item()
         return measured  # (p,)
 
-    def judge_center(self, sources: np.ndarray, rng: np.random.Generator) -> Judgment:
-        """The center passes within the tolerance on both sides."""
-        return _judge(self.ranks - 0.5, sources, rng, lower=-TOLERANCE, upper=TOLERANCE)
+    def judge_bias(self, sources: np.ndarray, rng: np.random.Generator) -> Judgment:
+        """The bias passes within the tolerance on both sides."""
+        return _judge(0.5 - self.ranks, sources, rng, lower=-TOLERANCE, upper=TOLERANCE)
 
-    def judge_width(self, sources: np.ndarray, rng: np.random.Generator) -> Judgment:
-        """The width fails only draws that are too narrow.
-        Read it only where the center does not fail, since a large shift looks too narrow.
+    def judge_dispersion(self, sources: np.ndarray, rng: np.random.Generator) -> Judgment:
+        """The dispersion fails only draws that are too narrow.
+        Read it only where the bias does not fail, since a large shift looks too narrow.
         """
-        # the width is the mean of its value on each table alone
+        # the dispersion is the mean of its value on each table alone
         per_table = correctness.coverage_error(self.ranks.reshape(1, -1))
         per_table = per_table.reshape(self.ranks.shape)  # (t, p)
         return _judge(per_table, sources, rng, lower=-TOLERANCE)
 
 
 @pydantic_dataclass(frozen=True, config=ConfigDict(arbitrary_types_allowed=True))
-class Precision:
-    """The share of each real table's draws within its reach (a tied draw counts half)."""
+class JointMeasure:
+    """The diversity or the fidelity of each real table's draws, over all axes at once."""
 
-    per_table: np.ndarray  # (t,)
+    per_table: np.ndarray  # (t,), from -1/2 to 1/2
 
     @property
-    def share(self) -> float:
-        """The share of all draws within their real table's reach."""
+    def mean(self) -> float:
+        """The mean over the real tables, about 0 if their draws are as good as they are."""
         return float(self.per_table.mean())
 
     def judge(self, sources: np.ndarray, rng: np.random.Generator) -> Judgment:
-        """The precision passes above its floor."""
-        return _judge(self.per_table[:, None], sources, rng, lower=FLOOR)
-
-
-@pydantic_dataclass(frozen=True, config=ConfigDict(arbitrary_types_allowed=True))
-class Nearness:
-    """The share of each real table's draws that lie at least as near to the other draws
-    as the real table does (a tied draw counts half).
-    """
-
-    per_table: np.ndarray  # (t,)
-
-    @property
-    def share(self) -> float:
-        """The share over all draws, about 1/2 if the draws are not crowded."""
-        return float(self.per_table.mean())
-
-    def judge(self, sources: np.ndarray, rng: np.random.Generator) -> Judgment:
-        """The nearness passes below its ceiling.
-        Measure it only on the axes whose center does not fail, since a shift raises it too.
-        """
-        return _judge(self.per_table[:, None], sources, rng, upper=CEILING)
+        """The measure fails only below the tolerance."""
+        return _judge(self.per_table[:, None], sources, rng, lower=-TOLERANCE)
 
 
 def _judge(
@@ -300,7 +285,7 @@ def containment(
     sample: np.ndarray, reference: np.ndarray, band: tuple[float, float] = (1, 99)
 ) -> Containment:
     """The share of `sample`'s rows inside `reference`'s percentile `band` per axis.
-    It compares two unpaired samples (paired draws are read by `recall` and `precision`).
+    It compares two unpaired samples (paired draws are read by `rank_tables` and the joint measures).
     """
     ranks, labels = _rank_pooled(sample, reference)
     sample_ranks = ranks[labels == 0]  # (s, p)
@@ -314,18 +299,18 @@ def containment(
 
 
 # -------------------------------------------------------------------------------------
-# the recall on paired draws
+# the ranks among paired draws
 # -------------------------------------------------------------------------------------
 
 
-def recall(real: np.ndarray, draws: np.ndarray) -> Recall:
+def rank_tables(real: np.ndarray, draws: np.ndarray) -> Ranks:
     """Ranks each real table (t, p) among its own draws (t, s, p), per axis,
     if at least `FEWEST_DRAWS` of them show the axis.
     """
     ranks = _rank_paired(real, draws)  # (t, p)
     shown = np.sum(~np.isnan(draws), axis=1)  # (t, p)
     ranks[shown < FEWEST_DRAWS] = np.nan
-    return Recall(ranks=ranks)
+    return Ranks(ranks=ranks)
 
 
 def _rank_paired(real: np.ndarray, draws: np.ndarray) -> np.ndarray:
@@ -343,15 +328,16 @@ def _rank_paired(real: np.ndarray, draws: np.ndarray) -> np.ndarray:
 
 
 # -------------------------------------------------------------------------------------
-# the precision on paired draws
+# the fidelity of paired draws
 # -------------------------------------------------------------------------------------
 
 
-def precision(
+def measure_fidelity(
     real: np.ndarray, draws: np.ndarray, sources: np.ndarray, neighbors: int = NEIGHBORS
-) -> Precision:
-    """The share of the draws (t, s, p) that lie at least as near to the real tables (t, p)
-    as their own real table does. A table's own source (t,) is left out of its neighbors.
+) -> JointMeasure:
+    """The share of the draws (t, s, p) that lie at least as near to the real tables (t, p) as
+    their own real table does, minus 1/2 (negative if the draws lie too far from them).
+    A table's own source (t,) is left out of its neighbors.
     """
     t, s, _ = draws.shape
     # the tables of the largest source have the fewest neighbors
@@ -370,8 +356,8 @@ def precision(
         pair = np.concatenate([real[[table]], draws[table]])  # (1 + s, p)
         reaches[table] = _measure_reach(pair, others, neighbors)
     # a draw within reach lies below its real table on the reach, read as a single axis
-    per_table = _rank_paired(reaches[:, :1], reaches[:, 1:, None])[:, 0]
-    return Precision(per_table=per_table)
+    shares = _rank_paired(reaches[:, :1], reaches[:, 1:, None])[:, 0]  # (t,)
+    return JointMeasure(per_table=shares - 0.5)
 
 
 def _measure_reach(tables: np.ndarray, others: np.ndarray, neighbors: int) -> np.ndarray:
@@ -400,16 +386,17 @@ def _measure_distances(tables: np.ndarray, others: np.ndarray, ruler: np.ndarray
 
 
 # -------------------------------------------------------------------------------------
-# the nearness on paired draws
+# the diversity of paired draws
 # -------------------------------------------------------------------------------------
 
 
-def nearness(
+def measure_diversity(
     real: np.ndarray, draws: np.ndarray, sources: np.ndarray, neighbors: int = NEIGHBORS
-) -> Nearness:
-    """The share of the draws (t, s, p) that lie at least as near to their nearest other draws
-    as their own real table (t, p) does to its nearest draws.
+) -> JointMeasure:
+    """1/2 minus the share of the draws (t, s, p) that lie at least as near to their nearest
+    other draws as their own real table (t, p) does (negative if the draws are crowded).
     Each axis is ranked among the real tables of other sources (t,).
+    Measure it only on the axes whose bias does not fail, since a shift lowers it too.
     """
     t, s, _ = draws.shape
     if s - 1 < neighbors:
@@ -423,5 +410,5 @@ def nearness(
         # a draw is not its own neighbor
         apart[1 + np.arange(s), np.arange(s)] = np.inf
         reaches[table] = np.sort(apart, axis=1)[:, :neighbors].mean(axis=1)
-    per_table = _rank_paired(reaches[:, :1], reaches[:, 1:, None])[:, 0]
-    return Nearness(per_table=per_table)
+    shares = _rank_paired(reaches[:, :1], reaches[:, 1:, None])[:, 0]  # (t,)
+    return JointMeasure(per_table=0.5 - shares)
