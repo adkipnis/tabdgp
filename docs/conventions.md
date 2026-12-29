@@ -300,8 +300,8 @@ Markdown meets the same bar as code: simple, read top to bottom.
   spelled out at first use.
 - **Scope:** only what the figures and the decision need; implementation details, fixed bugs and
   caveats that leave the result unchanged belong in the code or the issue.
-- **Sentences:** short and plain, one per line, `<br>` between them in a paragraph.
-- **Bullets:** a bold label and one fact; a second fact is a second bullet, never a `<br>`.
+- **Sentences:** short and plain, one per line of the source, without a `<br>` between them.
+- **Bullets:** a bold label and one fact; a second fact is a second bullet.
 - **Summaries:** a result's verdict and its reason, without the numbers its table or figure
   shows, which the conclusion's table carries.
 <!-- end of shared conventions -->
