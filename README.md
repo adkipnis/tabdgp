@@ -33,7 +33,7 @@ generated it.
 - **Reproducibility:** a dataset is a pure function of its key (a seed and an index) and the
   hyperprior.
 - **Checked against real tables:** slow tests compare `Scm.flat()`'s draws with real flat tables,
-  as [consistency checks with a list of known gaps](https://github.com/adkipnis/tabdgp/blob/main/docs/fidelity.md).
+  as [consistency checks with a list of known gaps](https://github.com/adkipnis/tabdgp/blob/main/docs/realism.md).
 
 ## Install
 
@@ -103,7 +103,7 @@ books      0.30
 - **Quirk axes:** group confounding, rare levels, ties, bounds, near dependence and more.
 - **A fitted hyperprior:** the grouped preset fitted to
   [MixedBench](https://github.com/adkipnis/mixedbench)'s real tables, and any preset to a batch of
-  datasets, scored by `tabdgp.fidelity` (`tabdgp[fidelity]`).
+  datasets, scored by `tabdgp.realism` (`tabdgp[realism]`).
 - **Time and treatment:** within-group time and a binary treatment.
 
 ## Contributing

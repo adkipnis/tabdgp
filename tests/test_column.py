@@ -334,7 +334,7 @@ def test_a_balanced_factors_sizes_differ_by_at_most_one_and_record_no_size_alpha
 
 
 def test_an_unbalanced_factor_records_its_size_alpha() -> None:
-    """The concentration shapes the sizes, so the fidelity checks read it off the column;
+    """The concentration shapes the sizes, so the realism checks read it off the column;
     each factor draws its own, and a point override gives all one.
     """
     drawn = _assign(0, factors=3, nested_share=0, balanced_share=0)
