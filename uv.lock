@@ -2540,7 +2540,7 @@ dependencies = [
 ]
 
 [package.optional-dependencies]
-fidelity = [
+realism = [
     { name = "bayesvet" },
 ]
 
@@ -2550,7 +2550,7 @@ dev = [
     { name = "ipykernel" },
     { name = "pytest" },
     { name = "ruff" },
-    { name = "tabdgp", extra = ["fidelity"] },
+    { name = "tabdgp", extra = ["realism"] },
 ]
 experiments = [
     { name = "matplotlib" },
@@ -2566,12 +2566,12 @@ tabicl = [
 
 [package.metadata]
 requires-dist = [
-    { name = "bayesvet", marker = "extra == 'fidelity'", specifier = ">=0.7" },
+    { name = "bayesvet", marker = "extra == 'realism'", specifier = ">=0.7" },
     { name = "numpy", specifier = ">=2.3,<3" },
     { name = "pandas", specifier = ">=2.3,<4" },
     { name = "pydantic", specifier = ">=2.12,<3" },
 ]
-provides-extras = ["fidelity"]
+provides-extras = ["realism"]
 
 [package.metadata.requires-dev]
 dev = [
@@ -2579,7 +2579,7 @@ dev = [
     { name = "ipykernel" },
     { name = "pytest" },
     { name = "ruff" },
-    { name = "tabdgp", extras = ["fidelity"] },
+    { name = "tabdgp", extras = ["realism"] },
 ]
 experiments = [{ name = "matplotlib", specifier = ">=3.11.2" }]
 registry = [

@@ -27,7 +27,7 @@ Repository = "https://github.com/adkipnis/tabdgp"
 Issues = "https://github.com/adkipnis/tabdgp/issues"
 
 [project.optional-dependencies]
-fidelity = [
+realism = [
     "bayesvet>=0.7",
 ]
 
@@ -37,7 +37,7 @@ dev = [
     "hypothesis",
     "ruff",
     "ipykernel",
-    "tabdgp[fidelity]",
+    "tabdgp[realism]",
 ]
 experiments = [
     "matplotlib>=3.11.2",
@@ -47,7 +47,7 @@ registry = [
     "openml==0.15.2",  # TabArena v0.1's tables (OpenML suite 457), never imported by src/
 ]
 tabicl = [
-    "tabicl==2.2.0",  # its prior as an arm of experiments/fidelity, never imported by src/
+    "tabicl==2.2.0",  # its prior as an arm of experiments/realism, never imported by src/
     "xgboost",  # which tabicl's prior imports without declaring it
 ]
 
