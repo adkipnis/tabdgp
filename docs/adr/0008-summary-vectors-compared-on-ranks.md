@@ -5,8 +5,8 @@ date: 2026-10-24
 
 # 0008 - Summary vectors compared on ranks
 
-One module, `fidelity`, compares two samples of summary vectors (#58).
-The fidelity checks (the tests that compare generated and real tables) use it, and so will the hyperprior's fit (matching the grouped preset's defaults to real grouped tables).
+One module, `realism`, compares two samples of summary vectors (#58).
+The realism checks (the tests that compare generated and real tables) use it, and so will the hyperprior's fit (matching the grouped preset's defaults to real grouped tables).
 It draws nothing, and the caller turns each dataset into its summary vector.
 Each axis (one summary statistic) is ranked over both samples.
 The two-sample test compares the samples on every axis at once, and a Wasserstein-1 distance on each axis alone.
@@ -31,7 +31,7 @@ The containment test returns the share of one sample inside the other's band.
    - the caller's generator seeds the forest and the folds.
    - chance stays at 0.5 for any sample sizes, so the generated sample can be as large as the caller wants.
    - the forest reads each axis's codes, a missing value at −1, since BayesVet refuses a missing value.
-   - BayesVet is an optional dependency (`tabdgp[fidelity]`), which `fidelity` imports.
+   - BayesVet is an optional dependency (`tabdgp[realism]`), which `realism` imports.
 5. `distances` computes the Wasserstein-1 distance per axis between the two samples' ranks, which is the area between their empirical distribution functions.
 6. Each statistic is tested against BayesVet's permutation null, `nulls.permutation_null` (2026-12-09):
    - the null shuffles the pooled rows between the two samples and reruns the test, 200 times by default.
@@ -74,13 +74,13 @@ The containment test returns the share of one sample inside the other's band.
    - A permutation null is exact for any classifier.
 7. **Containment:**
    - A support metric (e.g. k-NN coverage, or precision, recall, density and coverage) needs a distance between summary vectors and a known value for a calibrated generator.
-   - The fidelity checks' precision has both for paired draws (ADR 0009).
+   - The realism checks' fidelity has both for paired draws (ADR 0009).
 
 ## Consequences
 
-- **Recall first:** of the distributional measures, coverage tracked downstream performance, the accuracy on real tables of a consumer (a package that trains on the datasets) (see Structural Coverage, arXiv 2609.06912).
-  - The fidelity checks gate on recall and on a floor of precision (ADR 0009).
+- **Coverage first:** of the distributional measures, coverage tracked downstream performance, the accuracy on real tables of a consumer (a package that trains on the datasets) (see Structural Coverage, arXiv 2609.06912).
+  - The realism checks gate on the bias, the dispersion, the diversity and the fidelity of paired draws (ADR 0009).
   - A classifier separates every prior from real tables, and its accuracy did not predict performance (see Mind the Gap?, arXiv 2605.06343).
   - The C2ST shows how far apart the samples are, and the distances show on which axes.
   - A downstream ablation remains the final test: a consumer trained with and without a change, compared on real tables.
-- **Consistency checks only:** the fidelity checks' summary vector and bar are documented as consistency checks, never claimed as realism in the README or a paper.
+- **Realism:** always means realism on the chosen axes. The README and a paper claim no more than that.
