@@ -71,7 +71,7 @@ well the covariates predict y together.
   more finely.
 - **No top:** draws crowded into the dense part of the real tables put more real tables at
   precision's top, but recall fails them at the same dose
-  ([`crowding.py`](../experiments/fidelity/crowding.py)), so precision has no gate there.
+  ([#102](https://github.com/adkipnis/tabdgp/issues/102)), so precision has no gate there.
 - **Combinations:** draws sorted to rise and fall together on every axis pass every gate the
   defaults pass.
 
