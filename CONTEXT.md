@@ -180,7 +180,7 @@ A preset only sets defaults and never adds a mechanism.
 Every draw starts from one.
 A preset names a kind of table; the dependence is an override on any preset.
 The defaults of the grouped preset are to be matched to real grouped tables and then widened.
-The fidelity checks certify a preset's defaults against real tables of its kind.
+The realism checks certify a preset's defaults against real tables of its kind.
 _Avoid_: dataset type, kind, mode
 
 **Override**:
@@ -295,10 +295,17 @@ Only the outcome node draws random effects.
 A group-level node, latent or observed, is part of the covariates, which a GLMM takes as given.
 _Avoid_: group effect, b (an earlier letter), random intercept for a latent group-level node
 
-### The fidelity checks
+### The realism checks
+
+**Realism**:
+How closely generated tables resemble real ones on the chosen axes.
+It says nothing about what no axis reads.
+Four measures read it: the bias and the dispersion per axis, the diversity and the fidelity over
+all axes at once.
+Each is 0 if the generated tables are as good as the real table itself.
 
 **Summary vector**:
-The statistics per dataset on which the fidelity checks compare generated and real tables, one
+The statistics per dataset on which the realism checks compare generated and real tables, one
 row per dataset.
 A real table and a generated one are measured in the same way.
 A statistic per column enters as its median and its maximum over the columns of one type.
@@ -340,42 +347,31 @@ Drawing several generated datasets per real table, each at that table's schema.
 A comparison then measures the generator's mismatch and not the schema's.
 _Avoid_: matching (the hyperprior's fit to the registry), conditioning
 
-**Recall**:
-How the real tables rank among their paired draws, per axis.
-It is read by its center and its width.
-_Avoid_: coverage (the fitter's credible-interval property), support
+**Bias**:
+0.5 minus the mean rank of the real tables among their paired draws.
+It is positive if the draws are too high and negative if they are too low.
 
-**Center**:
-The mean rank of the real tables among their paired draws, minus 0.5.
-It is 0 if the draws are centered on the real tables.
-_Avoid_: bias, location
-
-**Width**:
+**Dispersion**:
 The coverage error of the real tables' ranks among their paired draws.
 It is negative if the draws are too narrow and positive if they are too wide.
-_Avoid_: spread, scale
+_Avoid_: a count's dispersion unqualified (its variance over its mean, an axis)
 
-**Nearness**:
-How near each real table lies to its paired draws, ranked among how near these draws lie to each
-other, and averaged over the real tables.
-A calibrated generator scores about 0.5, and crowded draws score more.
-It has a ceiling.
-It is read on the axes whose center does not fail.
-_Avoid_: novelty, diversity, crowding (the fault it shows)
+**Diversity**:
+0.5 minus the share of a real table's draws that lie at least as near to the other draws as the
+real table does.
+It is negative if the draws are crowded.
+It does not say how much of the real tables' variety the generator covers.
+
+**Fidelity**:
+The share of a real table's draws that lie at least as near to the real tables as the real table
+itself does, minus 0.5.
+It is negative if the draws lie too far from the real tables.
+It is never maximized.
 
 **Undetermined**:
 The verdict on a measure whose interval crosses its tolerance.
 It is neither a pass nor a fail.
 _Avoid_: inconclusive, not significant
-
-**Precision**:
-Each real table's rank on the reach among its paired draws, averaged over the real tables.
-It is the share of generated tables that lie at least as near to the real tables as the real
-table they were drawn for, on every axis at once.
-A calibrated generator scores 0.5.
-It shows what the widening costs.
-It has a floor but no top, and is never maximized.
-_Avoid_: realism, fidelity (the module)
 
 **Reach**:
 A table's mean distance to its nearest real tables.
@@ -396,7 +392,7 @@ A measure has to react to its own faults and stay quiet on the others.
 _Avoid_: perturbation, corruption, negative control
 
 **Named gap**:
-An axis on which the generator fails a fidelity check for a known reason (e.g. real tables store
+An axis on which the generator fails a realism check for a known reason (e.g. real tables store
 rounded numbers and the generator draws nearly every value distinct).
-The fidelity checks list the named gaps, and the list may only shrink.
+The realism checks list the named gaps, and the list may only shrink.
 _Avoid_: known failure, expected failure
