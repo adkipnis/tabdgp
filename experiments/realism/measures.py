@@ -65,7 +65,7 @@ from axes import FAULTS as STRUCTURES
 from axes import SETUP as AXES_SETUP
 from axes import VECTORS, find_fault, read_commit
 from candidates import AXES as POOL
-from flat import AXES, REAL, SEED, measure_draw
+from flat import AXES, REAL, SEED, measure_draw, measure_real_schemas
 from scipy import stats
 
 from tabdgp import Scm, realism
@@ -78,10 +78,9 @@ HERE = Path(__file__).parent
 SETUP = HERE / 'measures-setup.json'
 REPORT = HERE / 'measures-report.csv'  # a row per check, fault, dose, measure, axes and statistic
 RUNS = HERE / 'measures-runs'  # the arrays of each step; ignored
-WORKERS = int(os.environ.get('SLURM_CPUS_PER_TASK', 6))  # a Slurm job's CPUs
+WORKERS = int(os.environ.get('SLURM_CPUS_PER_TASK', '6'))  # a Slurm job's CPUs
 
 SPLITS = 96
-SUPPORT = 30  # the fewest real tables that show an axis, for it to be read
 NULL_RUNS = 1000
 BACKUP_DRAWS = 100
 MOST_BACKUP_CELLS = 20_000  # rows times design columns
@@ -624,7 +623,7 @@ def _state_setup() -> dict:
         'data': {path.name: _hash_file(path) for path in [AXES_SETUP, VECTORS, REAL]},
         'axes': AXES,
         'splits': SPLITS,
-        'support': SUPPORT,
+        'support': realism.FEWEST_TABLES,
         'faults': faults,
         'crowding': {
             'axes': [axis for axis, shown in zip(AXES, alike) if shown],
@@ -688,7 +687,7 @@ def _run_split(index: int) -> dict[str, np.ndarray]:
     """One split's measures per cell, the axes read, each cell's own axes and the distances."""
     tables = load_tables()
     split = split_tables(tables.sources, index)
-    read = np.sum(~np.isnan(tables.scores[split.real]), axis=0) >= SUPPORT  # (p,)
+    read = np.sum(~np.isnan(tables.scores[split.real]), axis=0) >= realism.FEWEST_TABLES  # (p,)
     per_axis, fidelity, diversity, own, distances = [], [], [], [], []
     for planted in plant_faults(tables, split, read, index):
         cell_per_axis, cell_fidelity = _measure_cell(tables, split, planted)
@@ -769,7 +768,7 @@ def _check_cell(position: int) -> tuple[str, float] | None:
     """The cell, if its fidelity or its diversity per table differs."""
     tables = load_tables()
     split = split_tables(tables.sources, 0)
-    read = np.sum(~np.isnan(tables.scores[split.real]), axis=0) >= SUPPORT  # (p,)
+    read = np.sum(~np.isnan(tables.scores[split.real]), axis=0) >= realism.FEWEST_TABLES  # (p,)
     planted = list(plant_faults(tables, split, read, 0))[position]
     real, sources = tables.scores[split.real], tables.sources[split.real]
     for draws in (planted.draws, planted.small_draws):
@@ -857,7 +856,7 @@ def _judge_ranks(
         paired.judge_bias(sources, rng).verdict,
         paired.judge_dispersion(sources, rng).verdict,
     ]
-    return np.where(paired.tables >= SUPPORT, np.stack(verdicts), '')
+    return np.where(paired.tables >= realism.FEWEST_TABLES, np.stack(verdicts), '')
 
 
 # =====================================================================================
@@ -881,7 +880,8 @@ def draw(schemas: int | None, runs: Path) -> None:
 def _list_schemas() -> pd.DataFrame:
     """The fitting part's tables of at most MOST_BACKUP_CELLS cells."""
     real = pd.read_csv(REAL)
-    small = real['rows'] * real['design_columns'] <= MOST_BACKUP_CELLS
+    sizes = measure_real_schemas(real)
+    small = sizes['rows'] * sizes['design_columns'] <= MOST_BACKUP_CELLS
     return real[(real['part'] == 'fitting') & small].sort_values('position')
 
 
