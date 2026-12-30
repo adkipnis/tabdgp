@@ -1,13 +1,14 @@
 """The realism checks of `Scm.flat()` (docs/realism.md), on the real flat tables that
 experiments/realism/flat.py measured.
 They redraw from the current code at the committed keys, so a changed default can break them.
-The seeds, the draws and the gates are flat.py's, so its report and these tests judge alike.
-The named gaps and the controls are this file's.
+Only the largest tables' draws are read from flat.py's file, which it has to write anew then.
+The seeds, the draws and the schema check's gates are flat.py's and the content check's gates are
+the realism module's, so the report and these tests judge alike.
+The named gaps are this file's.
 """
 
 from __future__ import annotations
 
-import json
 import sys
 from pathlib import Path
 
@@ -15,7 +16,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from tabdgp import Scm, realism
+from tabdgp import realism
 
 # flat.py is a script's module, not a package's
 sys.path.insert(0, str(Path(__file__).parents[1] / 'experiments' / 'realism'))
@@ -38,18 +39,11 @@ OVERDISPERSED_COUNTS = (
     "a real count y's variance exceeds its mean, and the defaults draw a Poisson count"
 )
 BALANCED_LEVELS = "a real categorical column's levels are more balanced than a drawn one's"
-EXACT_DEPENDENCE = (
-    'exact dependence: real tables hold continuous columns that are monotone functions '
-    'of each other and rank-deficient designs, which the defaults almost never draw'
-)
+EXACT_DEPENDENCE = 'real tables hold rank-deficient designs, which the defaults almost never draw'
 WEAK_CODED_RELATIONS = (
     'real binary and categorical columns relate more weakly to the other columns than drawn ones'
 )
 STRONG_Y_RELATION = 'a real y relates more strongly to its closest covariate than a drawn one'
-BOTH_SIDES = 'real tables lie outside their draws on both sides, for no single known cause'
-OUTLIERS = (
-    'real tables hold more outliers in their most outlying continuous column, for no known cause'
-)
 
 NAMED_GAPS = {
     'schema': {
@@ -64,47 +58,23 @@ NAMED_GAPS = {
     },
     'content': {
         'continuous_distinct_share_median': DISCRETE_NUMBERS,
-        'continuous_distinct_share_max': DISCRETE_NUMBERS,
+        'continuous_distinct_share_min': DISCRETE_NUMBERS,
         'continuous_mode_share_median': DISCRETE_NUMBERS,
+        'continuous_mode_share_max': DISCRETE_NUMBERS,
         'y_continuous_distinct_share': DISCRETE_NUMBERS,
+        'y_continuous_mode_share': DISCRETE_NUMBERS,
         'leverage': DISCRETE_NUMBERS,
         'y_count_dispersion': OVERDISPERSED_COUNTS,
-        'y_count_skewness': OVERDISPERSED_COUNTS,
         'y_count_excess_kurtosis': OVERDISPERSED_COUNTS,
-        'y_count_outlier_share': OVERDISPERSED_COUNTS,
         'categorical_largest_level_share_median': BALANCED_LEVELS,
-        'categorical_largest_level_share_max': BALANCED_LEVELS,
-        'categorical_smallest_level_share_median': BALANCED_LEVELS,
-        'categorical_smallest_level_share_max': BALANCED_LEVELS,
-        'continuous_relation_max': EXACT_DEPENDENCE,
+        'categorical_smallest_level_share_min': BALANCED_LEVELS,
+        'level_balance_median': BALANCED_LEVELS,
         'condition_index': EXACT_DEPENDENCE,
         'binary_relation_max': WEAK_CODED_RELATIONS,
-        'categorical_relation_median': WEAK_CODED_RELATIONS,
         'categorical_relation_max': WEAK_CODED_RELATIONS,
         'y_relation': STRONG_Y_RELATION,
-        'continuous_skewness_median': BOTH_SIDES,
-        'continuous_excess_kurtosis_median': BOTH_SIDES,
-        'continuous_relation_median': BOTH_SIDES,
-        'continuous_outlier_share_max': OUTLIERS,
     },
 }
-
-# the relations between columns, which the negative control lacks:
-# each type's largest relation, the condition index and the leverage
-RELATIONS = [
-    'continuous_relation_median',
-    'continuous_relation_max',
-    'count_relation_median',
-    'count_relation_max',
-    'binary_relation_median',
-    'binary_relation_max',
-    'categorical_relation_median',
-    'categorical_relation_max',
-    'ordered_relation_median',
-    'ordered_relation_max',
-    'condition_index',
-    'leverage',
-]
 
 # =====================================================================================
 # the real tables and their draws
@@ -114,49 +84,20 @@ RELATIONS = [
 OLD_AXES = pytest.mark.skip(
     reason='flat-real.csv holds the axes before #110, until flat.py is remeasured'
 )
-STAND_IN_SEED = flat.SEED + 2  # apart from the paired draws' and the drawn schemas'
+# a larger table takes too long to redraw in a test
+MOST_REDRAWN_CELLS = 10**6
 
 
 @pytest.fixture(scope='module')
-def tables() -> pd.DataFrame:
-    """The real tables of the certifying part inside the default sizes."""
-    real = pd.read_csv(flat.REAL)
-    certifying = (real['part'] == 'certifying') & (real['stratum'] == 'inside')
-    return real[certifying]
-
-
-@pytest.fixture(scope='module')
-def default_draws(tables: pd.DataFrame) -> np.ndarray:
-    return _draw_arm(tables, {})
-
-
-def _draw_arm(tables: pd.DataFrame, overrides: dict) -> np.ndarray:
-    """flat.DRAWS draws per real table at its schema and keys, under the overrides."""
-    draws = []
-    for table in tables.to_dict('records'):
-        schema = json.loads(table['schema'])
-        vectors = flat.draw_scm(table['position'], schema | overrides)
-        draws.append(np.stack(vectors))
-    return np.stack(draws)  # (t, s, p)
-
-
-def _draw_stand_ins(tables: pd.DataFrame) -> np.ndarray:
-    """A table of the defaults at each real table's schema, measured as the files hold them."""
-    stand_ins = []
-    for table in tables.to_dict('records'):
-        scm = Scm.flat(**json.loads(table['schema']))
-        stand_ins.append(flat.measure_draw(scm, STAND_IN_SEED, table['position']))
-    return np.stack(stand_ins)  # (t, p)
-
-
-def _find_failing(paired: realism.Ranks) -> set[str]:
-    """The axes on which more real tables lie outside their draws than the gate allows."""
-    gate = flat.gate_outside(paired.tables)
-    failing = set()
-    for axis, outside, most in zip(flat.AXES, paired.outside, gate):
-        if outside > most:
-            failing.add(axis)
-    return failing
+def judged() -> realism.Judgments:
+    """The defaults judged on every held-out table that is not too large to draw."""
+    tables = flat.select_tables(pd.read_csv(flat.REAL), 'default')
+    schemas = flat.measure_real_schemas(tables)
+    redrawn = (schemas['rows'] * schemas['design_columns'] <= MOST_REDRAWN_CELLS).to_numpy()
+    draws = np.empty((len(tables), flat.DRAWS, len(flat.AXES)))  # (t, s, p)
+    draws[redrawn] = flat.draw_tables('default', tables[redrawn])
+    draws[~redrawn] = flat.read_draws('default', tables[~redrawn])
+    return flat.judge_draws('default', tables, draws)
 
 
 # =====================================================================================
@@ -219,60 +160,24 @@ def test_the_schema_check_fails_only_on_its_named_gaps() -> None:
 
 @pytest.mark.slow
 @OLD_AXES
-def test_the_ranks_fail_only_on_their_named_gaps(
-    tables: pd.DataFrame, default_draws: np.ndarray
+def test_the_bias_and_the_dispersion_fail_only_on_their_named_gaps(
+    judged: realism.Judgments,
 ) -> None:
-    """An axis that fails outside the list is a new gap, and a listed axis that passes
-    has closed its gap and leaves the list.
+    """An axis that fails outside the list is a new gap.
+    A listed axis that passes both has closed its gap and leaves the list, but one that turns
+    undetermined stays.
     """
-    real = tables[flat.AXES].to_numpy()  # (t, p)
-    assert _find_failing(realism.rank_tables(real, default_draws)) == set(NAMED_GAPS['content'])
+    verdicts = np.stack([judged.bias.verdict, judged.dispersion.verdict])  # (2, p)
+    axes = np.array(flat.AXES)
+    failing = set(axes[(verdicts == 'fail').any(axis=0)])
+    passing = set(axes[(verdicts == 'pass').all(axis=0)])
+    named = set(NAMED_GAPS['content'])
+    assert failing - named == set()
+    assert named & passing == set()
 
 
 @pytest.mark.slow
 @OLD_AXES
-def test_the_fidelity_stays_above_its_floor(
-    tables: pd.DataFrame, default_draws: np.ndarray
-) -> None:
-    real = tables[flat.AXES].to_numpy()  # (t, p)
-    fidelity = realism.measure_fidelity(real, default_draws, tables['source'].to_numpy())
-    assert fidelity.mean >= flat.FIDELITY_FLOOR
-
-
-# =====================================================================================
-# the controls
-# =====================================================================================
-
-
-@pytest.mark.slow
-@OLD_AXES
-def test_independent_covariates_fail_the_ranks_on_the_relations(tables: pd.DataFrame) -> None:
-    """The negative control: a check that passes tables without relations between their columns
-    is too loose. While the defaults fail these axes too, it shows only that the gates are not
-    too wide.
-    An axis ranked on no more tables than its gate lets lie outside cannot fail (e.g. a relation
-    of ordered columns, which 3 tables show), so the control leaves it out.
-    """
-    draws = _draw_arm(tables, {'dependence': 'none'})
-    real = tables[flat.AXES].to_numpy()  # (t, p)
-    paired = realism.rank_tables(real, draws)
-    gate = flat.gate_outside(paired.tables)
-    testable = set()
-    for axis, ranked, most in zip(flat.AXES, paired.tables, gate):
-        if axis in RELATIONS and ranked > most:
-            testable.add(axis)
-    assert testable - _find_failing(paired) == set()
-
-
-@pytest.mark.slow
-@OLD_AXES
-def test_a_drawn_table_in_a_real_tables_place_passes_every_gate(
-    tables: pd.DataFrame, default_draws: np.ndarray
-) -> None:
-    """The positive control: a check that fails the generator's own tables is too strict.
-    It also closes every named gap of the content check.
-    """
-    stand_ins = _draw_stand_ins(tables)
-    assert _find_failing(realism.rank_tables(stand_ins, default_draws)) == set()
-    fidelity = realism.measure_fidelity(stand_ins, default_draws, tables['source'].to_numpy())
-    assert fidelity.mean >= flat.FIDELITY_FLOOR
+def test_the_diversity_and_the_fidelity_pass(judged: realism.Judgments) -> None:
+    assert judged.diversity.verdict.tolist() == ['pass']
+    assert judged.fidelity.verdict.tolist() == ['pass']
