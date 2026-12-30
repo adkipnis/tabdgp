@@ -26,10 +26,12 @@ real tables (t, p) and their paired draws (t, s, p)
    each draw's distance to its nearest other draws                    measure_diversity
 -> the bias, the dispersion, the diversity and the fidelity, each
    with an interval over resampled sources and a verdict              Judgment, _judge
+-> all four, read in their order                                      judge
 """
 
 from __future__ import annotations
 
+from dataclasses import replace
 from functools import partial
 from typing import Literal
 
@@ -40,13 +42,17 @@ from pydantic.dataclasses import dataclass as pydantic_dataclass
 
 # a rank among fewer draws reads as too narrow
 FEWEST_DRAWS = 20
+# an axis ranked on fewer real tables gets no verdict, since even a perfect generator fails there
+# too often
+FEWEST_TABLES = 30
 # the most that a measure may lie from 0. the fidelity of draws twice as wide as the real tables
 # lies about there, and so does the diversity of draws cut to the 75 % nearest to each other
 TOLERANCE = 0.10
 NEIGHBORS = 3  # that the diversity and the fidelity read
 RESAMPLINGS = 4000
 
-Verdict = Literal['pass', 'fail', 'undetermined']
+# the dispersion of an axis that fails on the bias is unread
+Verdict = Literal['pass', 'fail', 'undetermined', 'unread']
 
 # =====================================================================================
 # the comparisons
@@ -73,6 +79,16 @@ class Judgment:
     verdict: np.ndarray  # (p,), each a Verdict
 
 
+@pydantic_dataclass(frozen=True)
+class Judgments:
+    """The four measures of a generator's paired draws, in the order in which they are read."""
+
+    bias: Judgment
+    dispersion: Judgment
+    diversity: Judgment  # on the axes whose bias does not fail
+    fidelity: Judgment
+
+
 @pydantic_dataclass(frozen=True, config=ConfigDict(arbitrary_types_allowed=True))
 class Ranks:
     """Each real table's rank among its paired draws, per axis."""
@@ -83,11 +99,6 @@ class Ranks:
     def tables(self) -> np.ndarray:
         """How many tables are ranked on each axis."""
         return np.sum(~np.isnan(self.ranks), axis=0)  # (p,)
-
-    @property
-    def outside(self) -> np.ndarray:
-        """How many tables lie below or above every one of their draws, on each axis."""
-        return np.sum((self.ranks == 0) | (self.ranks == 1), axis=0)  # (p,)
 
     @property
     def mean_rank(self) -> np.ndarray:
@@ -122,6 +133,14 @@ class Ranks:
                 distance = agreement.pit_distance(grid[None, :, None], ranked[None, :, None])
                 measured[axis] = distance.item()
         return measured  # (p,)
+
+    def judge(self, sources: np.ndarray, rng: np.random.Generator) -> tuple[Judgment, Judgment]:
+        """The bias, and the dispersion where the bias does not fail."""
+        bias = self.judge_bias(sources, rng)
+        dispersion = self.judge_dispersion(sources, rng)
+        # a large shift also looks too narrow
+        verdict = np.where(bias.verdict == 'fail', 'unread', dispersion.verdict)
+        return bias, replace(dispersion, verdict=verdict)
 
     def judge_bias(self, sources: np.ndarray, rng: np.random.Generator) -> Judgment:
         """The bias passes within the tolerance on both sides."""
@@ -160,7 +179,9 @@ def _judge(
     lower: float = -np.inf,
     upper: float = np.inf,
 ) -> Judgment:
-    """Judges the mean over the tables, per axis, by where its interval lies to the limits."""
+    """Judges the mean over the tables, per axis, by where its interval lies to the limits.
+    An axis on which fewer than `FEWEST_TABLES` are measured stays undetermined.
+    """
     names, source_of = np.unique(sources, return_inverse=True)
     measured = ~np.isnan(per_table)  # (t, p)
     totals = np.zeros((len(names), per_table.shape[1]))  # (sources, p)
@@ -181,10 +202,10 @@ def _judge(
         estimate[axis] = np.nanmean(per_table[:, axis])
         low[axis], high[axis] = np.nanpercentile(means[:, axis], [2.5, 97.5])
 
-    # an axis no table shows compares as false, so it stays undetermined
+    enough = measured.sum(axis=0) >= FEWEST_TABLES  # (p,)
     verdict = np.full(per_table.shape[1], 'undetermined')  # (p,)
-    verdict[(low >= lower) & (high <= upper)] = 'pass'
-    verdict[(high < lower) | (low > upper)] = 'fail'
+    verdict[enough & (low >= lower) & (high <= upper)] = 'pass'
+    verdict[enough & ((high < lower) | (low > upper))] = 'fail'
     return Judgment(estimate=estimate, low=low, high=high, verdict=verdict)
 
 
@@ -412,3 +433,25 @@ def measure_diversity(
         reaches[table] = np.sort(apart, axis=1)[:, :neighbors].mean(axis=1)
     shares = _rank_paired(reaches[:, :1], reaches[:, 1:, None])[:, 0]  # (t,)
     return JointMeasure(per_table=0.5 - shares)
+
+
+# -------------------------------------------------------------------------------------
+# the four measures in their order
+# -------------------------------------------------------------------------------------
+
+
+def judge(
+    real: np.ndarray, draws: np.ndarray, sources: np.ndarray, rng: np.random.Generator
+) -> Judgments:
+    """The verdicts on the paired draws (t, s, p) of the real tables (t, p) from their sources (t,)."""
+    bias, dispersion = rank_tables(real, draws).judge(sources, rng)
+    # a large shift also looks crowded
+    unbiased = bias.verdict != 'fail'  # (p,)
+    diversity = measure_diversity(real[:, unbiased], draws[:, :, unbiased], sources)
+    fidelity = measure_fidelity(real, draws, sources)
+    return Judgments(
+        bias=bias,
+        dispersion=dispersion,
+        diversity=diversity.judge(sources, rng),
+        fidelity=fidelity.judge(sources, rng),
+    )

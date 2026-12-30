@@ -18,6 +18,7 @@ from tabdgp.realism import (
     c2st,
     containment,
     distances,
+    judge,
     measure_diversity,
     measure_fidelity,
     rank_tables,
@@ -172,17 +173,16 @@ def test_a_real_table_is_ranked_only_if_20_of_its_draws_show_the_axis() -> None:
     assert ranks[0].tolist() == pytest.approx([1.0, np.nan], nan_ok=True)
 
 
-def test_the_ranks_count_per_axis_the_tables_ranked_and_those_outside_their_draws() -> None:
+def test_the_ranks_count_the_tables_ranked_on_each_axis_and_average_them() -> None:
     """Worked by hand, every table's draws at 1, 2, 3, 4 on both axes.
     Axis 0 ranks 0 and 1/2, and the third table lacks it.
-    Axis 1 ranks 1/8 (a tie with the range's end, so inside), 1 and 3/8.
+    Axis 1 ranks 1/8 (a tie with the lowest draw), 1 and 3/8.
     """
     real = np.array([[0.0, 1.0], [2.5, 5.0], [np.nan, 2.0]])
     # five copies of each draw, since a rank needs 20 draws
     draws = np.tile(np.array([1.0, 2.0, 3.0, 4.0])[None, :, None], (3, 5, 2))
     paired = rank_tables(real, draws)
     assert paired.tables.tolist() == [2, 3]
-    assert paired.outside.tolist() == [1, 1]
     assert paired.mean_rank.tolist() == pytest.approx([0.25, 0.5])
 
 
@@ -216,7 +216,7 @@ def test_the_bias_the_dispersion_and_the_pit_distance_are_read_off_the_ranks(
 
 
 EVEN = np.linspace(0, 1, 400)  # the ranks of 400 real tables among calibrated draws
-FEW = np.array([0.0, 0.2, 0.4, 0.6, 0.8, 1.0])
+FEWER = np.linspace(0, 1, 40)
 
 # the tolerance is 0.10 for both, and only a negative dispersion can fail
 JUDGED_RANKS = [
@@ -225,7 +225,14 @@ JUDGED_RANKS = [
     pytest.param(EVEN / 2, 'fail', 'pass', id='the draws lie too high: bias 0.25'),
     pytest.param(np.round(EVEN), 'pass', 'fail', id='too narrow: every rank at an end'),
     pytest.param(0.4 + EVEN / 5, 'pass', 'pass', id='too wide: every rank near the middle'),
-    pytest.param(FEW, 'undetermined', 'undetermined', id='6 tables'),
+    pytest.param(
+        0.1 + 0.9 * FEWER, 'undetermined', 'pass', id='the bias has a limit within its interval'
+    ),
+    pytest.param(
+        FEWER, 'pass', 'undetermined', id='the dispersion has its limit within its interval'
+    ),
+    pytest.param(np.zeros(30), 'fail', 'fail', id='30 tables below every draw'),
+    pytest.param(np.zeros(29), 'undetermined', 'undetermined', id='29 tables: too few to judge'),
     pytest.param(np.full(6, np.nan), 'undetermined', 'undetermined', id='no table is ranked'),
 ]
 
@@ -254,8 +261,8 @@ JUDGED_MEASURES = [
 def test_a_joint_measure_passes_fails_or_stays_undetermined_at_its_lower_limit(
     per_table: list[float], verdict: str
 ) -> None:
-    measured = JointMeasure(per_table=np.tile(per_table, 10))
-    judged = measured.judge(np.arange(20), np.random.default_rng(12))
+    measured = JointMeasure(per_table=np.tile(per_table, 15))
+    judged = measured.judge(np.arange(30), np.random.default_rng(12))
     assert judged.verdict.tolist() == [verdict]
 
 
@@ -282,36 +289,22 @@ def _paired_normal(rng: np.random.Generator, spread: float = 1.0) -> tuple[np.nd
     return real, draws
 
 
-def test_draws_from_the_real_tables_distribution_leave_5_percent_outside_at_a_mean_rank_of_half() -> (
-    None
-):
-    """A real table is the smallest or the largest of itself and its s draws with chance 2/(s + 1),
-    5 % at 39 draws.
-    """
+def test_draws_from_the_real_tables_distribution_have_neither_bias_nor_dispersion() -> None:
     paired = rank_tables(*_paired_normal(np.random.default_rng(7)))
-    assert paired.outside / paired.tables == pytest.approx(0.05, abs=0.02)
-    assert paired.mean_rank == pytest.approx(0.5, abs=0.03)
+    assert paired.bias == pytest.approx(0, abs=0.03)
+    # 39 draws leave the dispersion a little below 0
+    assert paired.dispersion == pytest.approx(0, abs=0.04)
 
 
-def _distance_from_middle(ranks: np.ndarray) -> float:
-    """The ranks' mean distance from 1/2, 1/4 when they are uniform."""
-    return float(np.mean(np.abs(ranks - 0.5)))
-
-
-def test_narrow_draws_leave_more_tables_outside_and_wide_draws_pile_the_ranks_in_the_middle() -> (
-    None
-):
-    """The ranks show both failures: draws half as wide as the real tables leave more of them outside,
-    and draws twice as wide leave fewer and rank them near 1/2.
-    """
+def test_the_dispersion_is_negative_for_narrow_draws_and_positive_for_wide_ones() -> None:
+    """Draws half and twice as wide as the real tables, both centered on them."""
     rng = np.random.default_rng(8)
-    calibrated = rank_tables(*_paired_normal(rng))
     narrow = rank_tables(*_paired_normal(rng, spread=0.5))
     wide = rank_tables(*_paired_normal(rng, spread=2.0))
-    assert np.all(narrow.outside > 2 * calibrated.outside)
-    assert np.all(2 * wide.outside < calibrated.outside)
-    assert _distance_from_middle(calibrated.ranks) == pytest.approx(0.25, abs=0.02)
-    assert _distance_from_middle(wide.ranks) < 0.2
+    assert np.all(narrow.dispersion < -0.1)
+    assert np.all(wide.dispersion > 0.1)
+    for paired in (narrow, wide):
+        assert paired.bias == pytest.approx(0, abs=0.03)
 
 
 # worked by hand on one axis: a table is coded by its share of the real tables of other sources
@@ -529,6 +522,24 @@ def _comparisons_at(a: np.ndarray, b: np.ndarray, seed: int) -> list[float]:
     for comparison in comparisons:
         values += [*np.ravel(comparison.statistic), *np.ravel(comparison.null)]
     return values
+
+
+def test_an_axis_that_fails_on_the_bias_is_left_out_of_the_dispersion_and_the_diversity() -> None:
+    """A shift of 3 SD on the first of three normal axes also looks too narrow and crowded.
+    The verdicts blame the bias alone, and the fidelity still reads every axis.
+    """
+    rng = np.random.default_rng(15)
+    real = rng.standard_normal((400, 3))  # (t, p)
+    draws = rng.standard_normal((400, 39, 3))  # (t, s, p)
+    draws[:, :, 0] += 3
+    sources = np.arange(400)
+    judged = judge(real, draws, sources, np.random.default_rng(16))
+    assert judged.bias.verdict.tolist() == ['fail', 'pass', 'pass']
+    assert judged.dispersion.verdict.tolist() == ['unread', 'pass', 'pass']
+    assert judged.dispersion.estimate[0] < -0.10
+    assert judged.diversity.verdict.tolist() == ['pass']
+    assert measure_diversity(real, draws, sources).mean < judged.diversity.estimate.item()
+    assert judged.fidelity.estimate.item() == measure_fidelity(real, draws, sources).mean
 
 
 @pytest.mark.slow
