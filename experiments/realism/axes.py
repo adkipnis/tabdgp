@@ -53,7 +53,6 @@ from __future__ import annotations
 import argparse
 import json
 import math
-import subprocess
 import time
 from collections.abc import Mapping
 from importlib.metadata import version
@@ -63,7 +62,7 @@ from typing import Literal, get_args
 import numpy as np
 import pandas as pd
 from candidates import AXES, CODED, SHUFFLE_SEED, Axis, measure
-from flat import MOST_CELLS, split_sources
+from flat import MOST_CELLS, read_commit, split_sources
 from preparation import Prepared, Reason, prepare, prepare_tables
 from scipy import stats
 
@@ -410,20 +409,6 @@ def plan() -> None:
         raise RuntimeError(f'{path} holds another setup: move it aside to start a new study')
     RUNS.mkdir(exist_ok=True)
     path.write_text(json.dumps(setup, indent=1))
-
-
-def read_commit() -> str:
-    """The commit the code runs at, refused where a tracked file differs from it."""
-    changed = subprocess.run(
-        ['git', 'status', '--porcelain', '--untracked-files=no'],
-        capture_output=True,
-        text=True,
-        check=True,
-    )
-    if changed.stdout:
-        raise RuntimeError(f'the code differs from its commit:\n{changed.stdout}')
-    head = subprocess.run(['git', 'rev-parse', 'HEAD'], capture_output=True, text=True, check=True)
-    return head.stdout.strip()
 
 
 def _list_tables() -> list[dict]:
