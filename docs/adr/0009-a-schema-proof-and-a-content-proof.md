@@ -75,6 +75,7 @@ The flat preset is certified first, then the grouped one.
    - it passes if the whole interval lies within the tolerance (above -0.10, and for the bias also below 0.10).
    - it fails if the whole interval lies beyond it.
    - otherwise it is undetermined, which is reported and never counts as a pass.
+   - an axis that fewer than 30 real tables show is always undetermined. In 12 runs of the defaults against their own draws, the bias failed 66 times, always on such an axis (#112).
 5. The measures are read in order, i.e. the bias, the dispersion, the diversity and then the fidelity:
    - the dispersion of an axis is read only if its bias does not fail, since a large shift looks too narrow.
    - a fidelity near 0 is good news only if no axis fails on the dispersion and the diversity passes. Draws that are too narrow and combine the axes wrongly score about 0 too, and so do draws that are crowded and then widened.
@@ -83,7 +84,7 @@ The flat preset is certified first, then the grouped one.
 6. A failure has a fixed consequence:
    - an axis that fails is a named gap with its cause, which the test lists by name. The schema check has named gaps too.
    - the list is built once, from the first run on the chosen axes, and may only shrink. A named gap leaves it once the axis passes.
-   - if the diversity or the fidelity does not pass, the work stops until the cause is known.
+   - if the diversity or the fidelity does not pass, the work stops until the cause is known. The measure is then a named gap too.
    - no axis, tolerance, seed or default changes in response to a score.
 7. The two-sample test (C2ST) and the distances are reported, beside the same statistics between two halves of the real tables. The fidelity is also reported at 5 and 10 neighbors, to show whether a verdict depends on the choice of 3.
 8. The real tables are split by their source into a part the hyperprior is fitted on and a part that certifies it. The split has a fixed seed.
@@ -193,7 +194,7 @@ The flat preset is certified first, then the grouped one.
     - The defaults are matched to real tables and then widened, so they are wider than the real tables on purpose. A tolerance at the noise below 0 would reject them.
     - On the real tables of the fitting part, draws twice as wide scored -0.11, draws three times as wide -0.16 and draws of which half were junk -0.17. That twice as wide is the most we accept is a judgment.
     - Draws 20 times as wide still scored -0.25, so a tolerance of 0.25 would reject almost nothing.
-    - The fidelity has no named gaps. If a preset's defaults fail it, the defaults change or the tolerance does (decision 9 of the gates).
+    - The defaults of the flat preset fail it, which is a named gap (#112). The tolerance does not move in response to a score.
 12. **Crowded draws:**
     - A generator crowds its draws if it keeps drawing nearly the same tables at a schema. The draws are then too narrow, but widening them hides it from the dispersion.
     - With half of the draws kept and then widened 1.25 times, the dispersion read 0.06 and the fidelity -0.03, so both looked fine. The diversity read -0.20 (#111).
