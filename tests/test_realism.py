@@ -1,12 +1,13 @@
-"""The realism module's seams: c2st, distances and containment on two samples of summary vectors
-(the first two against their null), and the bias, the dispersion, the diversity and the fidelity
-of real tables and their paired draws, with their verdicts.
+"""The realism module's seams: c2st (against its null), distances and containment on two samples of
+summary vectors, and the bias, the dispersion, the diversity and the fidelity of real tables and
+their paired draws, with their verdicts.
 """
 
 from __future__ import annotations
 
 import numpy as np
 import pytest
+from bayesvet import agreement
 from bayesvet.nulls import Comparison
 from hypothesis import given
 from hypothesis import strategies as st
@@ -40,8 +41,7 @@ WORKED_DISTANCES = [
 def test_a_distance_is_wasserstein_1_between_the_pooled_ranks(
     a: list[float], b: list[float], expected: float
 ) -> None:
-    comparison = distances(np.array([a]).T, np.array([b]).T, np.random.default_rng(0))
-    assert comparison.statistic == pytest.approx(expected)
+    assert distances(np.array([a]).T, np.array([b]).T) == pytest.approx(expected)
 
 
 def _tied_and_missing(rng: np.random.Generator) -> tuple[np.ndarray, np.ndarray]:
@@ -54,12 +54,9 @@ def _tied_and_missing(rng: np.random.Generator) -> tuple[np.ndarray, np.ndarray]
 
 
 def test_the_distances_of_a_fixed_pair_keep_their_values_to_the_bit() -> None:
-    """The values were read off the module's own permutation null, before BayesVet's,
-    which leaves the statistic unchanged.
-    """
+    """The values were read off the module when its distances still came with a null."""
     a, b = _tied_and_missing(np.random.default_rng(7))
-    comparison = distances(a, b, np.random.default_rng(0), permutations=1)
-    assert comparison.statistic.tolist() == [
+    assert distances(a, b).tolist() == [
         0.06940476190476191,
         0.04047619047619047,
         0.16747512437810938,
@@ -72,29 +69,15 @@ def _normal(rng: np.random.Generator, shift: float = 0.0) -> np.ndarray:
     return sample + np.array([0.0, shift, 0.0])
 
 
-def test_a_shift_on_one_axis_is_named_by_its_distance() -> None:
-    """The per-axis distance says where two samples differ.
-    Only the shifted axis leaves its null.
-    """
-    rng = np.random.default_rng(1)
-    a, b = _normal(rng), _normal(rng, shift=1.0)
-    p_values = distances(a, b, rng, permutations=199).p_value
-    assert p_values[1] == 1 / 200
-    assert min(p_values[0], p_values[2]) > 0.01
+def _own_sources(a: np.ndarray, b: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """A source of its own for every table of both samples."""
+    sources = np.arange(len(a) + len(b))
+    return sources[: len(a)], sources[len(a) :]
 
 
-def _inside_null(comparison: Comparison) -> bool:
-    """The statistic lies between the smallest and the largest value of its null, on every axis."""
-    above_min = comparison.null.min(axis=0) <= comparison.statistic
-    below_max = comparison.statistic <= comparison.null.max(axis=0)
-    return bool(np.all(above_min & below_max))
-
-
-def test_two_samples_of_one_distribution_stay_inside_their_distances_null() -> None:
-    rng = np.random.default_rng(2)
-    a, b = _normal(rng), _normal(rng)
-    comparison = distances(a, b, rng, permutations=199)
-    assert _inside_null(comparison)
+def _above_null(comparison: Comparison) -> bool:
+    """The statistic lies above its whole null, i.e. the p-value is the smallest possible."""
+    return bool(comparison.statistic > comparison.null.max())
 
 
 # any sample of 1 to 20 datasets by 1 to 4 summaries, missing and infinite values included
@@ -124,20 +107,99 @@ def test_containment_is_the_share_inside_the_other_band_on_each_axis_and_on_all(
 
 
 @pytest.mark.slow
-def test_two_samples_of_one_distribution_score_at_chance_inside_the_c2st_null() -> None:
+def test_two_samples_of_one_distribution_score_at_chance_in_the_c2st() -> None:
     rng = np.random.default_rng(3)
     a, b = _normal(rng), _normal(rng)
-    comparison = c2st(a, b, rng, permutations=9)
+    comparison = c2st(a, b, *_own_sources(a, b), rng, permutations=9)
     assert comparison.statistic == pytest.approx(0.5, abs=0.1)
-    assert _inside_null(comparison)
+    assert not _above_null(comparison)
 
 
 @pytest.mark.slow
 def test_a_shifted_sample_is_told_apart_above_its_whole_c2st_null() -> None:
     rng = np.random.default_rng(4)
     a, b = _normal(rng), _normal(rng, shift=1.0)
-    comparison = c2st(a, b, rng, permutations=4)
-    assert comparison.p_value == 1 / 5
+    comparison = c2st(a, b, *_own_sources(a, b), rng, permutations=4)
+    assert _above_null(comparison) and comparison.p_value == 1 / 5
+
+
+def _draw_sources(
+    rng: np.random.Generator, sources: int, tables: int
+) -> tuple[np.ndarray, np.ndarray]:
+    """Several tables per source by 3 normal summaries, and each table's source.
+    The tables of a source lie close together.
+    """
+    source_of = np.repeat(np.arange(sources), tables)  # (s,)
+    centers = rng.standard_normal((sources, 3))
+    return centers[source_of] + 0.2 * rng.standard_normal((len(source_of), 3)), source_of
+
+
+@pytest.mark.slow
+def test_the_c2st_does_not_mistake_the_sources_for_a_difference() -> None:
+    """Both samples come from one distribution of sources, but no source is in both.
+    A forest that trains and tests on tables of one source scores far above 0.5 here.
+    """
+    rng = np.random.default_rng(17)
+    tables, sources = _draw_sources(rng, sources=80, tables=5)
+    first = sources < 40
+    comparison = c2st(tables[first], tables[~first], sources[first], sources[~first], rng, 9)
+    assert comparison.statistic == pytest.approx(0.5, abs=0.15)
+    assert not _above_null(comparison)
+
+
+@pytest.mark.slow
+def test_the_c2st_null_moves_whole_sources() -> None:
+    """With 40 sources of 10 tables, few sources decide each AUC, so the null spreads widely
+    (a standard deviation of about 0.10).
+    A null that shuffles the tables spreads by only about 0.04 and calls chance a difference.
+    """
+    rng = np.random.default_rng(20)
+    tables, sources = _draw_sources(rng, sources=40, tables=10)
+    first = sources < 20
+    comparison = c2st(tables[first], tables[~first], sources[first], sources[~first], rng, 19)
+    assert comparison.null.std() > 0.06
+
+
+@pytest.mark.slow
+def test_the_c2st_null_keeps_both_samples_in_every_fold_with_few_sources() -> None:
+    """Of 12 sources, chance often leaves one sample with too few for five folds."""
+    rng = np.random.default_rng(21)
+    tables, sources = _draw_sources(rng, sources=12, tables=5)
+    first = sources < 6
+    comparison = c2st(tables[first], tables[~first], sources[first], sources[~first], rng, 19)
+    assert np.all(np.isfinite(comparison.null))
+
+
+def test_the_c2st_refuses_a_sample_of_fewer_sources_than_folds() -> None:
+    rng = np.random.default_rng(22)
+    tables, sources = _draw_sources(rng, sources=12, tables=5)
+    first = sources < 4
+    with pytest.raises(ValueError, match='4 sources, fewer than the 5 folds'):
+        c2st(tables[first], tables[~first], sources[first], sources[~first], rng)
+
+
+@pytest.mark.slow
+def test_the_c2st_scores_twins_across_the_samples_at_chance() -> None:
+    """Each table of one sample has a near copy from its source in the other,
+    as a real table and its draw share a schema.
+    A forest that trains on one twin and tests on the other scores far below 0.5.
+    """
+    rng = np.random.default_rng(18)
+    a = rng.standard_normal((200, 3))  # (s, p)
+    b = a + 0.01 * rng.standard_normal((200, 3))
+    sources = np.arange(200)
+    comparison = c2st(a, b, sources, sources, rng, permutations=9)
+    assert comparison.statistic == pytest.approx(0.5, abs=0.1)
+    assert not _above_null(comparison)
+
+
+@pytest.mark.slow
+def test_the_c2st_agrees_with_bayesvet_where_no_two_tables_share_a_source() -> None:
+    rng = np.random.default_rng(19)
+    a, b = _normal(rng), _normal(rng, shift=1.0)
+    ours = c2st(a, b, *_own_sources(a, b), rng, permutations=0).statistic
+    theirs = agreement.c2st(a[None], b[None], rng).item()
+    assert ours == pytest.approx(theirs, abs=0.05)
 
 
 # worked by hand: a real value's rank among its draws is the share of the draws below it,
@@ -514,16 +576,6 @@ def test_the_diversity_refuses_fewer_other_draws_than_neighbors() -> None:
         measure_diversity(real, draws, np.array([0, 1]), neighbors=3)
 
 
-def _comparisons_at(a: np.ndarray, b: np.ndarray, seed: int) -> list[float]:
-    """Both tests' statistics and nulls in one list, drawn from a generator of `seed`."""
-    rng = np.random.default_rng(seed)
-    comparisons = [c2st(a, b, rng, permutations=1), distances(a, b, rng, permutations=1)]
-    values = []
-    for comparison in comparisons:
-        values += [*np.ravel(comparison.statistic), *np.ravel(comparison.null)]
-    return values
-
-
 def test_an_axis_that_fails_on_the_bias_is_left_out_of_the_dispersion_and_the_diversity() -> None:
     """A shift of 3 SD on the first of three normal axes also looks too narrow and crowded.
     The verdicts blame the bias alone, and the fidelity still reads every axis.
@@ -543,8 +595,13 @@ def test_an_axis_that_fails_on_the_bias_is_left_out_of_the_dispersion_and_the_di
 
 
 @pytest.mark.slow
-def test_one_generator_seed_gives_one_comparison() -> None:
-    """Every draw comes from the generator: the shuffles, and the forest's and the folds' seeds."""
+def test_one_generator_seed_gives_one_c2st() -> None:
+    """Every draw comes from the generator: the sources that change sides, and the forest's and
+    the folds' seeds.
+    """
     rng = np.random.default_rng(5)
     a, b = _normal(rng), _normal(rng)
-    assert _comparisons_at(a, b, seed=6) == _comparisons_at(a, b, seed=6)
+    first, second = (
+        c2st(a, b, *_own_sources(a, b), np.random.default_rng(6), permutations=1) for _ in range(2)
+    )
+    assert (first.statistic, first.null.tolist()) == (second.statistic, second.null.tolist())
