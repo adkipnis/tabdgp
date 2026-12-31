@@ -324,15 +324,9 @@ class Scm(Hyperprior):
 
     def _find_most_levels(self) -> int:
         """The most levels a stated column has, y's included."""
-        stated = list(self.columns)
-        if self.outcome_column is not None:
-            stated.append(self.outcome_column)
-        most = 2  # a column takes two values at least
-        for column in stated:
-            _, levels = read_stated(column)
-            if levels is not None:
-                most = max(most, levels)
-        return most
+        stated = (*self.columns, self.outcome_column)
+        levels = [column[1] for column in stated if isinstance(column, tuple)]
+        return max(levels, default=2)  # a column takes two values at least
 
     def resolve_groups(self, factor: int, depth: int, rng: np.random.Generator, high: int) -> int:
         """A factor's m: its own point of a tuple, else a draw from its depth's floor to high."""
