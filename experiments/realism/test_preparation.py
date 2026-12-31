@@ -5,16 +5,10 @@ Run by hand from the repository root:
 """
 
 import datetime
-import sys
-from pathlib import Path
 
 import numpy as np
 import pandas as pd
 import pytest
-
-# preparation.py is a script's module, not a package's
-sys.path.insert(0, str(Path(__file__).parent))
-
 from preparation import Prepared, Reason, prepare
 
 # eight rows: a continuous covariate, a categorical one of three levels and a response

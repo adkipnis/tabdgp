@@ -77,7 +77,7 @@ ignore = ["RUF015"]  # suggests next() on a generator, which the conventions rul
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-m 'not slow' --import-mode=importlib"
-pythonpath = ["."]
+pythonpath = [".", "experiments/realism"]  # whose tests import its scripts by name
 markers = [
     "slow: takes a second or more; runs by `-m slow`",
 ]

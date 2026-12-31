@@ -6,17 +6,10 @@ Run by hand from the repository root:
     uv run --group registry pytest experiments/realism/test_measures.py
 """
 
-import sys
-from pathlib import Path
-
+import measures
 import numpy as np
 import pandas as pd
 import pytest
-
-# measures.py is a script's module, not a package's
-sys.path.insert(0, str(Path(__file__).parent))
-
-import measures
 from measures import AXES, CELLS, FAULTS, PER_AXIS, Split, Tables
 
 from tabdgp import realism

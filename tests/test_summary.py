@@ -4,10 +4,9 @@ each statistic worked by hand on a table small enough to check by eye.
 
 from __future__ import annotations
 
-import sys
 import time
-from pathlib import Path
 
+import candidates
 import numpy as np
 import pandas as pd
 import pytest
@@ -19,11 +18,6 @@ from tabdgp.outcome import Outcome
 from tabdgp.scm import Scm
 from tabdgp.summary import AXES, measure
 from tests.fixtures.build import grouping_of
-
-# candidates.py is a script's module, not a package's
-sys.path.insert(0, str(Path(__file__).parents[1] / 'experiments' / 'realism'))
-
-import candidates
 
 CONTINUOUS = Column(type='continuous')
 COUNT = Column(type='count')

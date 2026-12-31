@@ -4,16 +4,9 @@ Run by hand from the repository root:
     uv run pytest experiments/realism/test_skill.py
 """
 
-import sys
-from pathlib import Path
-
 import numpy as np
 import pandas as pd
 import pytest
-
-# skill.py is a script's module, not a package's
-sys.path.insert(0, str(Path(__file__).parent))
-
 from skill import measure_skills
 
 from tabdgp.column import Column, ColumnType

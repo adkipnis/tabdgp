@@ -4,16 +4,9 @@ table small enough to check by eye. Run by hand from the repository root:
     uv run pytest experiments/realism/test_candidates.py
 """
 
-import sys
-from pathlib import Path
-
 import numpy as np
 import pandas as pd
 import pytest
-
-# candidates.py is a script's module, not a package's
-sys.path.insert(0, str(Path(__file__).parent))
-
 from candidates import AXES, measure
 
 from tabdgp.column import Column

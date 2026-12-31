@@ -4,17 +4,11 @@ enough to check by eye, and each check on hand-set values. Run by hand from the 
     uv run pytest experiments/realism/test_axes.py
 """
 
-import sys
-from pathlib import Path
 from statistics import NormalDist
 
 import numpy as np
 import pandas as pd
 import pytest
-
-# axes.py is a script's module, not a package's
-sys.path.insert(0, str(Path(__file__).parent))
-
 from axes import (
     change_harmlessly,
     check_moved,

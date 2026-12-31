@@ -9,20 +9,13 @@ The named gaps are this file's.
 
 from __future__ import annotations
 
-import sys
-from pathlib import Path
-
+import flat
 import numpy as np
 import pandas as pd
 import pytest
+import schema
 
 from tabdgp import realism
-
-# flat.py and schema.py are a script's modules, not a package's
-sys.path.insert(0, str(Path(__file__).parents[1] / 'experiments' / 'realism'))
-
-import flat
-import schema
 
 # =====================================================================================
 # the named gaps
