@@ -1,8 +1,8 @@
 """realism.py defines how two samples of summary vectors are compared.
 
 A sample is an array (s datasets with p summary statistics).
-The two-sample tests score each axis on its pooled ranks.
-The classifier two-sample test (C2ST) and distances test their statistic against BayesVet's
+The two-sample test and the distances read each axis on its pooled ranks.
+The classifier two-sample test (C2ST) never splits a source, neither in its folds nor in its
 permutation null.
 Paired draws (s draws at the schema of each of t real tables) are compared with their own real table.
 A table's reach is measured on ranks among the real tables of other sources.
@@ -14,7 +14,9 @@ pipeline:
 ---------
 two samples, (s, p) each
 -> each axis coded on the pooled ranks (a missing value at −1)        _rank_pooled
--> the statistic on the samples, against its permutation null         c2st, distances
+-> how well a random forest tells the samples apart, against its
+   permutation null                                                   c2st
+-> the distance between the samples, per axis                         distances
 -> the share of one sample inside the other's band                    containment
 
 real tables (t, p) and their paired draws (t, s, p)
@@ -32,24 +34,27 @@ real tables (t, p) and their paired draws (t, s, p)
 from __future__ import annotations
 
 from dataclasses import replace
-from functools import partial
 from typing import Literal
 
 import numpy as np
 from bayesvet import agreement, correctness, nulls
 from pydantic import ConfigDict
 from pydantic.dataclasses import dataclass as pydantic_dataclass
+from sklearn.ensemble import RandomForestClassifier
+from sklearn.metrics import roc_auc_score
+from sklearn.model_selection import StratifiedGroupKFold
 
 # a rank among fewer draws reads as too narrow
 FEWEST_DRAWS = 20
 # an axis ranked on fewer real tables gets no verdict, since even a perfect generator fails there
 # too often
 FEWEST_TABLES = 30
-# the most that a measure may lie from 0. the fidelity of draws twice as wide as the real tables
-# lies about there, and so does the diversity of draws cut to the 75 % nearest to each other
+# the most that a measure may lie from 0. on all 44 axes, the fidelity of draws 1.25 to 1.5 times as
+# wide as the real tables lies about there, and so does the diversity of draws 0.9 times as wide
 TOLERANCE = 0.10
 NEIGHBORS = 3  # that the diversity and the fidelity read
 RESAMPLINGS = 4000
+FOLDS = 5  # of the two-sample test, as in BayesVet
 
 # the dispersion of an axis that fails on the bias is unread
 Verdict = Literal['pass', 'fail', 'undetermined', 'unread']
@@ -218,26 +223,65 @@ def _judge(
 
 
 def c2st(
-    a: np.ndarray, b: np.ndarray, rng: np.random.Generator, permutations: int = 200
-) -> nulls.Comparison:
-    """A random forest's AUC in telling two samples apart (BayesVet's C2ST)."""
-    # BayesVet refuses a missing value, so the forest reads each axis's codes,
-    # which rank a missing value below every observed one
-    ranks, labels = _rank_pooled(a, b)
-    score_forest = partial(agreement.c2st, rng=rng)
-    return _compare(score_forest, ranks[labels == 0], ranks[labels == 1], rng, permutations)
-
-
-def _compare(
-    metric: nulls.Metric,
     a: np.ndarray,
     b: np.ndarray,
+    sources_a: np.ndarray,
+    sources_b: np.ndarray,
     rng: np.random.Generator,
-    permutations: int,
+    permutations: int = 200,
 ) -> nulls.Comparison:
-    """The metric against BayesVet's permutation null, given the pair as a batch of one."""
-    batch = nulls.permutation_null(metric, a[None], b[None], rng, permutations)
-    return nulls.Comparison(statistic=batch.statistic[0], null=batch.null[:, 0])
+    """A random forest's AUC in telling two samples apart, against its null.
+
+    The tables of one source resemble each other, so a source is never split:
+    the forest is tested on sources it was not trained on,
+    and in the null each source keeps or changes its side as a whole.
+    A name in both `sources_a` and `sources_b` is one source.
+    """
+    ranks, labels = _rank_pooled(a, b)
+    _, source_of = np.unique(np.concatenate([sources_a, sources_b]), return_inverse=True)
+    fewest = _count_fewest_sources(labels, source_of)
+    if fewest < FOLDS:
+        raise ValueError(f'a sample has {fewest} sources, fewer than the {FOLDS} folds')
+
+    statistic = _measure_auc(ranks, labels, source_of, rng)
+    null = np.empty(permutations)
+    for permutation in range(permutations):
+        changed = _change_sides(labels, source_of, rng)
+        null[permutation] = _measure_auc(ranks, changed, source_of, rng)
+    return nulls.Comparison(statistic=statistic, null=null)
+
+
+def _count_fewest_sources(labels: np.ndarray, source_of: np.ndarray) -> int:
+    """How many sources the sample with fewer of them has."""
+    return min(len(np.unique(source_of[labels == side])) for side in (0, 1))
+
+
+def _change_sides(
+    labels: np.ndarray, source_of: np.ndarray, rng: np.random.Generator
+) -> np.ndarray:
+    """The labels after each source has kept or changed its side, with probability 1/2 each."""
+    fewest = 0
+    # with too few sources on a side, a fold may lack one sample and has no AUC
+    while fewest < FOLDS:
+        changes = rng.random(source_of.max() + 1) < 0.5  # (sources,)
+        changed = np.where(changes[source_of], 1 - labels, labels)  # (s,)
+        fewest = _count_fewest_sources(changed, source_of)
+    return changed
+
+
+def _measure_auc(
+    ranks: np.ndarray, labels: np.ndarray, source_of: np.ndarray, rng: np.random.Generator
+) -> np.float64:
+    """The AUC of BayesVet's random forest, averaged over stratified folds of whole sources."""
+    seed = int(rng.integers(2**32))
+    folds = StratifiedGroupKFold(n_splits=FOLDS, shuffle=True, random_state=seed)
+    aucs = np.empty(FOLDS)
+    for fold, (train, test) in enumerate(folds.split(ranks, labels, source_of)):
+        forest = RandomForestClassifier(min_samples_leaf=5, random_state=seed)
+        forest.fit(ranks[train], labels[train])
+        probabilities = forest.predict_proba(ranks[test])[:, 1]  # (test,)
+        aucs[fold] = roc_auc_score(labels[test], probabilities)
+    return aucs.mean()
 
 
 def _rank_pooled(a: np.ndarray, b: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
@@ -274,19 +318,11 @@ def _rank_among(values: np.ndarray, reference: np.ndarray) -> np.ndarray:
 # -------------------------------------------------------------------------------------
 
 
-def distances(
-    a: np.ndarray, b: np.ndarray, rng: np.random.Generator, permutations: int = 200
-) -> nulls.Comparison:
-    """The Wasserstein-1 distance per axis between two samples' ranks."""
-    return _compare(_measure_wasserstein, a, b, rng, permutations)
-
-
-def _measure_wasserstein(a: np.ndarray, b: np.ndarray) -> np.ndarray:
-    """The area between two samples' empirical distribution functions on their pooled ranks
-    (separately per axis).
+def distances(a: np.ndarray, b: np.ndarray) -> np.ndarray:
+    """The Wasserstein-1 distance per axis between two samples' ranks, i.e. the area between
+    their empirical distribution functions on the pooled ranks.
     """
-    # BayesVet passes the pair as a batch of one
-    ranks, labels = _rank_pooled(a[0], b[0])
+    ranks, labels = _rank_pooled(a, b)
     order = np.argsort(ranks, axis=0)  # (s, p)
     ordered_ranks = np.take_along_axis(ranks, order, axis=0)  # (s, p)
     ordered_labels = labels[order]  # (s, p)
@@ -294,7 +330,7 @@ def _measure_wasserstein(a: np.ndarray, b: np.ndarray) -> np.ndarray:
     cdf_b = np.cumsum(ordered_labels == 1, axis=0) / np.sum(labels == 1)  # (s, p)
     delta = np.abs(cdf_a - cdf_b)[:-1]  # (s − 1, p)
     gaps = np.diff(ordered_ranks, axis=0)  # (s − 1, p)
-    return np.sum(delta * gaps, axis=0)[None]  # (1, p)
+    return np.sum(delta * gaps, axis=0)  # (p,)
 
 
 # -------------------------------------------------------------------------------------
