@@ -84,7 +84,7 @@ REPORT = HERE / 'flat-report.csv'  # a row per arm, measure, set of tables and a
 SETUP = HERE / 'flat-setup.json'  # the lock
 SEED = 2026
 DRAWS = 99  # per real table and arm
-PERMUTATIONS = 100  # of the two-sample test's and the distances' null
+PERMUTATIONS = 100  # of the two-sample test's null
 SCHEMA_DRAWS = 1000  # of the defaults, for the type mix and the levels
 WORKERS = int(os.environ.get('SLURM_CPUS_PER_TASK', '6'))  # a Slurm job's CPUs
 # the schema check's gates, which change like a default, with an issue first
@@ -578,8 +578,7 @@ def _report_schema(real: pd.DataFrame) -> list[dict]:
     for side, mix in (('real', inside), ('drawn', drawn)):
         records += _record(cell, f'schema_{side}_mean', MIX, mix.mean())
         records += _record(cell, f'schema_{side}_shown', MIX, mix.notna().mean())
-    rng = np.random.default_rng([SEED, len(ARMS)])
-    records += _record_distances(cell, 'schema_distance', inside, drawn, MIX, rng)
+    records += _record_distances(cell, 'schema_distance', inside, drawn, MIX)
     return records
 
 
@@ -599,22 +598,24 @@ def _record_distances(
     a: pd.DataFrame | np.ndarray,
     b: pd.DataFrame | np.ndarray,
     axes: list[str],
-    rng: np.random.Generator,
 ) -> list[dict]:
-    """The distance per axis between two samples, and its p-value."""
-    comparison = realism.distances(np.asarray(a), np.asarray(b), rng, PERMUTATIONS)
-    records = _record(cell, measure, axes, comparison.statistic)
-    return records + _record(cell, f'{measure}_p', axes, comparison.p_value)
+    """The distance per axis between two samples."""
+    return _record(cell, measure, axes, realism.distances(np.asarray(a), np.asarray(b)))
 
 
 def _record_two_samples(
-    cell: dict, a: np.ndarray, b: np.ndarray, rng: np.random.Generator
+    cell: dict,
+    a: np.ndarray,
+    b: np.ndarray,
+    sources_a: np.ndarray,
+    sources_b: np.ndarray,
+    rng: np.random.Generator,
 ) -> list[dict]:
     """The two-sample test of two samples of summary vectors, and their distance per axis."""
-    test = realism.c2st(a, b, rng, PERMUTATIONS)
+    test = realism.c2st(a, b, sources_a, sources_b, rng, PERMUTATIONS)
     records = _record(cell, 'c2st', [''], [test.statistic])
     records += _record(cell, 'c2st_p', [''], [test.p_value])
-    return records + _record_distances(cell, 'distance', a, b, AXES, rng)
+    return records + _record_distances(cell, 'distance', a, b, AXES)
 
 
 # -------------------------------------------------------------------------------------
@@ -675,8 +676,9 @@ def _report_arm(arm: Arm, name: str, tables: pd.DataFrame) -> list[dict]:
         records += _record_judgment(sized, 'bias', AXES, bias)
         records += _record_judgment(sized, 'dispersion', AXES, dispersion)
 
-    # two samples of t tables each: the real ones and the first draw of each
-    return records + _record_two_samples(cell, real, draws[:, 0], rng)
+    # two samples of t tables each: the real ones and the first draw of each, which counts to the
+    # source of its real table
+    return records + _record_two_samples(cell, real, draws[:, 0], sources, sources, rng)
 
 
 def _record_values(cell: dict, real: np.ndarray, draws: np.ndarray) -> list[dict]:
@@ -712,7 +714,8 @@ def _report_real_arm(real: pd.DataFrame) -> list[dict]:
     tables = select_tables(real, 'real')
     vectors = tables[AXES].to_numpy()  # (t, p)
     sources = tables['source'].to_numpy()  # (t,)
-    others = real[real['part'] == 'fitting'][AXES].to_numpy()  # (s, p)
+    fitting = real[real['part'] == 'fitting']
+    others = fitting[AXES].to_numpy()  # (s, p)
     draws = np.broadcast_to(others, (len(vectors), *others.shape))  # (t, s, p)
     rng = np.random.default_rng([SEED, ARMS.index('real')])
     bias, dispersion = realism.rank_tables(vectors, draws).judge(sources, rng)
@@ -725,7 +728,8 @@ def _report_real_arm(real: pd.DataFrame) -> list[dict]:
     met = failing <= EXPECTATIONS['most_failing_axes'] and fidelity.verdict[0] == 'pass'
     records += _record(cell, 'failing_axes', [''], [failing])
     records[-1]['verdict'] = 'met' if met else 'missed'
-    return records + _record_two_samples(cell, vectors, others, rng)
+    other_sources = fitting['source'].to_numpy()  # (s,)
+    return records + _record_two_samples(cell, vectors, others, sources, other_sources, rng)
 
 
 def judge_difference(
