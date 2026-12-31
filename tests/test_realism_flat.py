@@ -181,10 +181,8 @@ def test_the_schema_check_fails_only_on_its_named_gaps() -> None:
             failing.add(limit)
     inside = schemas[certifying['stratum'] == 'inside']
     drawn = flat.draw_schemas()
-    rng = np.random.default_rng(flat.SEED)
-    # the distances alone, without their null
-    comparison = realism.distances(inside[flat.MIX].to_numpy(), drawn[flat.MIX].to_numpy(), rng, 0)
-    for axis, distance in zip(flat.MIX, comparison.statistic):
+    distances = realism.distances(inside[flat.MIX].to_numpy(), drawn[flat.MIX].to_numpy())
+    for axis, distance in zip(flat.MIX, distances):
         if distance > flat.SCHEMA_DISTANCE:
             failing.add(axis)
     assert failing == set(NAMED_GAPS['schema'])
