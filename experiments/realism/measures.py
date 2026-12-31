@@ -15,7 +15,7 @@ The study ran under the measures' old names and signs, which measures-setup.json
 pipeline:
 ---------
 plan:
--> measures-setup.json, refused where one differs                    plan, _state_setup
+-> measures-setup.json, refused where one differs                    lock.write_setup, _state_setup
 bed: per split of the sources
 -> the draws under each fault and dose                               plant_faults
 -> each measure per axis, for all, small and large real tables       _measure_cell
@@ -63,9 +63,11 @@ import numpy as np
 import pandas as pd
 from axes import FAULTS as STRUCTURES
 from axes import SETUP as AXES_SETUP
-from axes import VECTORS, find_fault, read_commit
+from axes import VECTORS, find_fault
 from candidates import AXES as POOL
-from flat import AXES, REAL, SEED, measure_draw, measure_real_schemas
+from flat import AXES, REAL, SEED, measure_draw
+from lock import read_commit, refuse_other_setup, write_setup
+from schema import measure_real_schemas
 from scipy import stats
 
 from tabdgp import Scm, realism
@@ -84,7 +86,7 @@ SPLITS = 96
 NULL_RUNS = 1000
 BACKUP_DRAWS = 100
 MOST_BACKUP_CELLS = 20_000  # rows times design columns
-# apart from the seeds of flat.py and crowding.py (SEED to SEED + 4) and of the prototype
+# apart from the seeds of flat.py and of the trial runs (SEED to SEED + 4)
 BED_SEED = SEED + 5
 NULL_SEED = SEED + 6
 JUDGE_SEED = SEED + 7
@@ -417,7 +419,7 @@ def _measure_cell(tables: Tables, split: Split, planted: Planted) -> tuple[np.nd
         every.bias, every.dispersion, small.bias, big.bias, small.dispersion, big.dispersion,
         every.pit_distance, shown,
     ]  # fmt: skip
-    return np.stack(per_axis), realism.JointMeasure(per_table=per_table).mean
+    return np.stack(per_axis), float(per_table.mean())
 
 
 def _rank_real(real: np.ndarray, draws: np.ndarray) -> np.ndarray:
@@ -435,11 +437,10 @@ def _share_draws(real: np.ndarray, draws: np.ndarray) -> np.ndarray:
 # -------------------------------------------------------------------------------------
 
 
-def measure_fidelity(
-    real: np.ndarray, draws: np.ndarray, sources: np.ndarray, neighbors: int = CURRENT[1]
-) -> np.ndarray:
+def measure_fidelity(real: np.ndarray, draws: np.ndarray, sources: np.ndarray) -> np.ndarray:
     """`realism.measure_fidelity` per table (t,), on draws (d, p) that every real table shares."""
-    return compare_neighbors(real, draws, sources, CURRENT[0], (neighbors,))[0]
+    distance, neighbors = CURRENT
+    return compare_neighbors(real, draws, sources, distance, (neighbors,))[0]
 
 
 def compare_neighbors(
@@ -602,14 +603,6 @@ def _scale_robustly(
 # =====================================================================================
 
 
-def plan() -> None:
-    """Writes the setup, refusing to replace one that differs: a changed setup is a new study."""
-    setup = _state_setup()
-    if SETUP.exists() and json.loads(SETUP.read_text()) != setup:
-        raise RuntimeError(f'{SETUP} holds another setup: move it aside to start a new study')
-    SETUP.write_text(json.dumps(setup, indent=1) + '\n')
-
-
 def _state_setup() -> dict:
     """Everything the results depend on."""
     alike = find_alike_axes(load_tables().values)
@@ -657,12 +650,6 @@ def _state_setup() -> dict:
 def _hash_file(path: Path) -> str:
     """The file's SHA-256."""
     return hashlib.sha256(path.read_bytes()).hexdigest()
-
-
-def _refuse_other_setup() -> None:
-    """A step runs only the planned setup, at the planned commit."""
-    if not SETUP.exists() or json.loads(SETUP.read_text()) != _state_setup():
-        raise RuntimeError(f'the setup differs from {SETUP}: plan first')
 
 
 # =====================================================================================
@@ -1235,11 +1222,11 @@ if __name__ == '__main__':
     arguments = parser.parse_args()
     # fmt: on
     if arguments.step not in ('plan', 'report', 'smoke'):
-        _refuse_other_setup()
+        refuse_other_setup(SETUP, _state_setup())
         RUNS.mkdir(exist_ok=True)
     match arguments.step:
         case 'plan':
-            plan()
+            write_setup(SETUP, _state_setup())
         case 'check':
             check()
         case 'bed':
