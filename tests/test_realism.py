@@ -235,7 +235,7 @@ def test_a_real_table_is_ranked_only_if_20_of_its_draws_show_the_axis() -> None:
     assert ranks[0].tolist() == pytest.approx([1.0, np.nan], nan_ok=True)
 
 
-def test_the_ranks_count_the_tables_ranked_on_each_axis_and_average_them() -> None:
+def test_the_bias_averages_over_the_tables_ranked_on_each_axis() -> None:
     """Worked by hand, every table's draws at 1, 2, 3, 4 on both axes.
     Axis 0 ranks 0 and 1/2, and the third table lacks it.
     Axis 1 ranks 1/8 (a tie with the lowest draw), 1 and 3/8.
@@ -245,7 +245,7 @@ def test_the_ranks_count_the_tables_ranked_on_each_axis_and_average_them() -> No
     draws = np.tile(np.array([1.0, 2.0, 3.0, 4.0])[None, :, None], (3, 5, 2))
     paired = rank_tables(real, draws)
     assert paired.tables.tolist() == [2, 3]
-    assert paired.mean_rank.tolist() == pytest.approx([0.25, 0.5])
+    assert paired.bias.tolist() == pytest.approx([1 / 4, 0.0])
 
 
 # worked by hand on one axis: the bias is 1/2 minus the mean rank, the dispersion averages (covered − α)

@@ -21,9 +21,9 @@ two samples, (s, p) each
 
 real tables (t, p) and their paired draws (t, s, p)
 -> each real table's rank among its draws, per axis                   rank_tables, _rank_paired
--> each table's reach, each axis ranked among the real tables
-   of other sources                                                   _measure_reach
--> the share of the draws within their real table's reach             measure_fidelity
+-> each table's distance to the real tables of other sources, each
+   axis ranked among these                                            _measure_distances
+-> the share of the draws within their real table's reach             measure_fidelity, _rank_first
 -> each real table's distance to its nearest draws, ranked among
    each draw's distance to its nearest other draws                    measure_diversity
 -> the bias, the dispersion, the diversity and the fidelity, each
@@ -34,7 +34,6 @@ real tables (t, p) and their paired draws (t, s, p)
 from __future__ import annotations
 
 from dataclasses import replace
-from typing import Literal
 
 import numpy as np
 from bayesvet import agreement, correctness, nulls
@@ -55,9 +54,6 @@ TOLERANCE = 0.10
 NEIGHBORS = 3  # that the diversity and the fidelity read
 RESAMPLINGS = 4000
 FOLDS = 5  # of the two-sample test, as in BayesVet
-
-# the dispersion of an axis that fails on the bias is unread
-Verdict = Literal['pass', 'fail', 'undetermined', 'unread']
 
 # =====================================================================================
 # the comparisons
@@ -81,7 +77,8 @@ class Judgment:
     estimate: np.ndarray  # (p,)
     low: np.ndarray  # (p,)
     high: np.ndarray  # (p,)
-    verdict: np.ndarray  # (p,), each a Verdict
+    # 'pass', 'fail' or 'undetermined', and 'unread' for the dispersion where the bias fails
+    verdict: np.ndarray  # (p,)
 
 
 @pydantic_dataclass(frozen=True)
@@ -106,17 +103,14 @@ class Ranks:
         return np.sum(~np.isnan(self.ranks), axis=0)  # (p,)
 
     @property
-    def mean_rank(self) -> np.ndarray:
-        """The mean rank on each axis (NaN where no table is ranked)."""
-        with np.errstate(invalid='ignore'):
-            return np.nansum(self.ranks, axis=0) / self.tables  # (p,)
-
-    @property
     def bias(self) -> np.ndarray:
         """1/2 minus the mean rank on each axis
         (negative if the draws are too low, positive if they are too high).
         """
-        return 0.5 - self.mean_rank  # (p,)
+        # NaN where no table is ranked
+        with np.errstate(invalid='ignore'):
+            mean_rank = np.nansum(self.ranks, axis=0) / self.tables  # (p,)
+        return 0.5 - mean_rank  # (p,)
 
     @property
     def dispersion(self) -> np.ndarray:
@@ -396,7 +390,7 @@ def measure_fidelity(
     their own real table does, minus 1/2 (negative if the draws lie too far from them).
     A table's own source (t,) is left out of its neighbors.
     """
-    t, s, _ = draws.shape
+    t = len(real)
     # the tables of the largest source have the fewest neighbors
     _, source_sizes = np.unique(sources, return_counts=True)
     fewest_others = t - int(source_sizes.max())
@@ -406,24 +400,14 @@ def measure_fidelity(
             f'fewer than the {neighbors} neighbors'
         )
 
-    reaches = np.empty((t, 1 + s))  # the real table's reach first, then its draws'
+    shares = np.empty(t)
     # one real table and its draws at a time, since all gaps at once would not fit in memory
     for table in range(t):
         others = real[sources != sources[table]]  # (others, p)
         pair = np.concatenate([real[[table]], draws[table]])  # (1 + s, p)
-        reaches[table] = _measure_reach(pair, others, neighbors)
-    # a draw within reach lies below its real table on the reach, read as a single axis
-    shares = _rank_paired(reaches[:, :1], reaches[:, 1:, None])[:, 0]  # (t,)
+        apart = _measure_distances(pair, others, ruler=others)  # (1 + s, others)
+        shares[table] = _rank_first(apart, neighbors)
     return JointMeasure(per_table=shares - 0.5)
-
-
-def _measure_reach(tables: np.ndarray, others: np.ndarray, neighbors: int) -> np.ndarray:
-    """Each table's mean distance to its nearest `others`
-    (a distance is the mean absolute difference over the axes, each ranked among the `others`).
-    """
-    apart = _measure_distances(tables, others, ruler=others)  # (tables, others)
-    nearest = np.sort(apart, axis=1)[:, :neighbors]  # (tables, neighbors)
-    return nearest.mean(axis=1)  # (tables,)
 
 
 def _measure_distances(tables: np.ndarray, others: np.ndarray, ruler: np.ndarray) -> np.ndarray:
@@ -433,13 +417,20 @@ def _measure_distances(tables: np.ndarray, others: np.ndarray, ruler: np.ndarray
     codes = _rank_among(tables, ruler)  # (tables, p)
     other_codes = _rank_among(others, ruler)  # (others, p)
     gaps = np.abs(codes[:, None] - other_codes[None])  # (tables, others, p)
-    # an axis only one of two tables shows costs the largest gap between two ranks
     shown = ~np.isnan(tables)[:, None]  # (tables, 1, p)
     other_shown = ~np.isnan(others)[None]  # (1, others, p)
-    gaps[shown != other_shown] = 1.0
-    # an axis that neither table or no table of the ruler shows costs 0
-    gaps[np.isnan(gaps)] = 0.0
+    # an axis without a gap costs the largest gap between two ranks if only one of the two tables
+    # shows it, and 0 if neither does or if no table of the ruler does
+    gaps = np.where(np.isnan(gaps), shown != other_shown, gaps)
     return gaps.mean(axis=2)  # (tables, others)
+
+
+def _rank_first(apart: np.ndarray, neighbors: int) -> float:
+    """The first table's rank among the others on its reach
+    (the mean of its smallest distances, a row of `apart` per table).
+    """
+    reaches = np.sort(apart, axis=1)[:, :neighbors].mean(axis=1)  # (1 + s,)
+    return _rank_among(reaches[:1, None], reaches[1:, None]).item()
 
 
 # -------------------------------------------------------------------------------------
@@ -459,15 +450,14 @@ def measure_diversity(
     if s - 1 < neighbors:
         raise ValueError(f'a draw has {s - 1} other draws, fewer than the {neighbors} neighbors')
 
-    reaches = np.empty((t, 1 + s))  # the real table's distance first, then its draws'
+    shares = np.empty(t)
     for table in range(t):
         ruler = real[sources != sources[table]]
         pair = np.concatenate([real[[table]], draws[table]])  # (1 + s, p)
         apart = _measure_distances(pair, draws[table], ruler)  # (1 + s, s)
         # a draw is not its own neighbor
         apart[1 + np.arange(s), np.arange(s)] = np.inf
-        reaches[table] = np.sort(apart, axis=1)[:, :neighbors].mean(axis=1)
-    shares = _rank_paired(reaches[:, :1], reaches[:, 1:, None])[:, 0]  # (t,)
+        shares[table] = _rank_first(apart, neighbors)
     return JointMeasure(per_table=0.5 - shares)
 
 
