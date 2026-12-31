@@ -4,7 +4,8 @@ pipeline:
 ---------
 the covariates and the outcome
 -> each covariate's shape statistics, by its type                  _measure_column
-   (a continuous or count column's moments, modes and ties,        _measure_marginal
+   (a continuous or count column's moments, modes and ties,        _measure_marginal,
+                                                                   _measure_moments
    a coded column's level shares)                                  _measure_levels
 -> a statistic over one type's columns                             _measure_shapes, _aggregate
 -> each covariate coded for its relations                          _code_column, _rank_average
@@ -200,14 +201,8 @@ def _measure_marginal(values: np.ndarray, type: ColumnType) -> dict[str, float]:
     """
     values = values.astype(np.float64)  # (n,)
     rows = len(values)
-    mean = values.mean()
-    deviations = values - mean  # (n,)
-    # the population's central moments
-    m2 = np.mean(deviations**2)
-    m3 = np.mean(deviations**3)
-    m4 = np.mean(deviations**4)
-    skewness = float(m3 / m2**1.5)
-    excess_kurtosis = float(m4 / m2**2 - 3)
+    mean = float(values.mean())
+    variance, skewness, excess_kurtosis = _measure_moments(values)
     _, counts = np.unique(values, return_counts=True)  # (u,)
     statistics = {
         'skewness': skewness,
@@ -219,9 +214,18 @@ def _measure_marginal(values: np.ndarray, type: ColumnType) -> dict[str, float]:
     }
     if type == 'count':
         zero_share = float(np.mean(values == 0))
-        statistics['dispersion'] = float(m2 / mean)
-        statistics['zero_excess'] = zero_share - _expect_zero_share(float(mean), float(m2))
+        statistics['dispersion'] = variance / mean
+        statistics['zero_excess'] = zero_share - _expect_zero_share(mean, variance)
     return statistics
+
+
+def _measure_moments(values: np.ndarray) -> tuple[float, float, float]:
+    """The variance, the skewness and the excess kurtosis, as the population's (not corrected)."""
+    deviations = values - values.mean()  # (n,)
+    m2 = np.mean(deviations**2)
+    m3 = np.mean(deviations**3)
+    m4 = np.mean(deviations**4)
+    return float(m2), float(m3 / m2**1.5), float(m4 / m2**2 - 3)
 
 
 def _measure_kelly_skewness(values: np.ndarray) -> float:
@@ -267,11 +271,8 @@ def _measure_levels(codes: np.ndarray, column: Column) -> dict[str, float]:
         'level_balance': float(entropy / math.log(column.levels)),
     }
     if column.type == 'ordered':
-        values = codes.astype(np.float64)  # (n,)
-        deviations = values - values.mean()  # (n,)
-        m2 = np.mean(deviations**2)
-        m3 = np.mean(deviations**3)
-        statistics['skewness'] = float(m3 / m2**1.5)
+        _, skewness, _ = _measure_moments(codes.astype(np.float64))
+        statistics['skewness'] = skewness
     return statistics
 
 
@@ -414,9 +415,10 @@ def _measure_xi(values: np.ndarray) -> np.ndarray:
     below = np.empty((rows, x), dtype=np.int64)
     above = np.empty((rows, x), dtype=np.int64)
     for j in range(x):
-        ordered = np.sort(values[:, j])  # (n,)
-        below[:, j] = np.searchsorted(ordered, values[:, j], side='right')
-        above[:, j] = rows - np.searchsorted(ordered, values[:, j], side='left')
+        _, inverse, counts = np.unique(values[:, j], return_inverse=True, return_counts=True)
+        last = np.cumsum(counts)  # (u,) each distinct value's highest rank
+        below[:, j] = last[inverse]
+        above[:, j] = (rows - last + counts)[inverse]
     spread = 2 * np.sum(above.astype(np.float64) * (rows - above), axis=0)  # (x,)
     xi = np.empty((x, x))
     for i in range(x):
@@ -464,7 +466,8 @@ def _measure_leverage(numeric: list[np.ndarray]) -> float:
     if len(numeric) < 2:
         return math.nan
     # the normal scores leave out each column's marginal, which its own statistics measure
-    scores = np.stack([_score_normal(values) for values in numeric], axis=1)  # (n, x)
+    ranks = np.stack([_rank_average(values) for values in numeric], axis=1)  # (n, x)
+    scores = _score_normal(ranks)  # (n, x)
     centered = scores - scores.mean(axis=0)  # (n, x)
     basis, singular, _ = np.linalg.svd(centered, full_matrices=False)  # (n, x), (x,)
     # a monotone function of another column has its scores and adds no rank
@@ -475,13 +478,13 @@ def _measure_leverage(numeric: list[np.ndarray]) -> float:
     return float(np.mean(distances**2) / (rank * (rank + 2)))
 
 
-def _score_normal(values: np.ndarray) -> np.ndarray:
-    """Each value's normal score Φ⁻¹((rank − 1/2) / n), tied values at their average rank."""
-    ranks = _rank_average(values)  # (n,)
-    distinct, inverse = np.unique(ranks, return_inverse=True)  # (u,), (n,)
+def _score_normal(ranks: np.ndarray) -> np.ndarray:
+    """The normal score Φ⁻¹((rank − 1/2) / n) of each rank in each column."""
+    # columns share most of their ranks, so each distinct one is scored once
+    distinct, inverse = np.unique(ranks, return_inverse=True)  # (u,), (n, x)
     quantile = NormalDist().inv_cdf
-    scores = [quantile((rank - 0.5) / len(values)) for rank in distinct.tolist()]
-    return np.array(scores)[inverse]  # (n,)
+    scores = [quantile((rank - 0.5) / len(ranks)) for rank in distinct.tolist()]
+    return np.array(scores)[inverse]  # (n, x)
 
 
 # -------------------------------------------------------------------------------------
