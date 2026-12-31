@@ -540,6 +540,7 @@ def _draw_tables() -> list[Dataset]:
     return tables
 
 
+@pytest.mark.slow
 def test_the_vector_is_the_one_the_axes_were_chosen_by() -> None:
     """The study chose the axes by candidates.py's own code, so the summary's has to agree.
     The leverage alone may differ by rounding: the study reads scipy's normal quantiles.
@@ -547,6 +548,7 @@ def test_the_vector_is_the_one_the_axes_were_chosen_by() -> None:
     shown = np.zeros(len(AXES), dtype=bool)
     for table in _draw_tables():
         measured = _measured(table.covariates, table.outcome)
+        shown |= ~np.isnan(list(measured.values()))
         vector = candidates.measure(table.covariates, table.outcome)
         study = dict(zip(candidates.AXES, vector.tolist()))
         chosen = {axis: study[axis] for axis in AXES}
@@ -554,7 +556,6 @@ def test_the_vector_is_the_one_the_axes_were_chosen_by() -> None:
             chosen.pop('leverage'), rel=1e-12, abs=0, nan_ok=True
         )
         np.testing.assert_equal(measured, chosen)
-        shown |= ~np.isnan(measure(table.covariates, table.outcome))
     # an axis that no table shows would go unchecked
     assert shown.all()
 
