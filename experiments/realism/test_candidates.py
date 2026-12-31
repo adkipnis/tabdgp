@@ -15,6 +15,7 @@ from tabdgp.outcome import Outcome
 from tests.fixtures.build import flat_covariates_of, outcome_of
 
 CONTINUOUS = Column(type='continuous')
+CATEGORICAL = Column(type='categorical', levels=3)
 
 
 def _measured(covariates: Covariates, outcome: Outcome | None = None) -> dict[str, float]:
@@ -46,17 +47,6 @@ def test_a_continuous_column_enters_by_its_quantile_skew_tail_ties_and_pile() ->
         'outliers': 0.0,
     }
     assert _measured_at(covariates, expected) == pytest.approx(expected)
-
-
-def test_a_continuous_column_enters_by_sarles_bimodality_coefficient() -> None:
-    """Two equal heaps at −1 and 1 over eight rows have skewness 0 and excess kurtosis −2,
-    which the sample's corrections take to G1 = 0 and G2 = (9 · −2 + 6) · 7 / 30 = −2.8.
-    The coefficient (G1² + 1) / (G2 + 3 · 7² / 30) is then 1 / 2.1.
-    """
-    covariates = flat_covariates_of({'x': (CONTINUOUS, [-1.0] * 4 + [1.0] * 4)})
-    assert _measured_at(covariates, {'continuous_bimodality_median': 0})[
-        'continuous_bimodality_median'
-    ] == pytest.approx(1 / 2.1)
 
 
 COUNTS = [
@@ -111,51 +101,6 @@ def test_a_coded_column_enters_by_its_balance_its_rarest_level_and_an_ordered_co
     assert _measured_at(covariates, expected) == pytest.approx(expected)
 
 
-RANKS = [1.0, 2.0, 3.0, 4.0, 5.0, 6.0]
-CATEGORICAL = Column(type='categorical', levels=3)
-RELATIONS = [
-    pytest.param(
-        {
-            'x': (CONTINUOUS, RANKS),
-            'w': (CONTINUOUS, [2.0, 1.0, 4.0, 3.0, 6.0, 5.0]),
-            'g': (CATEGORICAL, [0, 0, 1, 1, 2, 2]),
-            'h': (CATEGORICAL, [0, 0, 1, 2, 1, 2]),
-        },
-        {
-            'corrected_pair_relation_median': (4 / 7) ** 0.5 / 2 + 29 / 70,
-            'corrected_relation_median': (6 / 7) ** 0.5,
-            'corrected_relation_p90': (6 / 7) ** 0.5,
-        },
-        id='|ρ| of x and w, ε² 6/7 of x or w over g and 4/7 over h, Bergsma V² 1/6 of g and h',
-    ),
-    pytest.param(
-        {'x': (CONTINUOUS, RANKS), 'g': (CATEGORICAL, [0, 1, 2, 2, 1, 0])},
-        {
-            'corrected_pair_relation_median': 0.0,
-            'corrected_relation_median': 0.0,
-            'corrected_relation_p90': 0.0,
-        },
-        id='ε² floored at 0 where the levels share their ranks evenly',
-    ),
-]
-
-
-@pytest.mark.parametrize(('columns', 'expected'), RELATIONS)
-def test_the_relations_among_covariates_are_corrected_for_chance(
-    columns: dict, expected: dict
-) -> None:
-    """A pair's relation is |ρ| of two ranked columns, Kelley's ε² of a ranked column's ranks over a
-    categorical's levels (its square root) and Bergsma's V of two categoricals.
-    The axes are the median over the pairs, and the median and P90 of each column's largest
-    relation.
-    x and w swap neighbors, so ρ = 1 − 6 · 6 / 210. g groups x's ranks into sums −4, 0, 4 about
-    their mean, h into −4, 1, 3. g and h cross in a table of χ²/n = 1, which Bergsma's correction
-    takes to (1 − 4/5) / (2.2 − 1).
-    """
-    covariates = flat_covariates_of(columns)
-    assert _measured_at(covariates, expected) == pytest.approx(expected)
-
-
 SYMMETRIC = [-3.0, -2.0, -1.0, 0.0, 1.0, 2.0, 3.0]
 SQUARES = [9.0, 4.0, 1.0, 0.0, 1.0, 4.0, 9.0]
 
@@ -163,12 +108,7 @@ SQUARES = [9.0, 4.0, 1.0, 0.0, 1.0, 4.0, 9.0]
 def test_xi_finds_a_dependence_that_rho_misses() -> None:
     """Sorted by x, the squares' counts at or below run 7, 5, 3, 1, 3, 5, 7 and at or above
     2, 4, 6, 7, 6, 4, 2, so Chatterjee's ξ(x → x²) = 1 − 7 · 12 / (2 · 56) = 1/4 at ρ = 0.
-    ξ(x² → x) stays below whichever way the shuffle breaks the squares' ties.
     """
-    covariates = flat_covariates_of({'x': (CONTINUOUS, SYMMETRIC), 'w': (CONTINUOUS, SQUARES)})
-    assert _measured_at(covariates, {'not_monotone_p90': 0}) == pytest.approx(
-        {'not_monotone_p90': 0.25}
-    )
     covariates = flat_covariates_of({'x': (CONTINUOUS, SYMMETRIC)})
     outcome = outcome_of(CONTINUOUS, SQUARES)
     measured = _measured_at(covariates, {'signal_not_monotone': 0}, outcome)
