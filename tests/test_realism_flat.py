@@ -57,8 +57,8 @@ WEAK_CODED_RELATIONS = (
     'real binary and categorical columns relate more weakly to the other columns than drawn ones'
 )
 EXTREME_LEVERAGE = (
-    'discrete numbers put real tables below their draws, and why others lie above is unknown '
-    '(in part found after the run)'
+    'discrete numbers put real tables below their draws, and very strong relations between '
+    'covariates put others above (the latter found after the run)'
 )
 MOSTLY_EXACT_DEPENDENCE = (
     'mostly exact dependence: real tables with a rank-deficient design lie above their draws '
