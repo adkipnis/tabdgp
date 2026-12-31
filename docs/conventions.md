@@ -298,6 +298,8 @@ Markdown meets the same bar as code: simple, read top to bottom.
 
 - **Reader:** knows the field but not the repository: no project vocabulary, every abbreviation
   spelled out at first use.
+- **Length:** a 5-15 minute read, like the main body of a paper; what would go into its appendix
+  stays in the report file, the issue or the docs.
 - **Scope:** only what the figures and the decision need; implementation details, fixed bugs and
   caveats that leave the result unchanged belong in the code or the issue.
 - **Sentences:** short and plain, one per line of the source, without a `<br>` between them.
