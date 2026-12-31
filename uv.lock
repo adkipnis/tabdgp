@@ -2542,6 +2542,7 @@ dependencies = [
 [package.optional-dependencies]
 realism = [
     { name = "bayesvet" },
+    { name = "scikit-learn" },
 ]
 
 [package.dev-dependencies]
@@ -2570,6 +2571,7 @@ requires-dist = [
     { name = "numpy", specifier = ">=2.3,<3" },
     { name = "pandas", specifier = ">=2.3,<4" },
     { name = "pydantic", specifier = ">=2.12,<3" },
+    { name = "scikit-learn", marker = "extra == 'realism'", specifier = ">=1.8,<2" },
 ]
 provides-extras = ["realism"]
 
