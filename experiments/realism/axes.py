@@ -62,7 +62,8 @@ from typing import Literal, get_args
 import numpy as np
 import pandas as pd
 from candidates import AXES, CODED, SHUFFLE_SEED, Axis, measure
-from flat import MOST_CELLS, read_commit, split_sources
+from flat import MOST_CELLS, split_sources
+from lock import read_commit
 from preparation import Prepared, Reason, prepare, prepare_tables
 from scipy import stats
 
@@ -350,19 +351,14 @@ CHANGES: tuple[Change, ...] = get_args(Change)
 SIZES = ['rows', 'design_columns']  # kept before any axis, so that an axis repeating one drops
 # the bars of #109: an axis passes a check at or above its bar, varies strictly below it,
 # a harmless change at or below it
-SUPPORT = 30
-VARIES = 0.5
-RELIABILITY = 0.8
-VALIDITY = 0.5
-HARMLESS = 0.1
-CHECKS = ['support', 'varies', 'reliability', 'validity', *[f'harmless_{c}' for c in CHANGES]]
 BARS = {
-    'support': SUPPORT,
-    'varies': VARIES,
-    'reliability': RELIABILITY,
-    'validity': VALIDITY,
-    **{f'harmless_{change}': HARMLESS for change in CHANGES},
+    'support': 30,
+    'varies': 0.5,
+    'reliability': 0.8,
+    'validity': 0.5,
+    **{f'harmless_{change}': 0.1 for change in CHANGES},
 }
+CHECKS = list(BARS)
 
 
 def find_fault(axis: Axis) -> Fault:
