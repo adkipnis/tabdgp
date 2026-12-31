@@ -16,7 +16,7 @@ from tabdgp.field import Beta, Dirichlet, LogUniform, LogUniformInt, Uniform, Un
 from tabdgp.graph import Activation, Graph, Mechanism
 from tabdgp.mechanism import ACTIVATIONS
 from tabdgp.prior import Glmm
-from tabdgp.scm import MARGINAL_FIELDS, LeveledType, Marginal, PlainType, Scm
+from tabdgp.scm import MARGINAL_FIELDS, Marginal, Scm
 from tests.fixtures.build import STATED, draw_nothing, point
 
 
@@ -314,12 +314,6 @@ def test_a_stated_column_that_contradicts_its_type_fails_at_construction(
     stated[field] = (column,) if field == 'columns' else column
     with pytest.raises(ValidationError):
         Scm.flat(**stated)
-
-
-def test_the_stated_types_are_exactly_the_column_types() -> None:
-    """A type that a column can have but no stated column can name could be drawn, never stated."""
-    stated = [*get_args(PlainType), *get_args(LeveledType)]
-    assert sorted(stated) == sorted(get_args(ColumnType))
 
 
 REPLACED = [
