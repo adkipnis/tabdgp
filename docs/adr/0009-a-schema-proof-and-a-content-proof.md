@@ -61,7 +61,7 @@ The flat preset is certified first, then the grouped one.
    - the distance between two tables is the mean gap between their codes. An axis that only one of them shows costs 1, and an axis that neither shows costs 0.
    - a real table's rank is the share of its draws whose reach is at most its own. The fidelity is therefore the share of generated tables that are at least as close to the real tables as their own real table, minus 0.5.
    - a calibrated generator scores 0, because a real table and its draws are then exchangeable.
-   - it fails below -0.10, about the fidelity of draws twice as wide as the real tables.
+   - it fails below -0.10, about the fidelity of draws between 1.25 and 1.5 times as wide as the real tables (#114).
    - it has no gate at its top. Draws that are too narrow or crowded can score above 0, but the dispersion and the diversity read them.
    - it is never maximized.
 3. The diversity ranks each real table among its draws by the distance to the nearest draws, and averages the ranks:
@@ -69,8 +69,9 @@ The flat preset is certified first, then the grouped one.
    - the distance between two tables is the one of the fidelity.
    - a real table's rank is the share of its draws that lie at least as near to the other draws as the real table does. The diversity is 0.5 minus the mean of these ranks.
    - a calibrated generator scores about 0, because a real table and its draws are then exchangeable. The diversity falls if the draws are crowded.
-   - it fails below -0.10, about the diversity of draws of which only the 75 % nearest to each other are kept.
+   - it fails below -0.10, about the diversity of draws 0.9 times as wide as the real tables (#114).
    - it is measured on the axes whose bias does not fail, since a shift lowers it too.
+   - two presets are compared on the axes whose bias fails for neither, by the difference of their diversities and its interval, without a verdict.
 4. Each measure has a 95 % interval from resampled sources and one of three verdicts:
    - it passes if the whole interval lies within the tolerance (above -0.10, and for the bias also below 0.10).
    - it fails if the whole interval lies beyond it.
@@ -193,6 +194,7 @@ The flat preset is certified first, then the grouped one.
 11. **The fidelity's tolerance:**
     - The defaults are matched to real tables and then widened, so they are wider than the real tables on purpose. A tolerance at the noise below 0 would reject them.
     - On the real tables of the fitting part, draws twice as wide scored -0.11, draws three times as wide -0.16 and draws of which half were junk -0.17. That twice as wide is the most we accept is a judgment.
+    - These draws were shared by all real tables. On draws paired by schema, the same faults score lower (#114): draws twice as wide -0.27, 1.5 times as wide -0.15 and 1.25 times as wide -0.07. The limit is therefore stricter than this judgment, which #115 revisits.
     - Draws 20 times as wide still scored -0.25, so a tolerance of 0.25 would reject almost nothing.
     - The defaults of the flat preset fail it, which is a named gap (#112). The tolerance does not move in response to a score.
 12. **Crowded draws:**
@@ -220,7 +222,8 @@ The flat preset is certified first, then the grouped one.
 - **Not monotone:** `not_monotone_p90` breaks ties by the order of the rows, so shuffling them moves it in 6 % of the flat sample's tables and in 18 % of TabArena's.
 - **Combinations of the axes:** the bias and the dispersion read each axis alone. The fidelity falls if the axes are shuffled across tables, but it hardly sees axes that are tied too tightly. The defaults' draws, sorted on every axis so that they rise and fall together, scored 0.00 (#102).
 - **Missing relations:** the fidelity hardly sees draws without relations between their covariates. The bias does.
-- **Mild crowding:** the diversity misses most of it. With 75 % of the draws kept it reads -0.10, which is its limit, and -0.06 if they are then widened (#111).
+- **Mild crowding:** on shared draws the diversity misses most of it. With 75 % of the draws kept it reads -0.10, which is its limit, and -0.06 if they are then widened (#111). On paired draws it reads -0.16 (#114).
+- **Number of axes:** the same fault moves the diversity and the fidelity farther on more axes, but their tolerance stays the same. Paired draws 0.8 times as wide read a diversity of -0.08 on 8 axes and -0.18 on 44 (#114). #115 tests a measure without this dependence.
 - **Cut tails:** the diversity does not see draws that lack the tails and are stretched back to full width, since no draw is then nearer to the others. It read 0.03 on simulated normal axes.
 - **Undetermined axes:** many axes stay undetermined even for a perfect generator, mostly those of count, categorical and ordered columns, which few sources show. On average, 25 of 42 axes passed on the bias and 29 on the dispersion (#111).
 - **The stated columns:** the override is public, since a study with a fixed design (e.g. a power analysis) states its columns too (#91).
