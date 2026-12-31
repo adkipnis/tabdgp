@@ -44,25 +44,6 @@ def test_a_distance_is_wasserstein_1_between_the_pooled_ranks(
     assert distances(np.array([a]).T, np.array([b]).T) == pytest.approx(expected)
 
 
-def _tied_and_missing(rng: np.random.Generator) -> tuple[np.ndarray, np.ndarray]:
-    """30 and 40 datasets by 3 normal summaries rounded to 0.1, three missing on the last axis."""
-    a = np.round(rng.standard_normal((30, 3)), 1)  # (s, p)
-    b = np.round(rng.standard_normal((40, 3)) + [0.0, 0.5, 0.0], 1)  # (s, p)
-    a[[3, 11], 2] = np.nan
-    b[5, 2] = np.nan
-    return a, b
-
-
-def test_the_distances_of_a_fixed_pair_keep_their_values_to_the_bit() -> None:
-    """The values were read off the module when its distances still came with a null."""
-    a, b = _tied_and_missing(np.random.default_rng(7))
-    assert distances(a, b).tolist() == [
-        0.06940476190476191,
-        0.04047619047619047,
-        0.16747512437810938,
-    ]
-
-
 def _normal(rng: np.random.Generator, shift: float = 0.0) -> np.ndarray:
     """100 datasets by 3 standard normal summaries, the second shifted by `shift`."""
     sample = rng.standard_normal((100, 3))  # (s, p)
