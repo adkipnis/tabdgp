@@ -48,6 +48,11 @@ They are read in this order:
 - **Rare axes:** an axis that fewer than 30 real tables show is undetermined, since even a perfect
   generator would fail there too often.
 - **Neighbors:** the diversity and the fidelity read the 3 nearest tables.
+- **What -0.10 means:** on all 44 axes, the diversity gets there with draws about 0.9 times as wide as
+  the real tables, and the fidelity with draws 1.25 to 1.5 times as wide
+  ([#114](https://github.com/adkipnis/tabdgp/issues/114)).
+- **Two presets:** their diversities are read on different axes. To compare them, measure both on the
+  axes whose bias fails for neither, and report the difference with its interval but without a verdict.
 
 The axes of count columns are read on the columns that mixedbench declares as counts.
 The defaults draw no count covariate, so these axes test the count columns that a schema states.
@@ -82,11 +87,10 @@ A reason found only after the run is marked as such, since it is weaker evidence
 - **Shift or width:** the dispersion is read unless the bias fails, so a shift that the bias cannot
   confirm may read as too narrow.
 - **Number of axes:** the same fault moves the diversity and the fidelity farther on more axes, but
-  their tolerance stays the same ([#114](https://github.com/adkipnis/tabdgp/issues/114)).
-- **Comparing presets:** the diversity of two presets is read on different axes, so the two values
-  are not comparable.
-- **Two-sample test:** its p-value takes the tables of one source as independent (#114), so it is
-  reported and gates nothing.
+  their tolerance stays the same ([#115](https://github.com/adkipnis/tabdgp/issues/115)).
+- **Two-sample test:** it is reported and gates nothing, since
+  [other studies](adr/0009-a-schema-proof-and-a-content-proof.md#considered-options) could tell every
+  simulator from real tables.
 - **Combinations:** the fidelity hardly sees draws that rise and fall together too tightly on every
   axis ([#102](https://github.com/adkipnis/tabdgp/issues/102)).
 
