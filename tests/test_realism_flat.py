@@ -2,7 +2,7 @@
 experiments/realism/flat.py measured.
 They redraw from the current code at the committed keys, so a changed default can break them.
 Only the largest tables' draws are read from flat.py's file, which it has to write anew then.
-The seeds, the draws and the schema check's gates are flat.py's and the content check's gates are
+The seeds and the draws are flat.py's, the schema check's gates schema.py's and the content check's
 the realism module's, so the report and these tests judge alike.
 The named gaps are this file's.
 """
@@ -18,10 +18,11 @@ import pytest
 
 from tabdgp import realism
 
-# flat.py is a script's module, not a package's
+# flat.py and schema.py are a script's modules, not a package's
 sys.path.insert(0, str(Path(__file__).parents[1] / 'experiments' / 'realism'))
 
 import flat
+import schema
 
 # =====================================================================================
 # the named gaps
@@ -129,7 +130,7 @@ MOST_REDRAWN_CELLS = 10**6
 def judged() -> realism.Judgments:
     """The defaults judged on every held-out table that is not too large to draw."""
     tables = flat.select_tables(pd.read_csv(flat.REAL), 'default')
-    schemas = flat.measure_real_schemas(tables)
+    schemas = schema.measure_real_schemas(tables)
     redrawn = (schemas['rows'] * schemas['design_columns'] <= MOST_REDRAWN_CELLS).to_numpy()
     draws = np.empty((len(tables), flat.DRAWS, len(flat.AXES)))  # (t, s, p)
     draws[redrawn] = flat.draw_tables('default', tables[redrawn])
@@ -147,7 +148,7 @@ def test_a_schema_enters_by_its_sizes_its_type_shares_and_its_levels() -> None:
     The levels are read over the categorical and ordered columns, since binary's k = 2 is its type.
     """
     columns = ['continuous', 'continuous', 'count', 'binary', ['categorical', 3], ['ordered', 6]]
-    assert flat.measure_schema({'rows': 40, 'columns': [*columns, 'binary', 'binary']}) == {
+    assert schema.measure_schema({'rows': 40, 'columns': [*columns, 'binary', 'binary']}) == {
         'rows': 40,
         'design_columns': 13,
         'continuous_share': 0.25,
@@ -161,30 +162,22 @@ def test_a_schema_enters_by_its_sizes_its_type_shares_and_its_levels() -> None:
 
 
 def test_a_schema_without_a_categorical_or_ordered_column_shows_no_levels() -> None:
-    measured = flat.measure_schema({'rows': 40, 'columns': ['continuous', 'binary']})
+    measured = schema.measure_schema({'rows': 40, 'columns': ['continuous', 'binary']})
     assert np.isnan([measured['levels_median'], measured['levels_max']]).all()
 
 
 @pytest.mark.slow
 def test_the_schema_check_fails_only_on_its_named_gaps() -> None:
-    """A size limit fails when more real tables lie beyond it than flat.OUTSIDE_SHARE,
+    """A size limit fails when more real tables lie beyond it than schema.OUTSIDE_SHARE,
     and an axis of the type mix and the levels when its distance to the drawn schemas
-    exceeds flat.SCHEMA_DISTANCE.
+    exceeds schema.SCHEMA_DISTANCE.
     """
-    real = pd.read_csv(flat.REAL)
-    certifying = real[real['part'] == 'certifying']
-    schemas = flat.measure_real_schemas(certifying)
+    gates = {'outside_share': schema.OUTSIDE_SHARE, 'schema_distance': schema.SCHEMA_DISTANCE}
     failing = set()
-    outside = flat.find_outside(schemas['rows'], schemas['design_columns'])
-    for limit, beyond in outside.items():
-        if beyond.mean() > flat.OUTSIDE_SHARE:
-            failing.add(limit)
-    inside = schemas[certifying['stratum'] == 'inside']
-    drawn = flat.draw_schemas()
-    distances = realism.distances(inside[flat.MIX].to_numpy(), drawn[flat.MIX].to_numpy())
-    for axis, distance in zip(flat.MIX, distances):
-        if distance > flat.SCHEMA_DISTANCE:
-            failing.add(axis)
+    for record in flat.report_schema(pd.read_csv(flat.REAL)):
+        gate = gates.get(record['measure'], np.inf)
+        if record['estimate'] > gate:
+            failing.add(record['axis'])
     assert failing == set(NAMED_GAPS['schema'])
 
 

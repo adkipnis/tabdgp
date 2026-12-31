@@ -100,5 +100,5 @@ They change like a default, with an issue first.
 
 - **Content check:** the tolerance, the neighbors and the limit of 30 tables live in
   [`realism.py`](../src/tabdgp/realism.py).
-- **Schema check:** its gates live in [`flat.py`](../experiments/realism/flat.py), with the seeds,
-  the split and the number of draws.
+- **Schema check:** its gates live in [`schema.py`](../experiments/realism/schema.py), and the
+  seeds, the split and the number of draws in [`flat.py`](../experiments/realism/flat.py).

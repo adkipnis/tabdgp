@@ -13,11 +13,11 @@ flat.ipynb reads the report.
 pipeline:
 ---------
 plan:
--> flat-setup.json, refused where one differs                       plan, _state_setup
+-> flat-setup.json, refused where one differs                       lock.write_setup, _state_setup
 measure: mixedbench's flat sample
 -> each source's part, by a fixed split                             split_sources
 -> each table from the cache, prepared                              preparation.prepare_tables
--> its schema (the overrides that restate it) and its stratum       _state_schema, _find_stratum
+-> its schema (the overrides that restate it) and its stratum       schema.state_schema, _find_stratum
 -> its summary vector -> flat-real.csv, and flat-left-out.csv
    with a reason per table                                          measure
 run: per arm
@@ -28,7 +28,7 @@ predict:
    -> flat-skills.csv.gz                                            predict
 report:
 -> the tables outside each size field, the distance of the
-   type mix and the levels to the fields' own draws                 _report_schema, measure_schema
+   type mix and the levels to the fields' own draws                 report_schema, schema.py
 -> per arm: the four measures and their verdicts, by table size
    too, and what explains them                                      _report_arm, judge_draws
 -> the real tables of the fitting part against the others           _report_real_arm
@@ -54,7 +54,6 @@ import json
 import math
 import os
 import random
-import subprocess
 from collections.abc import Sequence
 from concurrent.futures import ProcessPoolExecutor
 from importlib.metadata import version
@@ -63,17 +62,24 @@ from typing import Literal, get_args
 
 import numpy as np
 import pandas as pd
+from lock import read_commit, refuse_other_setup, write_setup
 from preparation import Prepared, prepare, prepare_tables
+from schema import (
+    MIX,
+    OUTSIDE_SHARE,
+    SCHEMA_DISTANCE,
+    draw_schemas,
+    find_outside,
+    measure_real_schemas,
+    state_schema,
+)
 from skill import SKILLS, measure_skills
 
 from tabdgp import Scm, draw_dataset, realism, summary
-from tabdgp.column import Column, ColumnType
-from tabdgp.covariates import Covariates
-from tabdgp.outcome import Outcome
-from tabdgp.scm import LeveledType
+from tabdgp.column import ColumnType
 
 # =====================================================================================
-# the files, the arms, the sizes and the gates
+# the files, the arms and the sizes
 # =====================================================================================
 
 HERE = Path(__file__).parent
@@ -85,12 +91,7 @@ SETUP = HERE / 'flat-setup.json'  # the lock
 SEED = 2026
 DRAWS = 99  # per real table and arm
 PERMUTATIONS = 100  # of the two-sample test's null
-SCHEMA_DRAWS = 1000  # of the defaults, for the type mix and the levels
 WORKERS = int(os.environ.get('SLURM_CPUS_PER_TASK', '6'))  # a Slurm job's CPUs
-# the schema check's gates, which change like a default, with an issue first
-# (the content check's are realism.py's)
-OUTSIDE_SHARE = 0.02  # the most real tables beyond a limit of the sizes
-SCHEMA_DISTANCE = 0.1  # the most distance of an entry of MIX to the drawn schemas
 
 # the real tables of the fitting part serve as an arm too, the same ones for every held-out table
 Arm = Literal['default', 'independent', 'tabicl', 'real']
@@ -103,7 +104,6 @@ ARMS: tuple[Arm, ...] = get_args(Arm)
 DRAWN: tuple[Arm, ...] = ('default', 'independent', 'tabicl')
 IDENTITY = ['position', 'source', 'object', 'part', 'stratum', 'response_type', 'schema']
 AXES = list(summary.AXES)
-TYPES: tuple[ColumnType, ...] = get_args(ColumnType)
 # what the arms should show, fixed in #112 before the run
 RELATION_AXES = [
     'count_relation_max',
@@ -127,8 +127,6 @@ EXPECTATIONS = {
 # the outside check's tables
 PREDICTED_TYPES: list[ColumnType] = ['continuous', 'count', 'binary']
 FEWEST_ROWS = 50
-# the type mix and the levels, read off a table's schema and compared with drawn schemas
-MIX = [f'{type}_share' for type in TYPES] + ['levels_median', 'levels_max']
 # a table past one of these is measured once on the cluster and never drawn:
 # the relations loop over the pairs of columns, the design holds rows × design columns
 MOST_COLUMNS = 300
@@ -136,22 +134,8 @@ MOST_DESIGN_COLUMNS = 3000
 MOST_CELLS = 10**8
 
 # =====================================================================================
-# the setup lock
+# the setup
 # =====================================================================================
-
-
-def plan() -> None:
-    """Writes the setup, refusing to replace one that differs: a changed setup is a new study."""
-    setup = _state_setup()
-    if SETUP.exists() and json.loads(SETUP.read_text()) != setup:
-        raise RuntimeError(f'{SETUP} holds another setup: move it aside to start a new study')
-    SETUP.write_text(json.dumps(setup, indent=1) + '\n')
-
-
-def refuse_other_setup() -> None:
-    """A step runs only the planned setup, at the planned commit."""
-    if not SETUP.exists() or json.loads(SETUP.read_text()) != _state_setup():
-        raise RuntimeError(f'the setup differs from {SETUP}: plan first')
 
 
 def _state_setup() -> dict:
@@ -178,17 +162,6 @@ def _state_setup() -> dict:
     }
 
 
-def read_commit() -> str:
-    """The commit the code runs at, refused where the code or the pinned packages differ from it."""
-    code = ['--', '*.py', 'pyproject.toml', 'uv.lock']
-    status = ['git', 'status', '--porcelain', '--untracked-files=no', *code]
-    changed = subprocess.run(status, capture_output=True, text=True, check=True)
-    if changed.stdout:
-        raise RuntimeError(f'the code differs from its commit:\n{changed.stdout}')
-    head = subprocess.run(['git', 'rev-parse', 'HEAD'], capture_output=True, text=True, check=True)
-    return head.stdout.strip()
-
-
 # =====================================================================================
 # the real tables
 # =====================================================================================
@@ -212,7 +185,7 @@ def measure(cache: Path, large: bool) -> None:
         if isinstance(prepared, str):
             left_out.append(identity | {'reason': prepared})
             continue
-        schema = _state_schema(prepared.covariates, prepared.outcome)
+        schema = state_schema(prepared.covariates, prepared.outcome)
         stratum = _find_stratum(prepared)
         if (stratum == 'large') != large:
             continue
@@ -252,54 +225,6 @@ def split_sources() -> dict[str, Part]:
     return parts
 
 
-def _state_schema(covariates: Covariates, outcome: Outcome | None) -> dict:
-    """The overrides of `Scm.flat` that restate the table: its rows, each column's type, y's."""
-    stated = []
-    for column in covariates.metadata.values():
-        stated.append(_state_column(column))
-    schema = {'rows': covariates.rows, 'columns': stated}
-    if outcome is None:
-        schema['outcome_source'] = 'none'
-    else:
-        schema['outcome_column'] = _state_column(outcome.metadata['y'])
-    return schema
-
-
-def _state_column(column: Column) -> str | list:
-    """A column as `Scm` states one: its type, with k where k is free."""
-    if column.type in get_args(LeveledType):
-        return [column.type, column.levels]
-    return column.type
-
-
-def measure_schema(schema: dict) -> dict[str, float]:
-    """What the schema check reads of a stated schema: the rows, the design columns and MIX."""
-    types = []
-    levels = []
-    for stated in schema['columns']:
-        # a column with levels is stated as its type and k
-        if isinstance(stated, list):
-            type, k = stated
-            levels.append(k)
-        else:
-            type = stated
-        types.append(type)
-    # a column of k levels takes k − 1 design columns, any other column one
-    design_columns = len(types) - len(levels) + sum(k - 1 for k in levels)
-    measured = {'rows': schema['rows'], 'design_columns': design_columns}
-    for type in TYPES:
-        measured[f'{type}_share'] = types.count(type) / len(types)
-    measured['levels_median'] = float(np.median(levels)) if levels else math.nan
-    measured['levels_max'] = max(levels) if levels else math.nan
-    return measured
-
-
-def measure_real_schemas(real: pd.DataFrame) -> pd.DataFrame:
-    """The real tables' measured schemas, a row per table."""
-    measured = [measure_schema(json.loads(schema)) for schema in real['schema']]
-    return pd.DataFrame(measured, index=real.index)
-
-
 def _find_stratum(prepared: Prepared) -> Stratum:
     """Whether the defaults draw the table's sizes, an override does, or it is too large to pair."""
     rows = prepared.covariates.rows
@@ -312,28 +237,15 @@ def _find_stratum(prepared: Prepared) -> Stratum:
     return 'outside' if any(beyond.values()) else 'inside'
 
 
-def find_outside(rows: int | pd.Series, design_columns: int | pd.Series) -> dict:
-    """Whether a table, or each of a column of tables, lies beyond each limit of the sizes
-    the defaults draw.
-    """
-    scm = Scm.flat()
-    return {
-        f'rows < {scm.rows.low}': rows < scm.rows.low,
-        f'rows > {scm.rows.high}': rows > scm.rows.high,
-        f'design_columns > {scm.design_columns.high}': design_columns > scm.design_columns.high,
-        # the drawn budget is cut at half the rows
-        'design_columns > rows / 2': design_columns > rows // 2,
-    }
-
-
 # -------------------------------------------------------------------------------------
 # the files' format
 # -------------------------------------------------------------------------------------
 
 
 def _format_vector(vector: np.ndarray) -> dict[str, str]:
-    """A summary vector by axis at 8 significant digits, which a rerun on another machine
-    reproduces, blank where the table lacks the axis.
+    """A summary vector by axis, blank where the table lacks the axis.
+    Its 8 significant digits leave out where machines round apart.
+    A draw can still differ between machines, since a key gives one dataset per CPU type.
     """
     formatted = {}
     for axis, value in zip(AXES, vector.tolist()):
@@ -524,7 +436,7 @@ COLUMNS = ['arm', 'measure', 'tables', 'axis', 'estimate', 'low', 'high', 'verdi
 def report() -> None:
     """Writes every number of the report, a row per arm, measure, set of tables and axis."""
     real = pd.read_csv(REAL)
-    records = _report_schema(real)
+    records = report_schema(real)
     for arm in ('default', 'independent'):
         records += _report_arm(arm, 'all', select_tables(real, arm))
     # the defaults beside TabICL's prior, on the same tables
@@ -561,10 +473,11 @@ def _record_judgment(
 # -------------------------------------------------------------------------------------
 
 
-def _report_schema(real: pd.DataFrame) -> list[dict]:
+def report_schema(real: pd.DataFrame) -> list[dict]:
     """The share of the certifying part's tables outside each size field's support, and the
     distance of the type mix and the levels between the tables inside and the defaults' draws,
     beside each side's mean and the share of its tables that show the axis.
+    The slow tests read the records too.
     """
     tables = real[real['part'] == 'certifying']
     schemas = measure_real_schemas(tables)
@@ -572,50 +485,16 @@ def _report_schema(real: pd.DataFrame) -> list[dict]:
     shares = [beyond.mean() for beyond in outside.values()]
     records = _record({'arm': 'default', 'tables': 'every'}, 'outside_share', list(outside), shares)
 
-    inside = schemas[tables['stratum'] == 'inside'][MIX]
-    drawn = draw_schemas()[MIX]
+    # by the limits of today's defaults, since the stratum in the file holds those of its run
+    beyond = np.any(list(outside.values()), axis=0)  # (tables,)
+    inside = schemas.loc[~beyond, MIX]
+    drawn = draw_schemas(SEED + 1)[MIX]  # a seed apart from the paired draws'
     cell = {'arm': 'default', 'tables': 'inside'}
     for side, mix in (('real', inside), ('drawn', drawn)):
         records += _record(cell, f'schema_{side}_mean', MIX, mix.mean())
         records += _record(cell, f'schema_{side}_shown', MIX, mix.notna().mean())
-    records += _record_distances(cell, 'schema_distance', inside, drawn, MIX)
-    return records
-
-
-def draw_schemas() -> pd.DataFrame:
-    """The measured schemas of SCHEMA_DRAWS datasets of the defaults, a row per dataset."""
-    scm = Scm.flat()
-    drawn = []
-    for index in range(SCHEMA_DRAWS):
-        dataset = draw_dataset(SEED + 1, index, scm)  # a seed apart from the paired draws'
-        drawn.append(measure_schema(_state_schema(dataset.covariates, dataset.outcome)))
-    return pd.DataFrame(drawn)
-
-
-def _record_distances(
-    cell: dict,
-    measure: str,
-    a: pd.DataFrame | np.ndarray,
-    b: pd.DataFrame | np.ndarray,
-    axes: list[str],
-) -> list[dict]:
-    """The distance per axis between two samples."""
-    return _record(cell, measure, axes, realism.distances(np.asarray(a), np.asarray(b)))
-
-
-def _record_two_samples(
-    cell: dict,
-    a: np.ndarray,
-    b: np.ndarray,
-    sources_a: np.ndarray,
-    sources_b: np.ndarray,
-    rng: np.random.Generator,
-) -> list[dict]:
-    """The two-sample test of two samples of summary vectors, and their distance per axis."""
-    test = realism.c2st(a, b, sources_a, sources_b, rng, PERMUTATIONS)
-    records = _record(cell, 'c2st', [''], [test.statistic])
-    records += _record(cell, 'c2st_p', [''], [test.p_value])
-    return records + _record_distances(cell, 'distance', a, b, AXES)
+    distances = realism.distances(inside.to_numpy(), drawn.to_numpy())
+    return records + _record(cell, 'schema_distance', MIX, distances)
 
 
 # -------------------------------------------------------------------------------------
@@ -699,6 +578,21 @@ def _record_values(cell: dict, real: np.ndarray, draws: np.ndarray) -> list[dict
     records = _record(cell, 'real_median', AXES, real_medians)
     records += _record(cell, 'drawn_median', AXES, drawn_medians)
     return records + _record(cell, 'shown_share', AXES, shown_shares)
+
+
+def _record_two_samples(
+    cell: dict,
+    a: np.ndarray,
+    b: np.ndarray,
+    sources_a: np.ndarray,
+    sources_b: np.ndarray,
+    rng: np.random.Generator,
+) -> list[dict]:
+    """The two-sample test of two samples of summary vectors, and their distance per axis."""
+    test = realism.c2st(a, b, sources_a, sources_b, rng, PERMUTATIONS)
+    records = _record(cell, 'c2st', [''], [test.statistic])
+    records += _record(cell, 'c2st_p', [''], [test.p_value])
+    return records + _record(cell, 'distance', AXES, realism.distances(a, b))
 
 
 # -------------------------------------------------------------------------------------
@@ -820,9 +714,9 @@ if __name__ == '__main__':
     # fmt: on
 
     if args.step == 'plan':
-        plan()
+        write_setup(SETUP, _state_setup())
     else:
-        refuse_other_setup()
+        refuse_other_setup(SETUP, _state_setup())
     match args.step:
         case 'measure':
             measure(args.cache, args.large)
