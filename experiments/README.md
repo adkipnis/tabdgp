@@ -5,6 +5,8 @@ In each directory, a script writes its outputs and the notebook of the same name
 
 Reproducibility: A rerun from the repository root matches them at the commit on which they were run originally.
 
+Outdated rows: `realism/flat-report.csv` holds the two-sample test (`c2st`, `c2st_p`) and the p-values of the distances (`distance_p`, `schema_distance_p`) from before [#114](https://github.com/adkipnis/tabdgp/issues/114), which took the tables of one source as independent. Please don't use them. The study runs again after [#115](https://github.com/adkipnis/tabdgp/issues/115).
+
 | experiment | question | finding |
 |---|---|---|
 | [`scale-draw/simulated`](scale-draw/simulated.ipynb) | Which scale draw keeps a mixed model's explained variance and saturation stable as the design grows: the joint draw, R2D2M2 or stated scales? | Only the joint draw: [R2D2M2 and stated scales let the marginal R² climb with the number of columns](https://github.com/adkipnis/tabdgp/issues/76), and stated scales saturate the logit and log links more with every column. |
