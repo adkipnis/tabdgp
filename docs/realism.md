@@ -9,10 +9,13 @@ They check the flat preset so far, and run by `uv run pytest -m slow` in a few m
 
 ## Real tables
 
-- **Source:** the flat sample of mixedbench 1.0.18.
+- **Source:** the flat sample of mixedbench 1.0.22.
 - **Measure:** one summary vector per table by `tabdgp.summary`, for real and drawn tables alike.
+- **Axes:** the statistics of a summary vector, [chosen on real tables alone](../experiments/realism/axes.ipynb).
+- **Column types:** a column of numbers is continuous, unless mixedbench declares it a count or an
+  ordered scale.
 - **Split:** half the sources to fit the hyperprior on and half to check it, by a fixed seed.
-- **Checked:** the tables of the second half whose sizes the defaults draw.
+- **Checked:** the tables of the second half, except one that is too large to draw.
 
 [`flat.py`](../experiments/realism/flat.py) measures the real tables once and commits their
 vectors, so the tests run without mixedbench.
@@ -27,56 +30,71 @@ A table's schema is its sizes, each column's type and its number of levels.
 
 ## Content
 
-For each real table, TabDGP draws 39 tables at its schema and compares the real table with them
-on every axis.
+For each real table, TabDGP draws 99 tables at its schema.
+Four measures compare the real table with its draws, and each is 0 if the draws are as good as the
+real table itself.
+They are read in this order:
 
-The ranks ask whether the real tables stand out among their draws.
-A real table lies outside on an axis if it lies below or above all of its draws, which happens
-to 2 in 40 tables if each real table is just one more draw.
-An axis fails if more tables lie outside than the quantile 1 - 0.01/p of Binomial(t, 0.05), for
-t tables and p axes.
+| measure | read on | asks | fails |
+|---|---|---|---|
+| bias | each axis | are the draws too low or too high? | below -0.10 or above 0.10 |
+| dispersion | each axis whose bias does not fail | are the draws too narrow? | below -0.10 |
+| diversity | all axes whose bias does not fail, at once | are the draws crowded? | below -0.10 |
+| fidelity | all axes at once | do the draws lie far from every real table? | below -0.10 |
 
-The fidelity asks whether the draws stray from every real table.
-A table's reach is its mean distance to the 5 nearest real tables of other sources, with each
-axis ranked among them.
-A draw counts if its reach is at most its real table's.
-The fidelity is the share of draws that count, minus 0.5.
-It has to be at least -0.25, and a calibrated generator scores 0.
+- **Verdict:** a measure has a 95 % interval from resampled sources. It fails if the whole interval
+  lies beyond the limit, passes if the whole interval lies within it, and is undetermined
+  otherwise.
+- **Rare axes:** an axis that fewer than 30 real tables show is undetermined, since even a perfect
+  generator would fail there too often.
+- **Neighbors:** the diversity and the fidelity read the 3 nearest tables.
 
-## Controls
+The axes of count columns are read on the columns that mixedbench declares as counts.
+The defaults draw no count covariate, so these axes test the count columns that a schema states.
 
-- **Negative:** independent covariates (`dependence='none'`) fail the ranks on every relation
-  between columns that enough tables show to fail, or the gates are too loose.
-- **Positive:** a drawn table in a real table's place passes every gate, or the gates are too
-  strict.
+## Validation
 
-While the defaults fail the relations too, the negative control cannot tell them from
-independent covariates.
+- **Measures:** each reacts to its own faults, planted in real tables, and
+  [rarely fails a perfect generator](../experiments/realism/measures.ipynb).
+- **Arms:** independent covariates (`dependence='none'`) fail the bias on the relations, and real
+  tables in place of the draws [pass as expected](../experiments/realism/flat.ipynb).
+- **Outside check:** two models predict y about as well as the axis `y_relation` suggests, on real
+  tables and on draws. The axes therefore miss little that these models notice about y.
 
 ## Named gaps
 
-An axis the defaults fail for a known reason is a named gap, listed with its reason in
+An axis, a limit of the sizes or a joint measure (the diversity, the fidelity) that the defaults
+fail for a known reason is a named gap, listed with its reason in
 [`test_realism_flat.py`](../tests/test_realism_flat.py).
-The test breaks when an axis outside the list fails, and also when a listed axis passes, so the
-list can only shrink.
-[`flat.ipynb`](../experiments/realism/flat.ipynb) gives the numbers behind each reason.
+A reason found only after the run is marked as such, since it is weaker evidence.
 
-No axis measures count covariates, since a real column of numbers is read as continuous, or how
-well the covariates predict y together.
+- **New gap:** the test breaks when anything outside the list fails.
+- **Closed gap:** the test breaks when a listed gap passes, so the list can only shrink. A gap that
+  turns undetermined stays.
+
+[`flat.ipynb`](../experiments/realism/flat.ipynb) shows the main reasons with an example each, and
+[`flat-report.csv`](../experiments/realism/flat-report.csv) holds the numbers of every axis.
 
 ## Limits
 
-- **Power:** the ranks catch gross gaps only, and real tables 10 % wider than their draws are
-  caught with a power of 0.02 on a normal axis.
-- **Floor:** the fidelity moves by about 0.05 with the number of neighbors, so its floor is not read
-  more finely.
-- **No top:** draws crowded into the dense part of the real tables put more real tables at
-  the fidelity's top, but the ranks fail them at the same dose
-  ([#102](https://github.com/adkipnis/tabdgp/issues/102)), so the fidelity has no gate there.
-- **Combinations:** draws sorted to rise and fall together on every axis pass every gate the
-  defaults pass.
+- **Undetermined axes:** many axes neither pass nor fail, even if real tables stand in for the
+  draws.
+- **Shift or width:** the dispersion is read unless the bias fails, so a shift that the bias cannot
+  confirm may read as too narrow.
+- **Number of axes:** the same fault moves the diversity and the fidelity farther on more axes, but
+  their tolerance stays the same ([#114](https://github.com/adkipnis/tabdgp/issues/114)).
+- **Comparing presets:** the diversity of two presets is read on different axes, so the two values
+  are not comparable.
+- **Two-sample test:** its p-value takes the tables of one source as independent (#114), so it is
+  reported and gates nothing.
+- **Combinations:** the fidelity hardly sees draws that rise and fall together too tightly on every
+  axis ([#102](https://github.com/adkipnis/tabdgp/issues/102)).
 
 ## Changing a gate
 
-The gates, the seeds and the split live in [`flat.py`](../experiments/realism/flat.py), and they
-change like a default, with an issue first.
+They change like a default, with an issue first.
+
+- **Content check:** the tolerance, the neighbors and the limit of 30 tables live in
+  [`realism.py`](../src/tabdgp/realism.py).
+- **Schema check:** its gates live in [`flat.py`](../experiments/realism/flat.py), with the seeds,
+  the split and the number of draws.
