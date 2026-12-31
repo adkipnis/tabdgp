@@ -1,7 +1,7 @@
 """Hand-built inputs the module tests share: point-mass shares, stated columns of every type,
 continuous columns by name,
-a grouping from code lists, covariates from both, a model's y column, a model that draws nothing
-and a graph from parent lists.
+a grouping from code lists, covariates from both or from hand-written columns, a model's y column,
+an outcome from y's values, a model that draws nothing and a graph from parent lists.
 Also the between-group share the grouped tests measure.
 """
 
@@ -13,6 +13,7 @@ from tabdgp.column import Column, Grouping
 from tabdgp.covariates import Covariates
 from tabdgp.field import Hyperprior
 from tabdgp.graph import Graph
+from tabdgp.outcome import Outcome
 from tabdgp.scm import Scm
 
 # a model writes its columns without a marginal or parameters
@@ -73,6 +74,22 @@ def covariates_of(codes: list[list[int]], names: list[str], rows: int | None = N
         grouping=grouping,
         y_score=np.arange(rows, dtype=np.float32),
     )
+
+
+def flat_covariates_of(columns: dict[str, tuple[Column, list]]) -> Covariates:
+    """Flat covariates of hand-written columns, each in its type's dtype."""
+    arrays: dict[str, np.ndarray] = {}
+    metadata: dict[str, Column] = {}
+    for name, (column, values) in columns.items():
+        arrays[name] = np.array(values, dtype=column.dtype)  # (n,)
+        metadata[name] = column
+    return Covariates(columns=arrays, metadata=metadata, grouping=grouping_of([]), y_score=None)
+
+
+def outcome_of(column: Column, values: list) -> Outcome:
+    """A model's y of the column's type."""
+    y = Column(type=column.type, levels=column.levels, role='outcome')
+    return Outcome(columns={'y': np.array(values, dtype=y.dtype)}, metadata={'y': y})
 
 
 def draw_nothing(covariates: object, rng: np.random.Generator) -> None:

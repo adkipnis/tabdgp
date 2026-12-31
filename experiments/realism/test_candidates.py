@@ -12,15 +12,9 @@ from candidates import AXES, measure
 from tabdgp.column import Column
 from tabdgp.covariates import Covariates
 from tabdgp.outcome import Outcome
+from tests.fixtures.build import flat_covariates_of, outcome_of
 
 CONTINUOUS = Column(type='continuous')
-
-
-def _covariates(columns: dict[str, tuple[Column, list]]) -> Covariates:
-    """Flat covariates of hand-written columns."""
-    table = pd.DataFrame({name: values for name, (_, values) in columns.items()})
-    metadata = {name: column for name, (column, _) in columns.items()}
-    return Covariates.from_pandas(table, metadata=metadata)
 
 
 def _measured(covariates: Covariates, outcome: Outcome | None = None) -> dict[str, float]:
@@ -43,7 +37,7 @@ def test_a_continuous_column_enters_by_its_quantile_skew_tail_ties_and_pile() ->
     = 14 / 5, the ties 1 − 9 / 11 and the pile 3 / 11 − 1 / 9 (three zeros against a typical
     value's share among nine). The fence of 3 IQRs at 20.5 leaves 20 inside.
     """
-    covariates = _covariates({'x': (CONTINUOUS, SKEWED)})
+    covariates = flat_covariates_of({'x': (CONTINUOUS, SKEWED)})
     expected = {
         'continuous_kelly_skewness_median': 2 / 8,
         'tail': 14 / 5,
@@ -59,7 +53,7 @@ def test_a_continuous_column_enters_by_sarles_bimodality_coefficient() -> None:
     which the sample's corrections take to G1 = 0 and G2 = (9 · −2 + 6) · 7 / 30 = −2.8.
     The coefficient (G1² + 1) / (G2 + 3 · 7² / 30) is then 1 / 2.1.
     """
-    covariates = _covariates({'x': (CONTINUOUS, [-1.0] * 4 + [1.0] * 4)})
+    covariates = flat_covariates_of({'x': (CONTINUOUS, [-1.0] * 4 + [1.0] * 4)})
     assert _measured_at(covariates, {'continuous_bimodality_median': 0})[
         'continuous_bimodality_median'
     ] == pytest.approx(1 / 2.1)
@@ -88,7 +82,7 @@ def test_a_count_column_enters_by_its_dispersion_and_its_zeros_beyond_a_matched_
     """The zeros are read against a negative binomial at the column's mean and variance,
     which a variance at or below the mean cannot match, so a Poisson at the mean stands in.
     """
-    covariates = _covariates({'k': (Column(type='count'), values)})
+    covariates = flat_covariates_of({'k': (Column(type='count'), values)})
     expected = {'count_dispersion': dispersion, 'count_zero_excess_median': zero_excess}
     assert _measured_at(covariates, expected) == pytest.approx(expected)
 
@@ -99,7 +93,7 @@ def test_a_coded_column_enters_by_its_balance_its_rarest_level_and_an_ordered_co
     whose P10 is 0.375 + 0.1 · 0.375. o's codes have central moments 31/64 and 135/256.
     A binary column enters by its majority alone.
     """
-    covariates = _covariates(
+    covariates = flat_covariates_of(
         {
             'c': (Column(type='categorical', levels=3), [0, 0, 0, 0, 1, 1, 2, 2]),
             'o': (Column(type='ordered', levels=3), [0, 0, 0, 0, 0, 0, 1, 2]),
@@ -158,7 +152,7 @@ def test_the_relations_among_covariates_are_corrected_for_chance(
     their mean, h into −4, 1, 3. g and h cross in a table of χ²/n = 1, which Bergsma's correction
     takes to (1 − 4/5) / (2.2 − 1).
     """
-    covariates = _covariates(columns)
+    covariates = flat_covariates_of(columns)
     assert _measured_at(covariates, expected) == pytest.approx(expected)
 
 
@@ -166,24 +160,17 @@ SYMMETRIC = [-3.0, -2.0, -1.0, 0.0, 1.0, 2.0, 3.0]
 SQUARES = [9.0, 4.0, 1.0, 0.0, 1.0, 4.0, 9.0]
 
 
-def _continuous_outcome(values: list[float]) -> Outcome:
-    return Outcome(
-        columns={'y': np.array(values, dtype=np.float32)},
-        metadata={'y': Column(type='continuous', role='outcome')},
-    )
-
-
 def test_xi_finds_a_dependence_that_rho_misses() -> None:
     """Sorted by x, the squares' counts at or below run 7, 5, 3, 1, 3, 5, 7 and at or above
     2, 4, 6, 7, 6, 4, 2, so Chatterjee's ξ(x → x²) = 1 − 7 · 12 / (2 · 56) = 1/4 at ρ = 0.
     ξ(x² → x) stays below whichever way the shuffle breaks the squares' ties.
     """
-    covariates = _covariates({'x': (CONTINUOUS, SYMMETRIC), 'w': (CONTINUOUS, SQUARES)})
+    covariates = flat_covariates_of({'x': (CONTINUOUS, SYMMETRIC), 'w': (CONTINUOUS, SQUARES)})
     assert _measured_at(covariates, {'not_monotone_p90': 0}) == pytest.approx(
         {'not_monotone_p90': 0.25}
     )
-    covariates = _covariates({'x': (CONTINUOUS, SYMMETRIC)})
-    outcome = _continuous_outcome(SQUARES)
+    covariates = flat_covariates_of({'x': (CONTINUOUS, SYMMETRIC)})
+    outcome = outcome_of(CONTINUOUS, SQUARES)
     measured = _measured_at(covariates, {'signal_not_monotone': 0}, outcome)
     assert measured == pytest.approx({'signal_not_monotone': 0.25})
 
@@ -191,15 +178,15 @@ def test_xi_finds_a_dependence_that_rho_misses() -> None:
 def _permute_rows(covariates: Covariates, outcome: Outcome, rows: np.ndarray):
     columns = {name: values[rows] for name, values in covariates.columns.items()}
     permuted = Covariates.from_pandas(pd.DataFrame(columns), metadata=covariates.metadata)
-    return permuted, _continuous_outcome(outcome.columns['y'][rows].tolist())
+    return permuted, outcome_of(CONTINUOUS, outcome.columns['y'][rows].tolist())
 
 
 def test_without_ties_xi_and_t_are_blind_to_the_row_order() -> None:
     """The row order enters ξ and T only where a tie falls to the fixed shuffle."""
     rng = np.random.default_rng(0)
     x, w, y = rng.normal(size=(3, 50))
-    covariates = _covariates({'x': (CONTINUOUS, x.tolist()), 'w': (CONTINUOUS, w.tolist())})
-    outcome = _continuous_outcome((x**2 + y).tolist())
+    covariates = flat_covariates_of({'x': (CONTINUOUS, x.tolist()), 'w': (CONTINUOUS, w.tolist())})
+    outcome = outcome_of(CONTINUOUS, (x**2 + y).tolist())
     axes = {'not_monotone_p90': 0, 'signal_not_monotone': 0, 'joint_signal': 0}
     measured = _measured_at(covariates, axes, outcome)
     permuted = _permute_rows(covariates, outcome, rng.permutation(50))
@@ -213,19 +200,14 @@ def test_t_reads_y_against_each_rows_nearest_neighbor_in_the_covariates() -> Non
     Chatterjee's T = Σ (5 min(r, r of the neighbor) − l²) / Σ l (5 − l)
     = (−20 − 6 + 1 + 16 + 19) / 20.
     """
-    covariates = _covariates(
+    covariates = flat_covariates_of(
         {
             'x1': (CONTINUOUS, [1.0, 2.0, 3.0, 4.0, 5.0]),
             'x2': (CONTINUOUS, [1.0, 4.0, 5.0, 3.0, 2.0]),
         }
     )
-    outcome = _continuous_outcome([1.0, 2.0, 3.0, 4.0, 5.0])
+    outcome = outcome_of(CONTINUOUS, [1.0, 2.0, 3.0, 4.0, 5.0])
     assert _measured_at(covariates, {'joint_signal': 0}, outcome) == {'joint_signal': 0.5}
-
-
-def _outcome(column: Column, values: list) -> Outcome:
-    y = Column(type=column.type, levels=column.levels, role='outcome')
-    return Outcome(columns={'y': np.array(values, dtype=y.dtype)}, metadata={'y': y})
 
 
 Y_ALONE = [
@@ -254,8 +236,8 @@ Y_ALONE = [
 def test_y_alone_reads_the_statistics_a_covariate_of_its_type_reads(
     column: Column, values: list, expected: dict
 ) -> None:
-    covariates = _covariates({'x': (CONTINUOUS, [float(row) for row in range(len(values))])})
-    measured = _measured_at(covariates, expected, _outcome(column, values))
+    covariates = flat_covariates_of({'x': (CONTINUOUS, [float(row) for row in range(len(values))])})
+    measured = _measured_at(covariates, expected, outcome_of(column, values))
     assert measured == pytest.approx(expected)
 
 
@@ -264,14 +246,14 @@ def test_y_enters_by_its_best_predictor_and_the_share_of_covariates_that_tell_no
     z has ρ = −1/21 and g's levels share y's ranks almost evenly, so neither test rejects at 0.05.
     The best predictor is the largest relation corrected for chance, g's at ε² below 0 floored.
     """
-    covariates = _covariates(
+    covariates = flat_covariates_of(
         {
             'x': (CONTINUOUS, [2.0, 1.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0]),
             'z': (CONTINUOUS, [8.0, 1.0, 6.0, 3.0, 2.0, 7.0, 4.0, 5.0]),
             'g': (CATEGORICAL, [0, 1, 2, 0, 1, 2, 0, 1]),
         }
     )
-    outcome = _continuous_outcome([1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0])
+    outcome = outcome_of(CONTINUOUS, [1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0])
     expected = {'best_predictor': 41 / 42, 'uninformative_share': 2 / 3}
     assert _measured_at(covariates, expected, outcome) == pytest.approx(expected)
 
@@ -280,7 +262,9 @@ def test_a_column_is_left_out_of_a_statistic_whose_denominator_is_0() -> None:
     """x's quartiles are both 0, so its tail and outliers have no scale and only w's count,
     but its Kelly skew |1 + 0 − 0| / (1 − 0) and its ties 1 − 3/11 still enter the medians.
     """
-    covariates = _covariates({'x': (CONTINUOUS, [0.0] * 9 + [1.0, 5.0]), 'w': (CONTINUOUS, SKEWED)})
+    covariates = flat_covariates_of(
+        {'x': (CONTINUOUS, [0.0] * 9 + [1.0, 5.0]), 'w': (CONTINUOUS, SKEWED)}
+    )
     expected = {
         'tail': 14 / 5,
         'outliers': 0.0,
@@ -328,7 +312,7 @@ MISSING = [
     ),
     pytest.param(
         {'x': (CONTINUOUS, SKEWED)},
-        _outcome(CATEGORICAL, [0, 1, 2] * 3 + [0, 1]),
+        outcome_of(CATEGORICAL, [0, 1, 2] * 3 + [0, 1]),
         ['signal_not_monotone', 'joint_signal', 'y_skew', 'y_count_zero_excess'],
         id='a categorical y, which has no order',
     ),
@@ -339,4 +323,4 @@ MISSING = [
 def test_an_axis_the_table_cannot_show_is_missing(
     columns: dict, outcome: Outcome | None, axes: list[str]
 ) -> None:
-    assert _is_missing(_covariates(columns), outcome, axes) == [True] * len(axes)
+    assert _is_missing(flat_covariates_of(columns), outcome, axes) == [True] * len(axes)

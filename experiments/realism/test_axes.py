@@ -20,22 +20,15 @@ from axes import (
 from preparation import Prepared
 
 from tabdgp.column import Column
-from tabdgp.covariates import Covariates
 from tabdgp.outcome import Outcome
+from tests.fixtures.build import flat_covariates_of, outcome_of
 
 CONTINUOUS = Column(type='continuous')
 
 
 def _prepared(columns: dict[str, tuple[Column, list]], outcome: Outcome | None = None) -> Prepared:
     """A prepared table of hand-written covariates."""
-    table = pd.DataFrame({name: values for name, (_, values) in columns.items()})
-    metadata = {name: column for name, (column, _) in columns.items()}
-    return Prepared(covariates=Covariates.from_pandas(table, metadata=metadata), outcome=outcome)
-
-
-def _outcome(column: Column, values: list) -> Outcome:
-    y = Column(type=column.type, levels=column.levels, role='outcome')
-    return Outcome(columns={'y': np.array(values, dtype=y.dtype)}, metadata={'y': y})
+    return Prepared(covariates=flat_covariates_of(columns), outcome=outcome)
 
 
 def _rows(prepared: Prepared) -> list[float]:
@@ -50,7 +43,7 @@ def test_halve_splits_the_rows_into_two_disjoint_halves_that_cover_them() -> Non
     """Each row carries its index as a covariate and as y, so a half tells which rows it holds
     and that y went with them. Eleven rows split into five and six.
     """
-    prepared = _prepared({'index': (CONTINUOUS, INDEX)}, _outcome(CONTINUOUS, INDEX))
+    prepared = _prepared({'index': (CONTINUOUS, INDEX)}, outcome_of(CONTINUOUS, INDEX))
     halves = halve(prepared, np.random.default_rng(0))
     rows = [_rows(half) for half in halves]
     assert sorted(rows[0] + rows[1]) == INDEX
@@ -102,7 +95,7 @@ def test_a_half_reads_its_columns_as_the_preparation_reads_a_table() -> None:
             'c': (Column(type='categorical', levels=3), [0] * 6 + [1, 2]),
             'k': (Column(type='count'), [0] * 6 + [3, 7]),
         },
-        _outcome(BINARY, [0] * 7 + [1]),
+        outcome_of(BINARY, [0] * 7 + [1]),
     )
     cases = {}
     for seed in range(20):
@@ -117,7 +110,7 @@ def test_a_half_without_a_varying_covariate_is_left_out_as_the_preparation_leave
     preparation reads as a reason, not a table. The tiny tables of the registry have such halves.
     """
     prepared = _prepared(
-        {'c': (CONTINUOUS, [0.0, 0.0, 0.0, 1.0])}, _outcome(CONTINUOUS, [0.0, 1.0, 2.0, 3.0])
+        {'c': (CONTINUOUS, [0.0, 0.0, 0.0, 1.0])}, outcome_of(CONTINUOUS, [0.0, 1.0, 2.0, 3.0])
     )
     halves = halve(prepared, np.random.default_rng(0))
     reasons = [half for half in halves if isinstance(half, str)]
@@ -137,7 +130,7 @@ def test_normal_scores_replace_each_continuous_covariate_and_keep_its_ranks() ->
             'w': (CONTINUOUS, [1.0, 1.0, 2.0, 5.0]),
             'g': (CATEGORICAL, [0, 1, 2, 2]),
         },
-        _outcome(CONTINUOUS, [5.0, 6.0, 7.0, 9.0]),
+        outcome_of(CONTINUOUS, [5.0, 6.0, 7.0, 9.0]),
     )
     faulted = plant_fault(prepared, 'normal_scores', np.random.default_rng(0))
     scores = [NormalDist().inv_cdf(share) for share in [1 / 8, 3 / 8, 5 / 8, 7 / 8]]
@@ -161,7 +154,7 @@ def test_even_levels_cut_each_coded_covariate_into_equal_blocks_in_its_code_orde
             'b': (BINARY, [0, 0, 0, 0, 0, 0, 1]),
             'x': (CONTINUOUS, INDEX[:7]),
         },
-        _outcome(CATEGORICAL, [0, 1, 2, 0, 1, 2, 0]),
+        outcome_of(CATEGORICAL, [0, 1, 2, 0, 1, 2, 0]),
     )
     faulted = plant_fault(prepared, 'even_levels', np.random.default_rng(0))
     columns = faulted.covariates.columns
@@ -200,7 +193,7 @@ def test_shuffled_covariates_keep_each_marginal_and_lose_their_order() -> None:
             'w': (CONTINUOUS, index),
             'g': (CATEGORICAL, [0, 1, 2, 2, 2] * (rows // 5)),
         },
-        _outcome(CONTINUOUS, index),
+        outcome_of(CONTINUOUS, index),
     )
     faulted = plant_fault(prepared, 'shuffled_covariates', np.random.default_rng(0))
     columns = faulted.covariates.columns
@@ -216,14 +209,14 @@ def test_y_alone_takes_the_marginal_fault_of_its_type() -> None:
     levels, as g does. The continuous covariate stays as it is.
     """
     x = [3.0, 1.0, 2.0, 10.0]
-    prepared = _prepared({'x': (CONTINUOUS, x)}, _outcome(CONTINUOUS, x))
+    prepared = _prepared({'x': (CONTINUOUS, x)}, outcome_of(CONTINUOUS, x))
     faulted = plant_fault(prepared, 'y_marginal', np.random.default_rng(0))
     scores = [NormalDist().inv_cdf(share) for share in [1 / 8, 3 / 8, 5 / 8, 7 / 8]]
     assert faulted.outcome.columns['y'] == pytest.approx(
         [scores[2], scores[0], scores[1], scores[3]]
     )
     assert faulted.covariates.columns['x'].tolist() == x
-    prepared = _prepared({'x': (CONTINUOUS, INDEX[:7])}, _outcome(CATEGORICAL, [0] * 5 + [1, 2]))
+    prepared = _prepared({'x': (CONTINUOUS, INDEX[:7])}, outcome_of(CATEGORICAL, [0] * 5 + [1, 2]))
     faulted = plant_fault(prepared, 'y_marginal', np.random.default_rng(0))
     assert np.bincount(faulted.outcome.columns['y']).tolist() == [3, 2, 2]
 
@@ -231,7 +224,7 @@ def test_y_alone_takes_the_marginal_fault_of_its_type() -> None:
 def test_shuffled_y_keeps_its_marginal_and_loses_its_order() -> None:
     rows = 50
     index = [float(row) for row in range(rows)]
-    prepared = _prepared({'x': (CONTINUOUS, index)}, _outcome(CONTINUOUS, index))
+    prepared = _prepared({'x': (CONTINUOUS, index)}, outcome_of(CONTINUOUS, index))
     faulted = plant_fault(prepared, 'shuffled_y', np.random.default_rng(0))
     y = faulted.outcome.columns['y'].tolist()
     assert [sorted(y), y != index] == [index, True]
@@ -243,7 +236,7 @@ def test_permuted_rows_keep_each_row_whole() -> None:
     rows = 50
     index = [float(row) for row in range(rows)]
     prepared = _prepared(
-        {'index': (CONTINUOUS, index), 'twin': (CONTINUOUS, index)}, _outcome(CONTINUOUS, index)
+        {'index': (CONTINUOUS, index), 'twin': (CONTINUOUS, index)}, outcome_of(CONTINUOUS, index)
     )
     changed = change_harmlessly(prepared, 'rows', np.random.default_rng(0))
     permuted = _rows(changed)
@@ -258,7 +251,7 @@ def test_permuted_columns_keep_each_columns_values() -> None:
     columns = {
         name: (CONTINUOUS, [float(position), 10.0, 20.0]) for position, name in enumerate(names)
     }
-    prepared = _prepared(columns, _outcome(CONTINUOUS, INDEX[:3]))
+    prepared = _prepared(columns, outcome_of(CONTINUOUS, INDEX[:3]))
     changed = change_harmlessly(prepared, 'columns', np.random.default_rng(0))
     permuted = list(changed.covariates.columns)
     assert [sorted(permuted), permuted != names] == [names, True]
@@ -286,7 +279,7 @@ def test_scaled_columns_take_a_factor_each_between_a_tenth_and_ten() -> None:
             'k': (Column(type='count'), [0, 1, 2, 4]),
             'g': (CATEGORICAL, [0, 1, 2, 2]),
         },
-        _outcome(CONTINUOUS, values),
+        outcome_of(CONTINUOUS, values),
     )
     changed = change_harmlessly(prepared, 'scale', np.random.default_rng(0))
     columns = changed.covariates.columns
@@ -316,7 +309,7 @@ def test_relabeled_levels_map_each_categoricals_codes_one_to_one() -> None:
             'o': (Column(type='ordered', levels=5), codes),
             'b': (BINARY, [0, 1] * 5),
         },
-        _outcome(levels, codes),
+        outcome_of(levels, codes),
     )
     changed = change_harmlessly(prepared, 'relabel', np.random.default_rng(0))
     columns = changed.covariates.columns
