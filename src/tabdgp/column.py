@@ -10,7 +10,7 @@ pipeline:
 3. assign             assigns each row to one group per factor
 4. _draw_levels       draws the number of levels k of a column (unless a study states it)
 5. _resolve_column    draws the marginal family of a column, or how unequal its levels are
-6. plan               returns x0, x1, ... as stated or until the budget is met, then y
+6. plan               returns x0, x1, ... as stated or drawn until the budget is met, then y
 7. _sample_marginal   samples the values of a continuous column or a count
    _sample_codes      samples the codes of a column with levels
 8. rank_match         puts these values in the order of the node (tied node values share one)
@@ -207,9 +207,8 @@ def _sample_sizes(
 
 
 def plan(resolved: Scm, rng: np.random.Generator) -> dict[str, Column]:
-    """Columns x0, x1, ... are stated,
-    or drawn one by one until their design columns fill the budget.
-    The outcome y comes last, if its model is the SCM.
+    """Returns the columns x0, x1, ... as a study states them, or draws them one by one until their
+    design columns fill the budget. The outcome y comes last (if its model is the SCM).
     """
     columns: dict[str, Column] = {}
     if resolved.columns is None:
@@ -236,7 +235,9 @@ def plan(resolved: Scm, rng: np.random.Generator) -> dict[str, Column]:
 def _draw_levels(
     type: ColumnType, most_levels: int, resolved: Scm, rng: np.random.Generator
 ) -> StatedColumn:
-    """Draws k if the type needs one, and returns both in the form in which a study states them."""
+    """Draws k (if the type needs one) and returns both as a study states them
+    (e.g. `('categorical', 4)`).
+    """
     if type in get_args(PlainType):
         return type
     extra = rng.geometric(resolved.levels_p)  # 1, 2, ...
@@ -244,13 +245,14 @@ def _draw_levels(
     if resolved.max_levels is not None:
         levels = min(levels, resolved.max_levels)
     levels = min(levels, most_levels)
+    # a column with 2 levels is binary, whatever its drawn type
     return 'binary' if levels == 2 else (type, levels)
 
 
 def _resolve_column(
     stated: StatedColumn, role: Role, resolved: Scm, rng: np.random.Generator
 ) -> Column:
-    """One column's marginal family or level concentration (and its own parameters)."""
+    """Draws the marginal family of a column and its parameters, or how unequal its levels are."""
     if stated in get_args(MarginalType):
         if stated == 'continuous':
             family = resolved.marginal_shares.choose(rng)
