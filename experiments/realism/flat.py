@@ -9,6 +9,8 @@ What the arms should show is fixed in #112 before the run (EXPECTATIONS).
 All arms are judged on the summary axes, so a last check asks what these miss: how well two models
 predict y on the real tables and on the defaults' draws (skill.py).
 flat.ipynb reads the report.
+The report's two-sample test was recomputed on the saved draws after the run, as it now keeps the
+tables of one source together (#114).
 
 pipeline:
 ---------
