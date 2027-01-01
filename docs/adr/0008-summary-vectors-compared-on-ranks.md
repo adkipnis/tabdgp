@@ -6,7 +6,7 @@ date: 2026-10-24
 # 0008 - Summary vectors compared on ranks
 
 One module, `realism`, compares two samples of summary vectors (#58).
-The realism checks (the tests that compare generated and real tables) use it, and so will the hyperprior's fit (matching the grouped preset's defaults to real grouped tables).
+The realism checks (the tests that compare generated and real tables) use it, and so will the hyperprior's fit (matching a preset's defaults to real tables of its kind).
 It draws nothing, and the caller turns each dataset into its summary vector.
 Each axis (one summary statistic) is ranked over both samples.
 The two-sample test compares the samples on every axis at once, and a Wasserstein-1 distance on each axis alone.
@@ -19,7 +19,7 @@ The containment test returns the share of one sample inside the other's band.
 1. A sample is a float array of shape (s, p), with s datasets and p summary statistics. A missing statistic is NaN.
 2. The module reads nothing from the registry (MixedBench's list of real grouped tables and their documented models):
    - the caller reads the registry's files, so `src/` imports nothing downstream.
-   - the pairing is the caller's, by an override.
+   - the caller pairs each real table with its draws, by an override (ADR 0009).
 3. Each axis is ranked over both samples:
    - tied values get their mean rank.
    - a rank r is scaled to (r − 1/2)/N, where N is the number of observed values.
@@ -81,13 +81,13 @@ The containment test returns the share of one sample inside the other's band.
    - With folds over whole sources both score about 0.5. They cost some power, i.e. an AUC of about 0.86 instead of 0.92 on a planted difference.
    - BayesVet compares posterior draws, which have no sources, so these folds and their null are written here.
 8. **Containment:**
-   - A support metric (e.g. k-NN coverage, or precision, recall, density and coverage) needs a distance between summary vectors and a known value for a calibrated generator.
-   - The realism checks' fidelity has both for paired draws (ADR 0009).
+   - A support metric (e.g. k-NN coverage, or precision, recall, density and coverage) needs a distance between summary vectors and a known value for a perfect generator.
+   - The `fidelity` of the realism checks has both for paired draws (ADR 0009).
 
 ## Consequences
 
 - **Coverage first:** of the distributional measures, coverage tracked downstream performance, the accuracy on real tables of a consumer (a package that trains on the datasets) (see Structural Coverage, arXiv 2609.06912).
-  - The realism checks gate on the bias, the dispersion, the diversity and the fidelity of paired draws (ADR 0009).
+  - The realism checks gate on the `bias`, the `dispersion`, the `diversity` and the `fidelity` of paired draws (ADR 0009).
   - A classifier separates every prior from real tables, and its accuracy did not predict performance (see Mind the Gap?, arXiv 2605.06343).
   - The C2ST shows how far apart the samples are, and the distances show on which axes.
   - A downstream ablation remains the final test: a consumer trained with and without a change, compared on real tables.
