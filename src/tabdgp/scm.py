@@ -1,25 +1,26 @@
 """scm.py defines the hyperprior of the structural causal model (SCM) that generates a dataset.
 
-An SCM generates a table along a graph. Each column is a node of this graph, and the values of a
-node are a function of its parents' values plus noise. The hyperparameters of the SCM decide what
-the table looks like (e.g. its size, its column types, or how strongly the columns depend on each
-other). We want many different tables, so we draw the hyperparameters anew for each dataset. We
-call the distribution that we draw them from the hyperprior.
+An SCM generates a table through a directed acyclic graph. Each column corresponds to a node, and
+the values of a node are a function of its parents' values plus noise. The hyperparameters of the
+SCM decide some surface properties of the table (e.g. its size, its column types, or how strongly
+the columns depend on each other). We want high variety across the simulated tables, so we draw new
+hyperparameters for each dataset.
 
-Thus, we draw each dataset at three levels:
+In this sense, we draw each dataset at three levels:
 - hyperprior: a distribution for each hyperparameter (this module).
 - SCM: the graph and the mechanism settings of each node (`graph.py`).
 - values: the values of each node, given its parents and its noise (`mechanism.py`).
 
 Each hyperparameter is a field of `Scm`:
-- default: a distribution, or a point if one value serves every dataset (e.g. the outcome's source).
+- default: a distribution, or a fixed point (e.g. the outcome's source).
 - override: replaces the default by a point, or by another distribution (if the field takes one).
-- preset: the defaults for one kind of table (e.g. flat or grouped). Overrides apply on top.
+- preset: the defaults for one kind of table (e.g. flat or grouped). Overrides apply on top of
+  presets.
 
-A draw resolves each field to a point. We resolve most fields once per dataset, and the others once
-per column, node or grouping factor (e.g. the noise scale of each node). Some counts are limited by
-another field (e.g. the number of design columns by the number of rows), so we only draw them from
-the values within that limit.
+A draw from the hyperprior resolves each field to a point. We resolve most fields once per dataset,
+and the others once per column, node or grouping factor (e.g. the noise scale of each node). Some
+counts are limited by another field (e.g. the number of design columns by the number of rows), so we
+only draw them from the values within that limit.
 
 pipeline:
 ---------
