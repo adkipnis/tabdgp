@@ -34,11 +34,11 @@ from __future__ import annotations
 
 import math
 from statistics import NormalDist
-from typing import Literal, get_args
+from typing import Literal
 
 import numpy as np
 
-from tabdgp.column import Column, ColumnType, MarginalType
+from tabdgp.column import Column, ColumnType
 from tabdgp.covariates import Covariates
 from tabdgp.outcome import Outcome
 
@@ -135,19 +135,22 @@ def measure(covariates: Covariates, outcome: Outcome | None) -> np.ndarray:
             metadata[name] = column
     columns = {name: covariates.columns[name] for name in metadata}
 
-    # get the relation of each pair of covariates
-    coded = [_code_column(columns[name], column) for name, column in metadata.items()]
-    relations, corrected = _relate_covariates(coded)  # (x, x) each
+    # relate the covariates to each other (and y to them, in the last row)
+    x = len(columns)
+    related, related_metadata = dict(columns), dict(metadata)
+    if outcome is not None:
+        related['y'], related_metadata['y'] = outcome.columns['y'], outcome.metadata['y']
+    relations, corrected = _relate_columns(related, related_metadata)
+    y_relations = relations[x:, :x]  # (1, x), or (0, x) without y
+    relations, corrected = relations[:x, :x], corrected[:x, :x]
 
-    # some axes only concern numeric covariates (i.e. continuous or count),
-    # so we gather these and the |ρ| of each pair of them
-    positions: list[int] = []
+    # some axes only concern numeric covariates (i.e. continuous or count)
+    is_numeric = np.array([column.levels is None for column in metadata.values()])  # (x,)
+    rho = relations[np.ix_(is_numeric, is_numeric)]
     numeric: list[np.ndarray] = []
-    for position, (name, column) in enumerate(metadata.items()):
-        if column.type in get_args(MarginalType):
-            positions.append(position)
+    for name, column in metadata.items():
+        if column.levels is None:
             numeric.append(columns[name].astype(np.float64))
-    rho = relations[np.ix_(positions, positions)]
 
     measured = {
         **_measure_shapes(columns, metadata),
@@ -157,7 +160,8 @@ def measure(covariates: Covariates, outcome: Outcome | None) -> np.ndarray:
         'leverage': _measure_leverage(numeric),
     }
     if outcome is not None:
-        measured.update(_measure_outcome(outcome, coded))
+        measured.update(_measure_outcome(outcome.columns['y'], outcome.metadata['y']))
+        measured['y_relation'] = float(y_relations.max())
 
     # finally, put the axes in order (an axis that we did not measure stays NaN)
     vector = np.full(len(AXES), math.nan)  # (p,)
@@ -315,98 +319,67 @@ def _aggregate(statistic: str, values: list[float], aggregate: Aggregate) -> flo
 # -------------------------------------------------------------------------------------
 
 
+def _rank(values: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """Returns the lowest and the highest rank of each value, from 1 to n (equal without ties)."""
+    _, inverse, counts = np.unique(values, return_inverse=True, return_counts=True)  # (n,), (u,)
+    highest = np.cumsum(counts)  # (u,)
+    return (highest - counts + 1)[inverse], highest[inverse]  # (n,) each
+
+
 def _code_column(values: np.ndarray, column: Column) -> np.ndarray:
     """Codes a column for its relations: a categorical one by a 0/1 column for each level that
-    occurs, any other one by its z-scored ranks.
+    occurs, any other one by its centered ranks (tied values share their average rank).
     """
     if column.type == 'categorical':
         _, codes = np.unique(values, return_inverse=True)  # (n,)
         return np.eye(codes.max() + 1)[codes]  # (n, k)
-    ranks = _rank_average(values)  # (n,)
-    return (ranks - ranks.mean()) / ranks.std()
+    ranks = np.mean(_rank(values), axis=0)  # (n,)
+    return (ranks - ranks.mean())[:, None]  # (n, 1)
 
 
-def _rank_average(values: np.ndarray) -> np.ndarray:
-    """Returns the ranks of the values, from 1 to n. Tied values share their average rank."""
-    _, inverse, counts = np.unique(values, return_inverse=True, return_counts=True)  # (n,), (u,)
-    last = np.cumsum(counts)  # (u,) the highest rank of each distinct value
-    return (last - (counts - 1) / 2)[inverse]  # (n,)
+def _relate_columns(
+    columns: dict[str, np.ndarray], metadata: dict[str, Column]
+) -> tuple[np.ndarray, np.ndarray]:
+    """Returns the relation of each pair of columns, once raw and once corrected for the number of
+    levels (NaN on the diagonal). Spearman's |ρ|, the correlation ratio η and Cramér's V (1946)
+    follow from the same formula, so we calculate them together:
 
+    relation = √(φ²/min(d_i, d_j)), with φ² = ρ², η² or χ²/n, and d_i the dimension of column i
+    (k - 1 if it is categorical, 1 otherwise).
 
-def _relate_covariates(coded: list[np.ndarray]) -> tuple[np.ndarray, np.ndarray]:
-    """Returns the relation of each pair of covariates, once raw and once corrected for the number
-    of levels (NaN on the diagonal):
-    - two ranked columns: |ρ| both times (it has no number of levels to correct for)
-    - a ranked and a categorical column: η, and the root of Kelley's ε²
-    - two categorical columns: Cramér's V, and Bergsma's V
-    Note that unrelated columns still score above 0 by chance, and more so with fewer rows.
+    Between unrelated columns, φ² is still about d_i d_j/(n - 1) by chance. For the corrected
+    version, we subtract this from φ² and divide by the largest value that is left. This turns η
+    into the root of Kelley's ε², and V into the corrected V of Bergsma (2013). We don't correct
+    |ρ|, as it has no number of levels.
     """
-    x = len(coded)
-    rows = len(coded[0])
-    relations = np.full((x, x), math.nan)
-    corrected = np.full((x, x), math.nan)
-    ranked = [i for i, values in enumerate(coded) if values.ndim == 1]
-    leveled = [i for i, values in enumerate(coded) if values.ndim == 2]
+    coded = [_code_column(columns[name], column) for name, column in metadata.items()]
+    sizes = np.array([values.shape[1] for values in coded])  # (x,)
+    starts = np.cumsum(sizes) - sizes  # (x,)
+    stacked = np.hstack(coded)  # (n, sum of sizes)
+    rows = len(stacked)
 
-    # relate all ranked columns at once (Spearman's ρ is the mean product of two z-scored ranks)
-    if ranked:
-        ranks = np.stack([coded[i] for i in ranked], axis=1)  # (n, r)
-        rho = np.abs(ranks.T @ ranks) / rows  # (r, r)
-        relations[np.ix_(ranked, ranked)] = rho
-        corrected[np.ix_(ranked, ranked)] = rho
+    # first, get φ² of each pair, which is the sum over its block of squared products.
+    # we only scale the products at the end, so that a crossed design gets a φ² of exactly 0
+    sums = stacked.sum(axis=0)  # a level's count, and 0 for centered ranks
+    squares = (stacked**2).sum(axis=0)
+    products = stacked.T @ stacked - np.outer(sums, sums) / rows
+    shares = products**2 / np.outer(squares, squares)
+    phi_squared = np.add.reduceat(np.add.reduceat(shares, starts, axis=0), starts, axis=1)  # (x, x)
+    categorical = np.array([column.type == 'categorical' for column in metadata.values()])  # (x,)
+    dimensions = sizes - categorical  # (x,)
+    relations = np.sqrt(phi_squared / np.minimum.outer(dimensions, dimensions))
 
-    # then, relate each categorical column to the ranked ones and to the categorical ones before it
-    for j in leveled:
-        levels = coded[j]  # (n, k)
-        if ranked:
-            eta, epsilon = _relate_ranks(levels, ranks)  # (r,) each
-            relations[j, ranked] = relations[ranked, j] = eta
-            corrected[j, ranked] = corrected[ranked, j] = epsilon
-        for i in leveled:
-            if i < j:
-                cramer, bergsma = _relate_levels(coded[i], levels)
-                relations[i, j] = relations[j, i] = cramer
-                corrected[i, j] = corrected[j, i] = bergsma
+    # then, correct it for chance
+    chance = np.outer(dimensions, dimensions) / (rows - 1)  # (x, x)
+    chance[np.ix_(~categorical, ~categorical)] = 0
+    shrunk = dimensions - dimensions**2 / (rows - 1)  # (x,)
+    both_categorical = np.logical_and.outer(categorical, categorical)  # (x, x)
+    most = np.where(both_categorical, np.minimum.outer(shrunk, shrunk), 1 - chance)
+    corrected = np.sqrt(np.clip((phi_squared - chance) / most, 0, None))
 
     np.fill_diagonal(relations, math.nan)
     np.fill_diagonal(corrected, math.nan)
     return relations, corrected
-
-
-def _relate_ranks(levels: np.ndarray, ranks: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
-    """Returns how much the ranks of each column differ between the levels of a categorical one.
-    The correlation ratio η is 0 if all levels have the same mean rank, and 1 if the level
-    determines the rank. As η grows by chance with the number of levels, we also return the root of
-    Kelley's ε², which corrects for this.
-    """
-    rows, k = levels.shape
-    sums = levels.T @ ranks  # (k, r)
-    counts = levels.sum(axis=0)  # (k,)
-    # split the sum of squares into the part between the levels and the part within them
-    # (they add up to n, as the ranks are z-scored)
-    between = np.sum(sums**2 / counts[:, None], axis=0)  # (r,)
-    within = rows - between
-    epsilon_squared = (between - (k - 1) * within / (rows - k)) / rows
-    return np.sqrt(between / rows), np.sqrt(np.clip(epsilon_squared, 0, None))
-
-
-def _relate_levels(a: np.ndarray, b: np.ndarray) -> tuple[float, float]:
-    """Returns how strongly two categorical columns are related. Cramér's V is 0 if they are
-    independent, and 1 if one determines the other (Cramér, 1946). As V grows by chance with the
-    number of levels, we also return the corrected V of Bergsma (2013).
-    """
-    rows = len(a)
-    table = a.T @ b  # (r, c)
-    expected = np.outer(table.sum(axis=1), table.sum(axis=0))  # (r, c), times n
-    # χ²/n (floored, as rounding can take it below 0 if all levels are crossed evenly)
-    phi_squared = max(float(np.sum(table**2 / expected)) - 1, 0.0)
-    r, c = table.shape
-    cramer = math.sqrt(phi_squared / (min(r, c) - 1))
-    phi_squared_corrected = max(phi_squared - (r - 1) * (c - 1) / (rows - 1), 0.0)
-    r_corrected = r - (r - 1) ** 2 / (rows - 1)
-    c_corrected = c - (c - 1) ** 2 / (rows - 1)
-    fewer = min(r_corrected, c_corrected) - 1
-    return cramer, math.sqrt(phi_squared_corrected / fewer)
 
 
 def _aggregate_relations(
@@ -466,10 +439,8 @@ def _measure_xi(values: np.ndarray) -> np.ndarray:
     below = np.empty((rows, x), dtype=np.int64)
     above = np.empty((rows, x), dtype=np.int64)
     for j in range(x):
-        _, inverse, counts = np.unique(values[:, j], return_inverse=True, return_counts=True)
-        last = np.cumsum(counts)  # (u,) the highest rank of each distinct value
-        below[:, j] = last[inverse]
-        above[:, j] = (rows - last + counts)[inverse]
+        lowest, below[:, j] = _rank(values[:, j])
+        above[:, j] = rows - lowest + 1
     spread = 2 * np.sum(above.astype(np.float64) * (rows - above), axis=0)  # (x,)
     # then, sort the rows by each column and sum up the steps in r
     xi = np.empty((x, x))
@@ -501,19 +472,11 @@ def _measure_condition_index(covariates: Covariates) -> float:
         basis, _ = np.linalg.qr(block - block.mean(axis=0))  # (n, size)
         bases.append(basis)
     spans = np.hstack(bases)  # (n, d - 1)
-    singular = np.linalg.svd(spans, compute_uv=False)  # (d - 1,)
     # note that a column that is the sum of others still gets a large finite index,
     # as we store its values rounded to float32
-    if singular[-1] <= _find_tolerance(singular, spans.shape):
+    if np.linalg.matrix_rank(spans) < spans.shape[1]:
         return math.inf
-    return float(singular[0] / singular[-1])
-
-
-def _find_tolerance(singular: np.ndarray, shape: tuple[int, ...]) -> float:
-    """Returns the value up to which we count a singular value as 0 (the same as in numpy's
-    `matrix_rank`).
-    """
-    return float(singular[0] * max(shape) * np.finfo(np.float64).eps)
+    return float(np.linalg.cond(spans))
 
 
 def _measure_leverage(numeric: list[np.ndarray]) -> float:
@@ -531,13 +494,13 @@ def _measure_leverage(numeric: list[np.ndarray]) -> float:
     if len(numeric) < 2:
         return math.nan
     # replace each column by its normal scores
-    ranks = np.stack([_rank_average(values) for values in numeric], axis=1)  # (n, x)
+    ranks = np.stack([np.mean(_rank(values), axis=0) for values in numeric], axis=1)  # (n, x)
     scores = _score_normal(ranks)  # (n, x)
     centered = scores - scores.mean(axis=0)  # (n, x)
-    basis, singular, _ = np.linalg.svd(centered, full_matrices=False)  # (n, x), (x,)
+    basis, _, _ = np.linalg.svd(centered, full_matrices=False)  # (n, x)
     # drop redundant directions (e.g. a monotone function of another column has the same scores)
-    basis = basis[:, singular > _find_tolerance(singular, centered.shape)]  # (n, r)
-    rank = basis.shape[1]
+    rank = np.linalg.matrix_rank(centered)
+    basis = basis[:, :rank]  # (n, r)
     # get the squared Mahalanobis distance of each row
     distances = len(scores) * np.sum(basis**2, axis=1)  # (n,)
     return float(np.mean(distances**2) / (rank * (rank + 2)))
@@ -557,31 +520,13 @@ def _score_normal(ranks: np.ndarray) -> np.ndarray:
 # -------------------------------------------------------------------------------------
 
 
-def _measure_outcome(outcome: Outcome, coded: list[np.ndarray]) -> dict[str, float]:
-    """Returns the axes of y: its own statistics and its largest relation with a covariate."""
-    values = outcome.columns['y']  # (n,)
-    column = outcome.metadata['y']
+def _measure_outcome(values: np.ndarray, column: Column) -> dict[str, float]:
+    """Returns the axes of y alone."""
     statistics = _measure_column(values, column)
+    if column.levels is not None:
+        return {'y_level_balance': statistics['level_balance']}
+    # there is only one y, so nothing can cancel out and we keep the signs
     measured: dict[str, float] = {}
-    if column.levels is None:
-        # there is only one y, so nothing can cancel out and we keep the signs
-        for statistic in OUTCOME_STATISTICS[column.type]:
-            measured[f'y_{column.type}_{statistic}'] = statistics[statistic]
-    else:
-        measured['y_level_balance'] = statistics['level_balance']
-    y = _code_column(values, column)
-    measured['y_relation'] = max(_relate_outcome(y, covariate) for covariate in coded)
+    for statistic in OUTCOME_STATISTICS[column.type]:
+        measured[f'y_{column.type}_{statistic}'] = statistics[statistic]
     return measured
-
-
-def _relate_outcome(y: np.ndarray, covariate: np.ndarray) -> float:
-    """Returns the (raw) relation of y with one covariate, by their types."""
-    match y.ndim, covariate.ndim:
-        case (1, 1):
-            return abs(float(np.mean(y * covariate)))
-        case (2, 1):
-            return float(_relate_ranks(y, covariate[:, None])[0][0])
-        case (1, 2):
-            return float(_relate_ranks(covariate, y[:, None])[0][0])
-        case _:
-            return _relate_levels(y, covariate)[0]

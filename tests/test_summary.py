@@ -206,6 +206,19 @@ def test_a_column_enters_by_its_largest_relation_with_another_column(
     assert _measured_at(flat_covariates_of(columns), None, expected) == pytest.approx(expected)
 
 
+@pytest.mark.parametrize('replicates', [1, 7, 50])
+def test_the_columns_of_a_crossed_design_relate_at_exactly_0(replicates: int) -> None:
+    """A designed experiment crosses its columns evenly.
+    Rounding noise in place of 0 would rank such tables by chance.
+    """
+    cells = np.array(list(np.ndindex(3, 7, 2, 4)) * replicates)  # (n, 4)
+    types = [CATEGORICAL, Column(type='categorical', levels=7), BINARY, COUNT]
+    columns = {f'x{i}': (column, cells[:, i]) for i, column in enumerate(types)}
+    measured = _measured(flat_covariates_of(columns), None)
+    relations = [axis for axis in AXES if 'relation' in axis and axis != 'y_relation']
+    assert {measured[axis] for axis in relations if not np.isnan(measured[axis])} == {0.0}
+
+
 SIX_RANKS = [1.0, 2.0, 3.0, 4.0, 5.0, 6.0]
 CORRECTED_RELATIONS = [
     pytest.param(
@@ -542,8 +555,8 @@ def _draw_tables() -> list[Dataset]:
 
 @pytest.mark.slow
 def test_the_vector_is_the_one_the_axes_were_chosen_by() -> None:
-    """The study chose the axes by candidates.py's own code, so the summary's has to agree.
-    The leverage alone may differ by rounding: the study reads scipy's normal quantiles.
+    """The study chose the axes by candidates.py's own code, so the summary's has to agree
+    (up to rounding, as the summary calculates all relations by one formula).
     """
     shown = np.zeros(len(AXES), dtype=bool)
     for table in _draw_tables():
@@ -552,10 +565,7 @@ def test_the_vector_is_the_one_the_axes_were_chosen_by() -> None:
         vector = candidates.measure(table.covariates, table.outcome)
         study = dict(zip(candidates.AXES, vector.tolist()))
         chosen = {axis: study[axis] for axis in AXES}
-        assert measured.pop('leverage') == pytest.approx(
-            chosen.pop('leverage'), rel=1e-12, abs=0, nan_ok=True
-        )
-        np.testing.assert_equal(measured, chosen)
+        assert measured == pytest.approx(chosen, rel=1e-9, abs=1e-12, nan_ok=True)
     # an axis that no table shows would go unchecked
     assert shown.all()
 
