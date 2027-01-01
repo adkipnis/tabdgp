@@ -62,6 +62,7 @@ from typing import Literal, get_args
 
 import numpy as np
 import pandas as pd
+from bayesvet import agreement
 from lock import read_commit, refuse_other_setup, write_setup
 from preparation import Prepared, prepare, prepare_tables
 from schema import (
@@ -543,7 +544,7 @@ def _report_arm(arm: Arm, name: str, tables: pd.DataFrame) -> list[dict]:
 
     ranks = realism.rank_tables(real, draws)  # (t, p)
     records += _record(cell, 'ranked_tables', AXES, realism.measure_bias(ranks).table_count)
-    records += _record(cell, 'pit_distance', AXES, realism.measure_pit_distance(ranks))
+    records += _record(cell, 'pit_distance', AXES, measure_pit_distance(ranks))
     records += _record_values(cell, real, draws)
     # small and large tables apart, since opposite errors cancel
     rows = measure_real_schemas(tables)['rows'].to_numpy()
@@ -557,6 +558,22 @@ def _report_arm(arm: Arm, name: str, tables: pd.DataFrame) -> list[dict]:
     # two samples of t tables each: the real ones and the first draw of each, which counts to the
     # source of its real table
     return records + _record_two_samples(cell, real, draws[:, 0], sources, sources, rng)
+
+
+def measure_pit_distance(ranks: np.ndarray) -> np.ndarray:
+    """Returns how far the ranks are from uniform, per axis (the probability integral transform
+    distance). It is 0 if they are uniform, and at most 0.5. Unlike bias and dispersion, it
+    detects any difference, but doesn't tell its direction.
+    """
+    # BayesVet compares two samples, so an even grid stands in for the uniform distribution
+    grid = (np.arange(1000) + 0.5) / 1000
+    measured = np.full(ranks.shape[1], np.nan)  # (p,)
+    for axis in range(ranks.shape[1]):
+        ranked = ranks[~np.isnan(ranks[:, axis]), axis]
+        if len(ranked) > 0:
+            distance = agreement.pit_distance(grid[None, :, None], ranked[None, :, None])
+            measured[axis] = distance.item()
+    return measured  # (p,)
 
 
 def _record_values(cell: dict, real: np.ndarray, draws: np.ndarray) -> list[dict]:

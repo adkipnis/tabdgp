@@ -65,7 +65,7 @@ from axes import FAULTS as STRUCTURES
 from axes import SETUP as AXES_SETUP
 from axes import VECTORS, find_fault
 from candidates import AXES as POOL
-from flat import AXES, REAL, SEED, measure_draw
+from flat import AXES, REAL, SEED, measure_draw, measure_pit_distance
 from lock import read_commit, refuse_other_setup, write_setup
 from schema import measure_real_schemas
 from scipy import stats
@@ -420,7 +420,7 @@ def _measure_cell(tables: Tables, split: Split, planted: Planted) -> tuple[np.nd
     )
     per_axis = [
         bias, dispersion, small_bias, large_bias, small_dispersion, large_dispersion,
-        realism.measure_pit_distance(ranks), shown,
+        measure_pit_distance(ranks), shown,
     ]  # fmt: skip
     return np.stack(per_axis), float(per_table.mean())
 

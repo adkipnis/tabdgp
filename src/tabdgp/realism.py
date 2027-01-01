@@ -22,21 +22,20 @@ sample lies within the range of the other.
 
 contents:
 ---------
-Judgment               the mean of a measure with its interval and its verdict
-Measure                a measure on each real table, with its mean and its judgment
-rank_tables            ranks each real table among its draws
-measure_bias           measures whether the draws are too low or too high
-measure_dispersion     measures whether the draws are too narrow or too wide
-measure_pit_distance   measures how far the ranks are from uniform
-judge_ranks            judges bias and dispersion
-measure_diversity      measures whether the draws are crowded
-measure_fidelity       measures whether the draws lie far from the real tables
-Judgments              the verdicts on all four measures
-judge                  judges the draws by all four measures
-c2st                   tests whether a classifier tells two samples apart
-distances              measures how far two samples lie apart on each axis
-Containment            the share of a sample within the range of another
-containment            measures this share, per axis and on all axes at once
+Judgment             the mean of a measure with its interval and its verdict
+Measure              a measure on each real table, with its mean and its judgment
+rank_tables          ranks each real table among its draws
+measure_bias         measures whether the draws are too low or too high
+measure_dispersion   measures whether the draws are too narrow or too wide
+judge_ranks          judges bias and dispersion
+measure_diversity    measures whether the draws are crowded
+measure_fidelity     measures whether the draws lie far from the real tables
+Judgments            the verdicts on all four measures
+judge                judges the draws by all four measures
+c2st                 tests whether a classifier tells two samples apart
+distances            measures how far two samples lie apart on each axis
+Containment          the share of a sample within the range of another
+containment          measures this share, per axis and on all axes at once
 """
 
 from __future__ import annotations
@@ -44,7 +43,7 @@ from __future__ import annotations
 from dataclasses import replace
 
 import numpy as np
-from bayesvet import agreement, correctness, nulls
+from bayesvet import correctness, nulls
 from numpy.typing import NDArray
 from pydantic import ConfigDict
 from pydantic.dataclasses import dataclass as pydantic_dataclass
@@ -181,22 +180,6 @@ def measure_dispersion(ranks: np.ndarray) -> Measure:
     """
     per_table = correctness.coverage_error(ranks.reshape(1, -1)).reshape(ranks.shape)
     return Measure(per_table=per_table)
-
-
-def measure_pit_distance(ranks: np.ndarray) -> np.ndarray:
-    """Returns how far the ranks are from uniform, per axis (the probability integral transform
-    distance). It is 0 if they are uniform, and at most 0.5. Unlike bias and dispersion, it
-    detects any difference, but doesn't tell its direction.
-    """
-    # BayesVet compares two samples, so an even grid stands in for the uniform distribution
-    grid = (np.arange(1000) + 0.5) / 1000
-    measured = np.full(ranks.shape[1], np.nan)  # (p,)
-    for axis in range(ranks.shape[1]):
-        ranked = ranks[~np.isnan(ranks[:, axis]), axis]
-        if len(ranked) > 0:
-            distance = agreement.pit_distance(grid[None, :, None], ranked[None, :, None])
-            measured[axis] = distance.item()
-    return measured  # (p,)
 
 
 def judge_ranks(

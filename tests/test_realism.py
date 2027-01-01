@@ -23,7 +23,6 @@ from tabdgp.realism import (
     measure_dispersion,
     measure_diversity,
     measure_fidelity,
-    measure_pit_distance,
     rank_tables,
 )
 
@@ -231,34 +230,29 @@ def test_bias_averages_over_the_tables_ranked_on_each_axis() -> None:
     assert bias.mean.tolist() == pytest.approx([1 / 4, 0.0])
 
 
-# worked by hand on one axis: bias is 1/2 minus the mean rank, dispersion averages (covered − α)
-# over the levels 0.50, ..., 0.99, whose mean is 0.745, and the PIT distance is the area between the ranks' distribution function
-# and the diagonal
+# worked by hand on one axis: bias is 1/2 minus the mean rank, and dispersion averages
+# (covered - α) over the levels 0.50, ..., 0.99, whose mean is 0.745
 WORKED_MEASURES = [
-    pytest.param([0.5], 0.0, 0.255, 1 / 4, id='in the middle: covered at every level'),
-    pytest.param([0.0, 0.0], 0.5, -0.745, 1 / 2, id='below every draw: covered at none'),
-    pytest.param([0.0, 1.0], 0.0, -0.745, 1 / 4, id='one at each end: unbiased but too narrow'),
+    pytest.param([0.5], 0.0, 0.255, id='in the middle: covered at every level'),
+    pytest.param([0.0, 0.0], 0.5, -0.745, id='below every draw: covered at none'),
+    pytest.param([0.0, 1.0], 0.0, -0.745, id='one at each end: unbiased but too narrow'),
     pytest.param(
         [1 / 8, 1 / 2, np.nan],
         3 / 16,
         0.005,
-        13 / 64,
         id='a rank of 1/8 is covered from 0.75 on, and an unranked table is left out',
     ),
-    pytest.param([np.nan], np.nan, np.nan, np.nan, id='no table is ranked'),
+    pytest.param([np.nan], np.nan, np.nan, id='no table is ranked'),
 ]
 
 
-@pytest.mark.parametrize(('ranks', 'bias', 'dispersion', 'pit_distance'), WORKED_MEASURES)
-def test_bias_dispersion_and_the_pit_distance_are_read_off_the_ranks(
-    ranks: list[float], bias: float, dispersion: float, pit_distance: float
+@pytest.mark.parametrize(('ranks', 'bias', 'dispersion'), WORKED_MEASURES)
+def test_bias_and_dispersion_are_read_off_the_ranks(
+    ranks: list[float], bias: float, dispersion: float
 ) -> None:
     ranked = np.array(ranks)[:, None]
     assert measure_bias(ranked).mean.item() == pytest.approx(bias, nan_ok=True)
     assert measure_dispersion(ranked).mean.item() == pytest.approx(dispersion, nan_ok=True)
-    # BayesVet reads the ranks off a grid
-    measured = measure_pit_distance(ranked).item()
-    assert measured == pytest.approx(pit_distance, abs=1e-3, nan_ok=True)
 
 
 EVEN = np.linspace(0, 1, 400)  # the ranks of 400 real tables among calibrated draws

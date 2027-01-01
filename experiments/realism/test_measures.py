@@ -10,6 +10,7 @@ import measures
 import numpy as np
 import pandas as pd
 import pytest
+from flat import measure_pit_distance
 from measures import AXES, CELLS, FAULTS, PER_AXIS, Split, Tables
 
 from tabdgp import realism
@@ -170,6 +171,25 @@ def test_diversity_leaves_a_draws_own_source_out_of_its_neighbors() -> None:
     twins = measures.measure_diversity(real, draws, sources, np.array([0, 0, 1, 1]), neighbors=1)
     assert alone[1] == -1 / 2
     assert twins[1] == 1 / 2
+
+
+# worked by hand on one axis: the area between the ranks' distribution function and the diagonal
+WORKED_PIT_DISTANCES = [
+    pytest.param([0.5], 1 / 4, id='in the middle'),
+    pytest.param([0.0, 0.0], 1 / 2, id='below every draw'),
+    pytest.param([0.0, 1.0], 1 / 4, id='one at each end'),
+    pytest.param([1 / 8, 1 / 2, np.nan], 13 / 64, id='an unranked table is left out'),
+    pytest.param([np.nan], np.nan, id='no table is ranked'),
+]
+
+
+@pytest.mark.parametrize(('ranks', 'expected'), WORKED_PIT_DISTANCES)
+def test_the_pit_distance_is_the_area_between_the_ranks_and_the_diagonal(
+    ranks: list[float], expected: float
+) -> None:
+    measured = measure_pit_distance(np.array(ranks)[:, None]).item()
+    # BayesVet reads the ranks off a grid
+    assert measured == pytest.approx(expected, abs=1e-3, nan_ok=True)
 
 
 def test_pooled_ranks_count_each_draw_once_per_real_table() -> None:
