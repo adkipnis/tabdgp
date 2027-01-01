@@ -24,10 +24,10 @@ we correct them for it on the axes that cover all types.
 
 contents:
 ---------
-COLUMN_STATISTICS    the statistics of a covariate, and how we aggregate them, by type
-OUTCOME_STATISTICS   the statistics of y, by type
-AXES                 the names of the axes, in the order of the vector
-measure              summarizes a table on every axis
+COVARIATE_STATISTICS   the statistics of a covariate, and how we aggregate them, by type
+OUTCOME_STATISTICS     the statistics of y, by type
+AXES                   the names of the axes, in the order of the vector
+measure                summarizes a table on every axis
 """
 
 from __future__ import annotations
@@ -44,7 +44,7 @@ from tabdgp.outcome import Outcome
 
 Aggregate = Literal['min', 'median', 'max']
 # what we measure on each type's covariate, and how we aggregate within that type
-COLUMN_STATISTICS: dict[ColumnType, dict[str, list[Aggregate]]] = {
+COVARIATE_STATISTICS: dict[ColumnType, dict[str, list[Aggregate]]] = {
     'continuous': {
         'skewness': ['median', 'max'],
         'excess_kurtosis': ['median', 'max'],
@@ -80,39 +80,60 @@ SHUFFLE_SEED = 0
 # =====================================================================================
 # the axes
 # =====================================================================================
+# the summary vector is a plain array, so these names say which of its entries holds which axis
+# (e.g. to read a single axis, or to label the axes in a report).
+# the name of a covariate statistic consists of the type, the statistic and the aggregate.
 
-
-def _name_axes() -> tuple[str, ...]:
-    """Returns the names of the axes, in the order of the vector."""
-    axes: list[str] = []
+AXES: tuple[str, ...] = (
     # a single column
-    for type, statistics in COLUMN_STATISTICS.items():
-        for statistic, aggregates in statistics.items():
-            for aggregate in aggregates:
-                axes.append(f'{type}_{statistic}_{aggregate}')
-    axes.append('level_balance_median')
+    'continuous_skewness_median',
+    'continuous_skewness_max',
+    'continuous_excess_kurtosis_median',
+    'continuous_excess_kurtosis_max',
+    'continuous_kelly_skewness_median',
+    'continuous_bimodality_median',
+    'continuous_distinct_share_median',
+    'continuous_distinct_share_min',
+    'continuous_mode_share_median',
+    'continuous_mode_share_max',
+    'count_skewness_max',
+    'count_excess_kurtosis_max',
+    'count_dispersion_max',
+    'count_distinct_share_median',
+    'count_mode_share_median',
+    'count_zero_excess_median',
+    'binary_largest_level_share_max',
+    'categorical_largest_level_share_median',
+    'categorical_smallest_level_share_min',
+    'ordered_largest_level_share_median',
+    'ordered_largest_level_share_max',
+    'ordered_smallest_level_share_median',
+    'ordered_smallest_level_share_min',
+    'ordered_skewness_median',
+    'level_balance_median',
     # between covariates
-    for type in RELATED_TYPES:
-        axes.append(f'{type}_relation_max')
-    axes += [
-        'corrected_pair_relation_median',
-        'corrected_relation_median',
-        'corrected_relation_p90',
-        'not_monotone_p90',
-        'condition_index',
-        'leverage',
-    ]
+    'count_relation_max',
+    'binary_relation_max',
+    'categorical_relation_max',
+    'ordered_relation_max',
+    'corrected_pair_relation_median',
+    'corrected_relation_median',
+    'corrected_relation_p90',
+    'not_monotone_p90',
+    'condition_index',
+    'leverage',
     # the outcome alone
-    for type, statistics in OUTCOME_STATISTICS.items():
-        for statistic in statistics:
-            axes.append(f'y_{type}_{statistic}')
-    axes.append('y_level_balance')
+    'y_continuous_skewness',
+    'y_continuous_distinct_share',
+    'y_continuous_mode_share',
+    'y_count_excess_kurtosis',
+    'y_count_dispersion',
+    'y_count_distinct_share',
+    'y_count_mode_share',
+    'y_level_balance',
     # between covariates and outcome
-    axes.append('y_relation')
-    return tuple(axes)
-
-
-AXES = _name_axes()
+    'y_relation',
+)
 
 # =====================================================================================
 # the measure
@@ -123,46 +144,45 @@ def measure(covariates: Covariates, outcome: Outcome | None) -> np.ndarray:
     """Returns the summary vector of a table, in the order of AXES. NaN on each axis that the table
     cannot show (without an outcome, these include all axes of y).
     """
-    # we only summarize the covariates, so we leave out the grouping factors
-    metadata: dict[str, Column] = {}
-    for name, column in covariates.metadata.items():
-        if column.role == 'covariate':
-            metadata[name] = column
-    columns = {name: covariates.columns[name] for name in metadata}
-
-    # relate the covariates to each other (and y to them, in the last row)
-    x = len(columns)
-    related, related_metadata = dict(columns), dict(metadata)
-    if outcome is not None:
-        related['y'], related_metadata['y'] = outcome.columns['y'], outcome.metadata['y']
-    relations, corrected = _relate_columns(related, related_metadata)
-    y_relations = relations[x:, :x]  # (1, x), or (0, x) without y
-    relations, corrected = relations[:x, :x], corrected[:x, :x]
-
-    # some axes only concern numeric covariates (i.e. continuous or count)
-    is_numeric = np.array([column.levels is None for column in metadata.values()])  # (x,)
-    rho = relations[np.ix_(is_numeric, is_numeric)]
-    numeric: list[np.ndarray] = []
-    for name, column in metadata.items():
-        if column.levels is None:
-            numeric.append(columns[name].astype(np.float64))
-
+    columns, metadata = _select_covariates(covariates)
     measured = {
         **_measure_shapes(columns, metadata),
-        **_aggregate_relations(relations, corrected, metadata),
-        'not_monotone_p90': _measure_not_monotone(numeric, rho),
+        **_measure_relations(columns, metadata, outcome),
         'condition_index': _measure_condition_index(covariates),
-        'leverage': _measure_leverage(numeric),
+        'leverage': _measure_leverage(_select_numeric(columns, metadata)),
     }
     if outcome is not None:
         measured.update(_measure_outcome(outcome.columns['y'], outcome.metadata['y']))
-        measured['y_relation'] = float(y_relations.max())
 
     # finally, put the axes in order (an axis that we did not measure stays NaN)
     vector = np.full(len(AXES), math.nan)  # (p,)
     for axis, value in measured.items():
         vector[AXES.index(axis)] = value
     return vector
+
+
+def _select_covariates(
+    covariates: Covariates,
+) -> tuple[dict[str, np.ndarray], dict[str, Column]]:
+    """Returns the columns that we summarize and their metadata, i.e. without grouping factors."""
+    columns: dict[str, np.ndarray] = {}
+    metadata: dict[str, Column] = {}
+    for name, column in covariates.metadata.items():
+        if column.role == 'covariate':
+            columns[name] = covariates.columns[name]
+            metadata[name] = column
+    return columns, metadata
+
+
+def _select_numeric(
+    columns: dict[str, np.ndarray], metadata: dict[str, Column]
+) -> list[np.ndarray]:
+    """Returns the numeric covariates (i.e. continuous or count), as some axes only concern them."""
+    numeric: list[np.ndarray] = []
+    for name, column in metadata.items():
+        if column.levels is None:
+            numeric.append(columns[name].astype(np.float64))
+    return numeric
 
 
 # -------------------------------------------------------------------------------------
@@ -176,11 +196,11 @@ def _measure_shapes(
     """Returns the axes of the single columns, i.e. each statistic aggregated over the covariates
     of one type.
     """
-    measured: dict[ColumnType, list[dict[str, float]]] = {type: [] for type in COLUMN_STATISTICS}
+    measured: dict[ColumnType, list[dict[str, float]]] = {type: [] for type in COVARIATE_STATISTICS}
     for name, column in metadata.items():
         measured[column.type].append(_measure_column(columns[name], column))
     shapes: dict[str, float] = {}
-    for type, statistics in COLUMN_STATISTICS.items():
+    for type, statistics in COVARIATE_STATISTICS.items():
         for statistic, aggregates in statistics.items():
             values = [column_statistics[statistic] for column_statistics in measured[type]]
             for aggregate in aggregates:
@@ -310,8 +330,34 @@ def _aggregate(statistic: str, values: list[float], aggregate: Aggregate) -> flo
 
 
 # -------------------------------------------------------------------------------------
-# between covariates: the relations
+# the relations between covariates, and of y with them
 # -------------------------------------------------------------------------------------
+
+
+def _measure_relations(
+    columns: dict[str, np.ndarray], metadata: dict[str, Column], outcome: Outcome | None
+) -> dict[str, float]:
+    """Returns the axes that follow from the relations: those between covariates, and the largest
+    relation of y with a covariate.
+    """
+    # first, relate all columns at once, with y as the last one
+    related, related_metadata = dict(columns), dict(metadata)
+    if outcome is not None:
+        related['y'], related_metadata['y'] = outcome.columns['y'], outcome.metadata['y']
+    relations, corrected = _relate_columns(related, related_metadata)
+
+    # then, summarize the relations between covariates
+    x = len(columns)
+    between = relations[:x, :x]
+    is_numeric = np.array([column.levels is None for column in metadata.values()])  # (x,)
+    rho = between[np.ix_(is_numeric, is_numeric)]
+    measured = _aggregate_relations(between, corrected[:x, :x], metadata)
+    measured['not_monotone_p90'] = _measure_not_monotone(_select_numeric(columns, metadata), rho)
+
+    # finally, find the covariate that y relates to most
+    if outcome is not None:
+        measured['y_relation'] = float(relations[x, :x].max())
+    return measured
 
 
 def _rank(values: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
@@ -380,9 +426,10 @@ def _relate_columns(
 def _aggregate_relations(
     relations: np.ndarray, corrected: np.ndarray, metadata: dict[str, Column]
 ) -> dict[str, float]:
-    """Returns the axes of the relations. For each type, we take the largest relation of any of its
-    columns (raw). Over all types, we take the median over the pairs, and the median and P90 over
-    the largest relation of each covariate (all three corrected for the number of levels).
+    """Returns the axes of the relations. For each type but continuous, we take the largest
+    relation of any of its columns (raw). Over all types, we take the median over the pairs, and the
+    median and P90 over the largest relation of each covariate (all three corrected for the number
+    of levels).
     """
     x = len(metadata)
     # a single covariate has no other one to relate to
