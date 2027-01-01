@@ -1,10 +1,10 @@
 """The realism checks of `Scm.flat()` (docs/realism.md), on the real flat tables that
 experiments/realism/flat.py measured.
 They redraw from the current code at the committed keys, so a changed default can break them.
-Only the largest tables' draws are read from flat.py's file, which it has to write anew then.
-The seeds and the draws are flat.py's, the schema check's gates schema.py's and the content check's
-the realism module's, so the report and these tests judge alike.
-The named gaps are this file's.
+Only the draws of the largest tables are read from a file, which flat.py has to write anew then.
+The seeds and the number of draws come from flat.py, the gates of the schema check from schema.py
+and the gates of the content check from `realism`, so the report and these tests judge alike.
+Only the named gaps are defined here.
 """
 
 from __future__ import annotations
@@ -20,10 +20,10 @@ from tabdgp import realism
 # =====================================================================================
 # the named gaps
 # =====================================================================================
-# what the defaults fail today, each with its cause; the list may only shrink
+# what the defaults fail today, each with its cause (the list may only shrink)
 # a cause marked as found after the run was not predicted, so it is weaker evidence than the others
 
-NARROW_SIZES = 'the sizes are a coverage-first guess, narrower than the real tables'
+NARROW_SIZES = 'the sizes are a guess, and many real tables have fewer rows or more columns'
 TYPE_MIX = 'the type shares are a guess, and real tables hold more continuous columns'
 NO_COUNT_COVARIATES = 'the defaults draw no count covariate (found after the run)'
 FEW_CATEGORICAL = 'fewer real tables than drawn ones have a categorical or ordered column'
@@ -32,11 +32,11 @@ DISCRETE_NUMBERS = (
     'and the defaults draw nearly every value distinct'
 )
 OVERDISPERSED_COUNTS = (
-    "a real count y's variance exceeds its mean, and the defaults draw a Poisson count"
+    'the variance of a real count y exceeds its mean, and the defaults draw a Poisson count'
 )
 OVERDISPERSED_COUNT_COVARIATES = (
-    'a real count covariate varies more than its mean, and at a stated type the defaults draw '
-    'a Poisson count (found after the run)'
+    'the variance of a real count covariate exceeds its mean, and at a stated type the defaults '
+    'draw a Poisson count (found after the run)'
 )
 PARTLY_OVERDISPERSED = (
     'over-dispersion in part, since counts redrawn with the real mean and variance still fail; '
@@ -45,10 +45,14 @@ PARTLY_OVERDISPERSED = (
 UNKNOWN_ZEROS = (
     'unknown: counts redrawn with the real mean and variance still fail (found after the run)'
 )
-BALANCED_LEVELS = "a real categorical column's levels are more balanced than a drawn one's"
+BALANCED_LEVELS = (
+    'the levels of real categorical columns are more balanced than those of drawn ones '
+    '(a less certain direction, since only dispersion fails)'
+)
 EXACT_DEPENDENCE = 'real tables hold rank-deficient designs, which the defaults almost never draw'
 WEAK_CODED_RELATIONS = (
-    'real binary and categorical columns relate more weakly to the other columns than drawn ones'
+    'real binary and categorical columns relate more weakly to the other columns than drawn ones '
+    '(a less certain direction, since only dispersion fails)'
 )
 EXTREME_LEVERAGE = (
     'discrete numbers put real tables below their draws, and very strong relations between '
@@ -63,8 +67,8 @@ UNIFORM_DEPENDENCE = (
     'to it (found after the run)'
 )
 SMALL_ERRORS = (
-    'small errors on most axes add up, also on axes that fail neither bias nor the '
-    'dispersion (found after the run)'
+    'small errors on most axes add up, also on axes that fail neither bias nor dispersion '
+    '(found after the run)'
 )
 BIASED_AXES = 'the axes that fail bias, discrete numbers first (found after the run)'
 
