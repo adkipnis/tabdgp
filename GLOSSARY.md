@@ -298,95 +298,105 @@ _Avoid_: group effect, b (an earlier letter), random intercept for a latent grou
 ### The realism checks
 
 **Realism**:
-How closely generated tables resemble real ones on the chosen axes.
-It says nothing about what no axis reads.
-Four measures read it: bias and dispersion per axis, diversity and fidelity over
-all axes at once.
-Each is 0 if the generated tables are as good as the real table itself.
+How closely simulated tables resemble real ones, on a chosen set of summary statistics (the axes).
+It says nothing about properties that no axis describes.
+Four measures quantify it: bias and dispersion per axis, diversity and fidelity over all axes.
+A measure of 0 means that the simulated tables are as good as the real table itself.
 
 **Summary vector**:
-The statistics per dataset on which the realism checks compare generated and real tables, one
-row per dataset.
-A real table and a generated one are measured in the same way.
-Each of these statistics is an axis.
-A statistic of single columns is aggregated over all covariates of the same type (by the median,
-maximum or minimum).
-A statistic that a table cannot show (e.g. the skewness of its counts, if it has none) is marked
-missing.
+The statistics that describe one table (e.g. the median skewness of its continuous columns).
+Each of these statistics is called an axis, and is measured alike on real and simulated tables.
+A statistic of single columns is aggregated over the covariates (by the median, maximum or
+minimum).
+An axis is missing if the table cannot show it (e.g. the skewness of its counts, if it has none).
 _Avoid_: features (the classifier's view of it), meta-features, embedding
 
 **Schema**:
-A table's sizes (rows, design columns, grouping factors, groups per factor, nested or crossed),
-each column's type and its number of levels.
-It can be read off a table without a statistic.
+The sizes and the column types of a table, as opposed to its values.
+The sizes are its rows, design columns, grouping factors (nested or crossed) and groups per factor.
+Each column (also the outcome) has a type and, if it has levels, their number.
 _Avoid_: structure, layout, metadata (a column's, which a dataset carries)
 
+**Source**:
+The collection that a real table was published in (e.g. an R package).
+Tables of one source resemble each other, so the realism checks do not treat them as independent.
+
 **Schema check**:
-Compares the schemas of real tables with those that the hyperprior's fields draw.
-For the sizes, it only asks whether each real table's sizes can be drawn.
-The type mix and the numbers of levels are compared with those of drawn tables.
+Tests whether the defaults of a preset draw realistic schemas.
+For the sizes, it only asks whether those of each real table can be drawn.
+For the covariates, it compares their types and numbers of levels with those of simulated tables.
 _Avoid_: schema proof
 
 **Content check**:
-Compares real and generated tables on every statistic that is not part of the schema.
-It draws datasets at each real table's schema, so it tests the mechanisms and not the sizes
-or the type mix.
+Tests whether the values of simulated tables are realistic, using all four measures.
+The tables are simulated at the schema of each real table, so the check judges the columns and their
+relations, and not the sizes or the column types.
 _Avoid_: content proof
 
-**Two-sample test**:
-A classifier two-sample test (C2ST) on the summary vectors of generated and real tables.
-It measures how well a classifier tells the two apart, compared to its null.
-_Avoid_: discriminator, realism score
-
-**Null**:
-The distribution of a test's statistic when both samples come from one distribution.
-It is drawn by permuting the sample labels of whole sources (e.g. all tables of one R package).
-A statistic is read by its position in the null.
-_Avoid_: baseline, chance level unqualified, significance
-
 **Pairing**:
-Drawing several generated datasets per real table, each at that table's schema.
-A comparison then measures the generator's mismatch and not the schema's.
+Comparing each real table with several tables that are simulated at its schema (its draws).
+This way, a difference between a real table and its draws does not come from the schema.
+Each of the four measures is averaged over the real tables.
 _Avoid_: matching (the hyperprior's fit to the registry), conditioning
 
 **Bias**:
 Whether the draws are too low or too high on an axis.
-It is the mean rank of the real tables among their paired draws, subtracted from 0.5.
-It is positive if the draws are too high and negative if they are too low.
+Each real table gets a rank among its draws, i.e. the share of its draws that lie below it.
+Bias is 0.5 minus the mean rank of the real tables.
+It is negative if the draws are too low and positive if they are too high.
 
 **Dispersion**:
 Whether the draws are too narrow or too wide on an axis.
-It is the coverage error of the same ranks: how often the central x % interval of the draws
-contains the real table, minus x % (averaged over x from 50 to 99).
+It is the coverage error of the same ranks, i.e. how often the central x% interval of the draws
+contains the real table, minus x% (averaged over x from 50 to 99).
 It is negative if the draws are too narrow and positive if they are too wide.
+It is not read on an axis that fails bias, as a large shift also looks too narrow.
 _Avoid_: a count's dispersion unqualified (its variance over its mean, an axis)
 
 **Diversity**:
-Whether the draws are crowded, over all axes at once.
-It is the share of draws that lie at least as close to their nearest other draws as the real table
-does, subtracted from 0.5.
+Whether the draws are crowded, i.e. closer to each other than the real table is to them.
+It is 0.5 minus the share of draws that lie at least as close to their nearest other draws as the
+real table does.
 It is negative if the draws are crowded.
-It does not say how much of the real tables' variety the generator covers.
+A shift lowers it too, so it leaves out the axes that fail bias.
+It does not say how much of the variety among real tables the simulator covers.
 
 **Fidelity**:
-Whether the draws lie too far from the real tables, over all axes at once.
+Whether the draws lie too far from the real tables.
 It is the share of draws that lie at least as close to their nearest real tables as their own real
 table does, minus 0.5.
-It is negative if the draws lie too far from the real tables.
-It is never maximized (draws that are too narrow or crowded can raise it).
-
-**Undetermined**:
-The verdict on a measure whose interval crosses its tolerance.
-It is neither a pass nor a fail.
-An axis that too few real tables show is always undetermined.
-_Avoid_: inconclusive, not significant
+It is negative if the draws lie too far away.
+A high fidelity is not a goal, as draws that are too narrow or crowded can raise it.
 
 **Reach**:
-A table's mean distance to its nearest real tables.
-On each axis a table is coded by its rank among the real tables of other sources.
-The real tables of a table's own source (the collection it was published in) are left out, for a
-real table and for its draws alike.
+How far a table lies from the real tables, i.e. its mean distance to the nearest ones.
+Fidelity compares the reach of the draws with that of their real table.
+The distance of two tables (also used by diversity) is the absolute difference between their ranks
+among the real tables, averaged over all axes.
+An axis that only one of the two tables has counts as the largest possible difference.
+Real tables of a table's own source are left out (a draw shares the source of its real table).
 _Avoid_: radius, neighborhood
+
+**Undetermined**:
+The verdict on a measure that neither passes nor fails.
+Every measure has a lower limit slightly below 0, and bias also has an upper one slightly above 0.
+A measure passes if its whole interval (from a bootstrap over the sources) lies within its limits,
+and fails if the whole interval lies beyond one of them.
+An axis on which too few real tables can be ranked is always undetermined.
+_Avoid_: inconclusive, not significant
+
+**Two-sample test**:
+A classifier two-sample test (C2ST), i.e. how well a classifier tells two samples of tables (e.g.
+simulated and real ones) apart by their summary vectors.
+The area under the curve (AUC) is about 0.5 if it cannot tell them apart, and 1 if it always can.
+It is only reported, so no realism check passes or fails by it.
+_Avoid_: discriminator, realism score
+
+**Null**:
+The values of a test's statistic (the AUC) that are expected if both samples have one distribution.
+To get them, random sources swap their sample (with all of their tables) and the test is repeated.
+If the actual statistic lies above nearly all of these values, the samples differ.
+_Avoid_: baseline, chance level unqualified, significance
 
 **Containment test**:
 Tests whether one sample's summary vectors lie inside the band of another's, its 1st to 99th
@@ -395,14 +405,16 @@ It compares two unpaired samples, where no rank among paired draws exists.
 _Avoid_: coverage (the fitter's credible-interval property), support (the band is its estimate)
 
 **Planted fault**:
-A known error put into tables on purpose (e.g. shuffled covariates), at growing doses.
-A measure has to react to its own faults and stay quiet on the others.
+A known fault that is put into real tables or their summary vectors on purpose (e.g. shuffled
+covariates), to test the axes and the measures before they judge the simulator.
+A measure has to be sensitive to growing doses of its own faults, and stay invariant where it should
+(e.g. bias has to detect a shift, but not that the draws are too wide).
 _Avoid_: perturbation, corruption, negative control
 
 **Named gap**:
-An axis, a limit of the sizes or a joint measure (diversity, fidelity) on which the generator
-fails a realism check.
-The realism checks list each named gap with its cause (e.g. real tables store rounded numbers, and
-the generator draws nearly every value distinct), or say that the cause is unknown.
-The list may only shrink.
+A known failure of a preset's defaults in a realism check.
+Its cause is listed if known (e.g. real tables store rounded numbers, simulated ones hardly do).
+It concerns a single axis, diversity, fidelity or a part of the schema (e.g. the share of a type).
+The tests fail on any failure that is not listed.
+The list may only shrink, i.e. a gap leaves it once it passes.
 _Avoid_: known failure, expected failure
