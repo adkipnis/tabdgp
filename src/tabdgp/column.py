@@ -271,7 +271,10 @@ def _resolve_column(
             field: resolved.resolve_field(field, rng) for field in MARGINAL_FIELDS[family]
         }
         return Column(type=stated, role=role, marginal=family, parameters=parameters)
-    type, levels = ('binary', 2) if stated == 'binary' else stated
+    if stated == 'binary':
+        type, levels = 'binary', 2
+    else:
+        type, levels = stated
     parameters = {'level_alpha': resolved.resolve_field('level_alpha', rng)}
     return Column(type=type, role=role, levels=levels, parameters=parameters)
 
