@@ -1,6 +1,6 @@
-"""The realism module's seams: c2st (against its null), distances and containment on two samples of
-summary vectors, and bias, dispersion, diversity and fidelity of real tables and
-their paired draws, with their verdicts.
+"""The realism module's seams: bias, dispersion, diversity and fidelity of real tables and their
+paired draws with their verdicts, and c2st (against its null), distances and containment on two
+samples of summary vectors.
 """
 
 from __future__ import annotations
@@ -26,13 +26,13 @@ from tabdgp.realism import (
     rank_tables,
 )
 
-# worked by hand: an axis is coded as (r − ½)/N on the pooled ranks of its N observed values,
-# ties at their average rank, a missing value at −1;
+# worked by hand: an axis is coded as (r - 1/2)/N on the pooled ranks of its N observed values,
+# ties at their average rank, a missing value at -1;
 # the distance is the area between the two samples' distribution functions on the codes
 WORKED_DISTANCES = [
     pytest.param([0.0, 1.0], [2.0, 3.0], 0.5, id='no overlap: codes 1/8, 3/8 vs 5/8, 7/8'),
     pytest.param(
-        [1.0, 2.0], [2.0, np.nan], 7 / 12, id='a tie and a missing value: 1/6, 2/3 vs 2/3, −1'
+        [1.0, 2.0], [2.0, np.nan], 7 / 12, id='a tie and a missing value: 1/6, 2/3 vs 2/3, -1'
     ),
     pytest.param([0.0], [1.0, 2.0], 0.5, id='unequal sizes: 1/6 vs 1/2, 5/6'),
 ]
@@ -69,7 +69,7 @@ SAMPLES = arrays(np.float64, st.tuples(st.integers(1, 20), st.integers(1, 4)))
 @given(sample=SAMPLES)
 def test_a_sample_lies_wholly_inside_its_own_band_from_0_to_100(sample: np.ndarray) -> None:
     """The band's ends are the sample's own smallest and largest codes,
-    a missing value's −1 included.
+    a missing value's -1 included.
     """
     contained = containment(sample, sample, band=(0, 100))
     assert np.all(contained.per_axis == 1) and contained.every_axis == 1
@@ -77,7 +77,7 @@ def test_a_sample_lies_wholly_inside_its_own_band_from_0_to_100(sample: np.ndarr
 
 def test_containment_is_the_share_inside_the_other_band_on_each_axis_and_on_all() -> None:
     """Worked by hand at band (0, 100).
-    The wide sample's missing value sits at −1, below the narrow one's band, but inside its own.
+    The wide sample's missing value sits at -1, below the narrow one's band, but inside its own.
     The narrow sample lies wholly in the wide one's band, so swapping the two raises the shares.
     """
     wide = np.array([[0.0, 6.0], [1.0, 9.5], [2.0, 7.0], [np.nan, 8.0]])
@@ -261,8 +261,8 @@ FEWER = np.linspace(0, 1, 40)
 # the tolerance is 0.10 for both, and only a negative dispersion can fail
 JUDGED_RANKS = [
     pytest.param(EVEN, 'pass', 'pass', id='calibrated'),
-    pytest.param(0.5 + EVEN / 2, 'fail', 'pass', id='the draws lie too low: bias -0.25'),
-    pytest.param(EVEN / 2, 'fail', 'pass', id='the draws lie too high: bias 0.25'),
+    pytest.param(np.full(40, 0.61), 'fail', 'pass', id='the draws lie too low: bias -0.11'),
+    pytest.param(np.full(40, 0.39), 'fail', 'pass', id='the draws lie too high: bias 0.11'),
     pytest.param(np.round(EVEN), 'pass', 'fail', id='too narrow: every rank at an end'),
     pytest.param(0.4 + EVEN / 5, 'pass', 'pass', id='too wide: every rank near the middle'),
     pytest.param(
@@ -288,9 +288,10 @@ def test_bias_and_dispersion_pass_fail_or_stay_undetermined(
 
 
 JUDGED_MEASURES = [
-    pytest.param([-0.05, 0.05], 'pass', id='within the tolerance of 0.10'),
-    pytest.param([-0.25, -0.15], 'fail', id='below the tolerance'),
-    pytest.param([-0.5, 0.4], 'undetermined', id='the interval holds the limit'),
+    pytest.param([-0.09, -0.09], 'pass', id='within the tolerance of 0.10'),
+    pytest.param([-0.11, -0.11], 'fail', id='below the tolerance'),
+    pytest.param([-0.5, 0.4], 'undetermined', id='a mean of -0.05, but the interval holds -0.10'),
+    pytest.param([-0.5, 0.2], 'undetermined', id='a mean of -0.15, but the interval holds -0.10'),
     pytest.param([0.4, 0.5], 'pass', id='no gate at the top'),
 ]
 
@@ -320,7 +321,9 @@ def test_the_interval_resamples_sources_not_tables() -> None:
 
 
 def _paired_normal(rng: np.random.Generator, spread: float = 1.0) -> tuple[np.ndarray, np.ndarray]:
-    """2,000 real tables by 3 standard normal summaries, and 39 draws each, `spread` times as wide."""
+    """2,000 real tables by 3 standard normal summaries, with 39 draws each, `spread` times as
+    wide.
+    """
     real = rng.standard_normal((2000, 3))  # (b, p)
     draws = spread * rng.standard_normal((2000, 39, 3))  # (b, s, p)
     return real, draws
@@ -419,6 +422,17 @@ def test_an_axis_only_one_of_two_tables_shows_costs_1_and_one_neither_shows_cost
     assert measured.per_table[:, 0].tolist() == [0.25, 0]
 
 
+def test_an_axis_that_only_one_of_two_tables_shows_costs_more_than_a_rank_off_by_half() -> None:
+    """Worked by hand on two axes. The first real table lies 1/2 from the other one on axis 0 and 0
+    on axis 1, so 1/4 on average. Its draw lies 0 from it on axis 0, but lacks axis 1, so 1/2 on
+    average. The draw is farther away, although it is closer on the only axis that both show.
+    """
+    real = np.array([[0.0, 0.0], [1.0, 0.0]])
+    draws = np.array([[[1.0, np.nan]], [[1.0, 0.0]]])
+    measured = measure_fidelity(real, draws, np.array([0, 1]), neighbors=1)
+    assert measured.per_table[0].item() == -0.5
+
+
 def _fidelity_at(spread: float) -> float:
     """Fidelity of 39 draws per real table, `spread` times as wide as the real tables are
     around their centers: 200 tables by 4 summaries, each table its own source.
@@ -434,7 +448,9 @@ def _fidelity_at(spread: float) -> float:
 def test_fidelity_is_0_for_draws_from_the_real_tables_distribution_and_falls_as_they_widen() -> (
     None
 ):
-    """A real table and its draws are then exchangeable, so each draw is within reach with chance 1/2."""
+    """A real table and its draws are then exchangeable, so half of the draws are within reach on
+    average.
+    """
     calibrated, wide, wider = _fidelity_at(1.0), _fidelity_at(2.0), _fidelity_at(4.0)
     assert calibrated == pytest.approx(0, abs=0.06)
     assert calibrated - 0.1 > wide > wider
@@ -553,37 +569,43 @@ def test_diversity_refuses_fewer_other_draws_than_neighbors() -> None:
 
 
 def test_diversity_refuses_real_tables_of_one_source() -> None:
-    """No real table would be left to rank among, so all distances would be 0 and the draws perfect."""
+    """No real table would be left to rank among, so all differences would be 0 and the draws would
+    look perfect.
+    """
     with pytest.raises(ValueError, match='share one source'):
         measure_diversity(np.zeros((2, 1)), np.ones((2, 5, 1)), np.array([0, 0]))
 
 
-def test_an_axis_that_fails_on_bias_is_left_out_of_dispersion_and_diversity() -> None:
-    """A shift of 3 SD on the first of three normal axes also looks too narrow and crowded.
-    The verdicts blame bias alone, and fidelity still reads every axis.
+def test_only_an_axis_where_bias_fails_is_left_out_of_dispersion_and_diversity() -> None:
+    """A shift of 3 SD on axis 0 also looks too narrow and crowded, so the verdicts blame bias
+    alone. A shift of 0.36 SD on axis 1 puts bias at its limit of 0.10. It is undetermined there,
+    so dispersion and diversity still read the axis. Fidelity reads every axis.
     """
     rng = np.random.default_rng(15)
-    real = rng.standard_normal((400, 3))  # (b, p)
-    draws = rng.standard_normal((400, 39, 3))  # (b, s, p)
-    draws[:, :, 0] += 3
-    sources = np.arange(400)
+    real = rng.standard_normal((150, 3))  # (b, p)
+    draws = rng.standard_normal((150, 39, 3)) + np.array([3, 0.36, 0])  # (b, s, p)
+    sources = np.arange(150)
     judged = judge(real, draws, sources, np.random.default_rng(16))
-    assert judged.bias.verdict.tolist() == ['fail', 'pass', 'pass']
-    assert judged.dispersion.verdict.tolist() == ['unread', 'pass', 'pass']
+    assert judged.bias.verdict.tolist() == ['fail', 'undetermined', 'pass']
+    unread = judged.dispersion.verdict == 'unread'
+    assert unread.tolist() == [True, False, False]
     assert judged.dispersion.estimate[0] < -0.10
-    assert judged.diversity.verdict.tolist() == ['pass']
-    assert measure_diversity(real, draws, sources).mean < judged.diversity.estimate.item()
-    assert judged.fidelity.estimate.item() == measure_fidelity(real, draws, sources).mean
+    diversity = measure_diversity(real[:, 1:], draws[:, :, 1:], sources).mean
+    assert judged.diversity.estimate.tolist() == diversity.tolist()
+    fidelity = measure_fidelity(real, draws, sources).mean
+    assert judged.fidelity.estimate.tolist() == fidelity.tolist()
 
 
 @pytest.mark.slow
-def test_one_generator_seed_gives_one_c2st() -> None:
-    """Every draw comes from the generator: the sources that change sides, and the forest's and
-    the folds' seeds.
+def test_the_c2st_depends_on_the_generator_alone() -> None:
+    """Every draw comes from the generator: the sources that change sides, and the seed of the
+    forest and the folds.
     """
     rng = np.random.default_rng(5)
     a, b = _normal(rng), _normal(rng)
-    first, second = (
-        c2st(a, b, *_own_sources(a, b), np.random.default_rng(6), permutations=1) for _ in range(2)
+    first, again, other = (
+        c2st(a, b, *_own_sources(a, b), np.random.default_rng(seed), permutations=1)
+        for seed in (6, 6, 7)
     )
-    assert (first.statistic, first.null.tolist()) == (second.statistic, second.null.tolist())
+    assert (first.statistic, first.null.tolist()) == (again.statistic, again.null.tolist())
+    assert first.statistic != other.statistic
