@@ -9,9 +9,10 @@ A generalized linear model (GLM) or generalized linear mixed model (GLMM) draws 
 It states y's response family, which is never drawn.
 Its hyperprior (`Glm` or `Glmm`) draws the prior, then the parameters from it (#46).
 Both are the ground truth, which a fitter (a method that estimates the parameters from a table) should recover.
-A model's priors are coverage-first and never fitted.
+A model's priors are coverage-first.
 Coverage-first means that every prior a user may state gets mass, and the common one is a special case.
 Their scales share one budget, the variance of the linear predictor η without the intercept.
+Three of their defaults are tuned on real tables (#79): the fixed effects' share of the budget, the intercept's scale and, on the logit link, the budget itself.
 No parameter is capped.
 The deviation's scale is a multiple of η's standard deviation (sd), 0 by default.
 The parameters are returned on the standardized scale and on the raw columns.
