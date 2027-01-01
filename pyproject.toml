@@ -30,6 +30,7 @@ Issues = "https://github.com/adkipnis/tabdgp/issues"
 realism = [
     "bayesvet>=0.7",
     "scikit-learn>=1.8,<2",
+    "scipy>=1.16,<2",
 ]
 
 [dependency-groups]

@@ -48,6 +48,7 @@ from bayesvet.nulls import Comparison
 from numpy.typing import NDArray
 from pydantic import ConfigDict
 from pydantic.dataclasses import dataclass as pydantic_dataclass
+from scipy.stats import wasserstein_distance
 from sklearn.ensemble import RandomForestClassifier
 from sklearn.metrics import roc_auc_score
 from sklearn.model_selection import StratifiedGroupKFold
@@ -425,23 +426,22 @@ def _permute_sources(
 # -------------------------------------------------------------------------------------
 
 
-def distances(a: np.ndarray, b: np.ndarray) -> np.ndarray:
+def distances(
+    a: np.ndarray,  # (s, p)
+    b: np.ndarray,  # (s', p)
+) -> np.ndarray:
     """Returns how far two samples lie apart on each axis (the Wasserstein-1 distance of their
     pooled ranks). It is 0 if they are distributed alike, and 0.5 if all values of one sample lie
     below all values of the other. It can exceed 0.5 if one sample shows the axis more often, as we
     rank a missing value at -1.
-
-    distance = ∫ |F_a(x) - F_b(x)| dx, with F_a and F_b the distribution functions of the ranks.
     """
-    ranks, labels = _rank_pooled(a, b)
-    order = np.argsort(ranks, axis=0)  # (s, p)
-    ordered_ranks = np.take_along_axis(ranks, order, axis=0)  # (s, p)
-    ordered_labels = labels[order]  # (s, p)
-    cdf_a = np.cumsum(ordered_labels == 0, axis=0) / np.sum(labels == 0)  # (s, p)
-    cdf_b = np.cumsum(ordered_labels == 1, axis=0) / np.sum(labels == 1)  # (s, p)
-    delta = np.abs(cdf_a - cdf_b)[:-1]  # (s - 1, p)
-    gaps = np.diff(ordered_ranks, axis=0)  # (s - 1, p)
-    return np.sum(delta * gaps, axis=0)  # (p,)
+    ranks, labels = _rank_pooled(a, b)  # (s + s', p), (s + s',)
+    ranks_a = ranks[labels == 0]  # (s, p)
+    ranks_b = ranks[labels == 1]  # (s', p)
+    measured = np.empty(ranks.shape[1])  # (p,)
+    for axis in range(ranks.shape[1]):
+        measured[axis] = wasserstein_distance(ranks_a[:, axis], ranks_b[:, axis])
+    return measured  # (p,)
 
 
 # -------------------------------------------------------------------------------------
