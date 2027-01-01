@@ -33,7 +33,7 @@ generated it.
 - **Reproducibility:** a dataset is a pure function of its key (a seed and an index) and the
   hyperprior.
 - **Checked against real tables:** slow tests compare `Scm.flat()`'s draws with real flat tables,
-  as [consistency checks with a list of known gaps](https://github.com/adkipnis/tabdgp/blob/main/docs/realism.md).
+  as [consistency checks with a list of known gaps](https://github.com/adkipnis/tabdgp/blob/main/experiments/realism/flat.ipynb).
 
 ## Install
 

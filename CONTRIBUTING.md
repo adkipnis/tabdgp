@@ -33,7 +33,7 @@ uv run pytest -m slow       # the tests of a second or more
 src/tabdgp/     the package; each module's docstring says what it defines and how
 tests/          mirrors src/, fixtures beside the tests
 docs/adr/       the design decisions and why they were taken
-docs/           the conventions and the realism checks' method
+docs/           the conventions
 ```
 
 [`GLOSSARY.md`](GLOSSARY.md) defines the words (node, mechanism, hyperprior, override, quirk

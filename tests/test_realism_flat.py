@@ -1,4 +1,4 @@
-"""The realism checks of `Scm.flat()` (docs/realism.md), on the real flat tables that
+"""The realism checks of `Scm.flat()` (ADR 0009), on the real flat tables that
 experiments/realism/flat.py measured.
 They redraw from the current code at the committed keys, so a changed default can break them.
 Only the draws of the largest tables are read from a file, which flat.py has to write anew then.
