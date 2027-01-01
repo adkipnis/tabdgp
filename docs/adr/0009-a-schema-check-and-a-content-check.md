@@ -5,7 +5,7 @@ date: 2026-11-17
 
 # 0009 - A schema check and a content check
 
-The realism checks (the tests that compare generated and real tables) certify a preset's defaults against a set of real tables.
+The realism checks (the tests that compare generated and real tables) evaluate a preset's defaults against a set of real tables.
 One module measures any table, real or generated, into its summary vector.
 The schema check compares the real tables' sizes, type mix and levels with the hyperprior's fields.
 The content check draws 99 datasets at each real table's schema and ranks the real table among them on every axis.
@@ -13,7 +13,7 @@ Four measures judge a preset: `bias` and `dispersion` on each axis, and `diversi
 Each is 0 if the draws are as good as the real table itself, and one tolerance judges them all.
 These measures are validated on real tables alone, before they judge a preset.
 The two-sample test is reported.
-The flat preset is certified first, then the grouped one.
+The flat preset is evaluated first, then the grouped one.
 
 ## Decisions
 
@@ -88,7 +88,7 @@ The flat preset is certified first, then the grouped one.
    - if `diversity` or `fidelity` does not pass, the work stops until the cause is known. The measure is then a named gap too.
    - no axis, tolerance or seed changes in response to a score. A default may change to close a named gap, with an issue first.
 7. The two-sample test (C2ST) and the distances are reported, beside the same statistics between two halves of the real tables. `fidelity` is also reported at 5 and 10 neighbors, to show whether a verdict depends on the choice of 3 (2026-12-29).
-8. The real tables are split by their source into a part the hyperprior is fitted on and a part that certifies it. The split has a fixed seed.
+8. The real tables are split by their source into a part the hyperprior is fitted on and a part it is evaluated on. The split has a fixed seed.
 9. A gate, a seed, the split and the list of named gaps change like a default, with an issue first.
 
 ### The validation of the measures (2026-12-28)
@@ -113,7 +113,7 @@ The flat preset is certified first, then the grouped one.
 
 ### The order
 
-1. The flat preset is certified first, on a sample of real flat tables, and the grouped preset after it on the registry (MixedBench's list of real grouped tables and their documented models).
+1. The flat preset is evaluated first, on a sample of real flat tables, and the grouped preset after it on the registry (MixedBench's list of real grouped tables and their documented models).
 2. A later kind of table (survival, item response) brings its own set of real tables and runs the same two checks.
 3. TabICL v2's prior runs through the flat checks as a reported reference, from `experiments/`.
 
@@ -142,7 +142,7 @@ The flat preset is certified first, then the grouped one.
    - `bias`, `dispersion` and `fidelity` together miss draws that are crowded and then widened (option 12).
    - A classifier separates every prior from real tables. Three searches over TabICL's prior kept its area under the curve above 0.95 (see Mind the Gap?, arXiv 2605.06343).
    - A prior rebalanced toward the feature correlations of real tables lost accuracy downstream (see Mitra-v2, arXiv 2609.04540, appendix C). `fidelity` therefore gets a lower limit and no target.
-   - A bar set from the first run only certifies that nothing got worse.
+   - A bar set from the first run only shows that nothing got worse.
 2. **The measuring code:**
    - MixedBench's measurer needs a registry row and a grouped table, so it cannot measure a set of flat, survival or item-response tables.
    - A copy has to reproduce the registry's measured files, which float32 columns and a second coding make fragile.
