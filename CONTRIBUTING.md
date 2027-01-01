@@ -51,9 +51,9 @@ axis, outcome node) and the covariate terms it shares with metabeta's glossary.
 
 Three rules keep the generator trustworthy:
 
-- **The defaults are what the realism checks certify.** A change to a default distribution of the
-  hyperprior, or to a check's seed, bar or named gaps, is discussed in an issue first and
-  recorded in the release notes; downstream training corpora depend on them.
+- **The defaults change only through an issue.** The realism checks evaluate them, and downstream
+  training corpora depend on them. Open an issue before you change a default distribution of the
+  hyperprior, or a check's seed, bar or named gaps. The release notes record each change.
 - **Written from scratch.** scamd and TabICL's prior are read for ideas; no code is copied
   from either. A mechanism they inspired says so in a comment.
 - **Nothing from downstream.** `src/` imports nothing from metabeta or mixedbench, but
