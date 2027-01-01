@@ -20,20 +20,20 @@ generated it.
 ## Highlights
 
 - **Grouped or flat tables:** 1 - 3 grouping factors, nested or crossed, with 2 - 400 groups each (or none under `Scm.flat()`).
-- **Dependent covariates:** Dependence is induced by the DAG sampled structure. `dependence='none'` uses marginals instead.
+- **Dependent covariates:** Dependence is induced by the sampled DAG structure. `dependence='none'` uses marginals instead.
 - **Model-free outcome:** `y` is the SCM's last node; continuous, binary, categorical, ordered or
   count.
 - **Model-based outcome:** `model_outcome` draws `y` from a generalized linear mixed model (GLMM) and returns its priors and parameters.
 - **Likelihoods:** Gaussian, Bernoulli, Poisson, Student-t, negative binomial, latent-noise
   Bernoulli, gamma and beta are supported.
-- **Stated columns:** `columns` and `outcome_column` fix each column's type and levels, `y`'s
-  included, so a draw can match a real table's schema.
+- **Stated columns:** `columns` and `outcome_column` set the type and number of levels of each
+  covariate and of `y` (e.g. to match a real table).
 - **Your covariates:** `Covariates.from_pandas` reads a table for `model_outcome`, which gives
   semi-synthetic data for oracle tests.
 - **Reproducibility:** a dataset is a pure function of its key (a seed and an index) and the
   hyperprior.
-- **Checked against real tables:** slow tests compare `Scm.flat()`'s draws with real flat tables,
-  as [consistency checks with a list of known gaps](https://github.com/adkipnis/tabdgp/blob/main/experiments/realism/flat.ipynb).
+- **Realism checks:** we compare the tables of `Scm.flat()` with real flat tables and measure
+  [where they aren't realistic yet](https://github.com/adkipnis/tabdgp/blob/main/experiments/realism/flat.ipynb).
 
 ## Install
 
