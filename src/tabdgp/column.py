@@ -240,18 +240,21 @@ def plan(resolved: Scm, rng: np.random.Generator) -> dict[str, Column]:
 
 
 def _draw_levels(
-    type: ColumnType, most_levels: int, resolved: Scm, rng: np.random.Generator
+    type: ColumnType, limit: int, resolved: Scm, rng: np.random.Generator
 ) -> StatedColumn:
     """Draws k (if the type needs one) and returns both as a study states them
     (e.g. `('categorical', 4)`).
+
+    `limit` is the largest k that this one column may take: what is left of the budget for a
+    covariate, and `outcome_max_levels` for y. A study can also set `max_levels`, which limits every
+    column.
     """
     if type in get_args(PlainType):
         return type
     extra = rng.geometric(resolved.levels_p)  # 1, 2, ...
-    levels = 2 + int(extra)
+    levels = min(2 + int(extra), limit)
     if resolved.max_levels is not None:
         levels = min(levels, resolved.max_levels)
-    levels = min(levels, most_levels)
     # a column with 2 levels is binary, whatever its drawn type
     return 'binary' if levels == 2 else (type, levels)
 
