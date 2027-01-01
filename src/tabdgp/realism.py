@@ -1,7 +1,7 @@
-"""realism.py defines how we compare generated tables with real ones.
+"""realism.py defines how we quantify the realism of our simulator, given a reference set of real tables.
 
-We summarize each table by a vector of statistics (see `summary.py`) and call each statistic an
-axis. An axis that a table cannot show is NaN. We compare these vectors in two ways.
+We summarize each table by a vector of summary statistics (see `summary.py`) and call each statistic an
+axis. An axis that is undefined on a specific table is NaN. We compare these vectors in two ways.
 
 Paired draws: for each real table, we draw several tables at its schema (i.e. with the same size,
 column types and levels) and compare the real table with its own draws. Four measures tell us
@@ -17,9 +17,6 @@ Two samples: we compare two samples of tables as a whole, without a pairing. We 
 classifier tells them apart (the classifier two-sample test, C2ST), how far they lie apart on each
 axis, and how much of one sample lies within the range of the other.
 
-Real tables of the same source (e.g. the same R package) resemble each other more than tables of
-other sources. Thus, we compare a real table and its draws only with real tables of other sources,
-never split a source in the C2ST, and resample whole sources to get the interval of a measure.
 
 contents:
 ---------
@@ -54,7 +51,7 @@ FEWEST_TABLES = 30  # that have to be measured on an axis, so that it gets a ver
 TOLERANCE = 0.10  # the most that a measure may lie from 0
 NEIGHBORS = 3  # the nearest tables that the diversity and the fidelity average over
 RESAMPLINGS = 4000  # of the sources, for the interval of a measure
-FOLDS = 5  # of the two-sample test
+FOLDS = 5  # of the c2st
 
 # =====================================================================================
 # paired draws
