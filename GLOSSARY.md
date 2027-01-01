@@ -116,7 +116,8 @@ _Avoid_: feature, variable unqualified
 
 **Count**:
 A column type for non-negative integers (e.g. a Poisson outcome).
-A table's integer column is inferred as continuous, so a count covariate is declared.
+A table's integer column is viewed as continuous by default, so a count covariate needs to be
+declared.
 The SCM's hyperprior draws no count covariates yet.
 In the design matrix, a count is treated as a continuous column.
 _Avoid_: integer column, discrete column (an ordered one)
@@ -180,7 +181,7 @@ A preset only sets defaults and never adds a mechanism.
 Every draw starts from one.
 A preset names a kind of table; the dependence is an override on any preset.
 The defaults of the grouped preset are to be matched to real grouped tables and then widened.
-The realism checks certify a preset's defaults against real tables of its kind.
+The realism checks evaluate a preset's defaults against real tables of its kind.
 _Avoid_: dataset type, kind, mode
 
 **Override**:
@@ -188,8 +189,8 @@ A point value or a distribution passed for one field of a hyperprior, which repl
 default for that call.
 Overrides choose the outcome's source or the dependence, or adapt a preset of `Scm` to a
 study, an ablation or a size outside its range.
-The stated columns are an override that sets each column's type and number of levels, y's
-included.
+The stated columns are an override that sets each column's type and number of levels (y's
+included).
 _Avoid_: setting, parameter, hyperparameter
 
 **Quirk axis**:
