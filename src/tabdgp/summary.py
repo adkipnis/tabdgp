@@ -320,21 +320,27 @@ def _measure_relations(
     return measured
 
 
-def _rank(values: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+def _rank_ties(values: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     """Returns the lowest and the highest rank of each value, from 1 to n (equal without ties)."""
     _, inverse, counts = np.unique(values, return_inverse=True, return_counts=True)  # (n,), (u,)
     highest = np.cumsum(counts)  # (u,)
     return (highest - counts + 1)[inverse], highest[inverse]  # (n,) each
 
 
+def _rank_average(values: np.ndarray) -> np.ndarray:
+    """Returns the rank of each value, from 1 to n (tied values share their average rank)."""
+    lowest, highest = _rank_ties(values)  # (n,) each
+    return (lowest + highest) / 2
+
+
 def _code_column(values: np.ndarray, column: Column) -> np.ndarray:
-    """Codes a column for its relations: a categorical one by a 0/1 column for each level that
-    occurs, any other one by its centered ranks (tied values share their average rank).
+    """Codes a column for its relations. We one-hot encode a categorical column (by the levels that
+    occur), and replace any other one by its centered ranks.
     """
     if column.type == 'categorical':
         _, codes = np.unique(values, return_inverse=True)  # (n,)
         return np.eye(codes.max() + 1)[codes]  # (n, k)
-    ranks = np.mean(_rank(values), axis=0)  # (n,)
+    ranks = _rank_average(values)  # (n,)
     return (ranks - ranks.mean())[:, None]  # (n, 1)
 
 
@@ -347,40 +353,48 @@ def _relate_columns(
 
     relation = √(φ²/min(d_i, d_j)), with φ² = ρ², η² or χ²/n, and d_i the dimension of column i
     (k - 1 if it is categorical, 1 otherwise).
-
-    Between unrelated columns, φ² is still about d_i d_j/(n - 1) by chance. For the corrected
-    version, we subtract this from φ² and rescale the rest, so that η can still reach 1 (and V too,
-    if both columns have the same number of levels). This turns η into the root of Kelley's ε², and
-    V into the corrected V of Bergsma (2013). We don't correct |ρ|, as it has no number of levels.
     """
     coded = [_code_column(columns[name], column) for name, column in metadata.items()]
     sizes = np.array([values.shape[1] for values in coded])  # (x,)
-    starts = np.cumsum(sizes) - sizes  # (x,)
-    stacked = np.hstack(coded)  # (n, sum of sizes)
-    rows = len(stacked)
-
-    # first, get φ² of each pair, which is the sum over its block of squared products.
-    # we only scale the products at the end, so that a crossed design gets a φ² of exactly 0
-    sums = stacked.sum(axis=0)  # a level's count, and 0 for centered ranks
-    squares = (stacked**2).sum(axis=0)
-    products = stacked.T @ stacked - np.outer(sums, sums) / rows
-    shares = products**2 / np.outer(squares, squares)
-    phi_squared = np.add.reduceat(np.add.reduceat(shares, starts, axis=0), starts, axis=1)  # (x, x)
-    categorical = np.array([column.type == 'categorical' for column in metadata.values()])  # (x,)
-    dimensions = sizes - categorical  # (x,)
+    types = np.array([column.type for column in metadata.values()])  # (x,)
+    is_categorical = types == 'categorical'
+    dimensions = sizes - is_categorical  # (x,)
+    phi_squared = _measure_phi_squared(np.hstack(coded), sizes)  # (x, x)
     relations = np.sqrt(phi_squared / np.minimum.outer(dimensions, dimensions))
-
-    # then, correct it for chance
-    chance = np.outer(dimensions, dimensions) / (rows - 1)  # (x, x)
-    chance[np.ix_(~categorical, ~categorical)] = 0
-    shrunk = dimensions - dimensions**2 / (rows - 1)  # (x,)
-    both_categorical = np.logical_and.outer(categorical, categorical)  # (x, x)
-    most = np.where(both_categorical, np.minimum.outer(shrunk, shrunk), 1 - chance)
-    corrected = np.sqrt(np.clip((phi_squared - chance) / most, 0, None))
-
+    corrected = _correct_relations(phi_squared, dimensions, is_categorical, rows=len(coded[0]))
     np.fill_diagonal(relations, math.nan)
     np.fill_diagonal(corrected, math.nan)
     return relations, corrected
+
+
+def _measure_phi_squared(coded: np.ndarray, sizes: np.ndarray) -> np.ndarray:
+    """Returns φ² of each pair of columns, with `sizes` the number of coded columns of each."""
+    sums = coded.sum(axis=0)  # a level's count, and 0 for centered ranks
+    squares = (coded**2).sum(axis=0)
+    # we only scale the products at the end, so that a crossed design gets a φ² of exactly 0
+    products = coded.T @ coded - np.outer(sums, sums) / len(coded)
+    shares = products**2 / np.outer(squares, squares)
+    # sum over the block of each pair
+    starts = np.cumsum(sizes) - sizes  # (x,)
+    return np.add.reduceat(np.add.reduceat(shares, starts, axis=0), starts, axis=1)  # (x, x)
+
+
+def _correct_relations(
+    phi_squared: np.ndarray, dimensions: np.ndarray, is_categorical: np.ndarray, rows: int
+) -> np.ndarray:
+    """Returns the relations corrected for the number of levels.
+
+    Between unrelated columns, φ² is still about d_i d_j/(n - 1) by chance. We subtract this from φ²
+    and rescale the rest, so that η can still reach 1 (and V too, if both columns have the same
+    number of levels). This turns η into the root of Kelley's ε², and V into the corrected V of
+    Bergsma (2013). We don't correct |ρ|, as it has no number of levels.
+    """
+    chance = np.outer(dimensions, dimensions) / (rows - 1)  # (x, x)
+    chance[np.ix_(~is_categorical, ~is_categorical)] = 0
+    shrunk = dimensions - dimensions**2 / (rows - 1)  # (x,)
+    both_categorical = np.logical_and.outer(is_categorical, is_categorical)  # (x, x)
+    largest = np.where(both_categorical, np.minimum.outer(shrunk, shrunk), 1 - chance)
+    return np.sqrt(np.clip((phi_squared - chance) / largest, 0, None))
 
 
 def _aggregate_relations(
@@ -408,7 +422,7 @@ def _aggregate_relations(
 
 
 def _measure_not_monotone(numeric: list[np.ndarray], rho: np.ndarray) -> float:
-    """Returns how much dependence between the numeric covariates a rank correlation misses (e.g. a
+    """Returns how much non-monotone dependence there is between the numeric covariates (e.g. a
     U-shape). Chatterjee's ξ detects any dependence of one column on another, but ρ only detects a
     monotone one. Thus, for each pair, we take the larger ξ of its two directions and subtract ρ²
     (floored at 0). The axis is the P90 over the pairs. It is near 0 if all dependence is monotone.
@@ -439,7 +453,7 @@ def _measure_xi(values: np.ndarray) -> np.ndarray:
     below = np.empty((rows, x), dtype=np.int64)
     above = np.empty((rows, x), dtype=np.int64)
     for j in range(x):
-        lowest, below[:, j] = _rank(values[:, j])
+        lowest, below[:, j] = _rank_ties(values[:, j])
         above[:, j] = rows - lowest + 1
     spread = 2 * np.sum(above.astype(np.float64) * (rows - above), axis=0)  # (x,)
     # then, sort the rows by each column and sum up the steps in r
@@ -457,9 +471,9 @@ def _measure_xi(values: np.ndarray) -> np.ndarray:
 
 
 def _measure_condition_index(covariates: Covariates) -> float:
-    """Returns how close the covariates are to collinear. It is 1 if they are all uncorrelated (or
-    if there is only one), and grows the better the others predict one of them linearly. If they
-    predict it exactly (e.g. because there are more columns than rows), it is infinite.
+    """Returns how collinear the covariates are. It is 1 if they are all uncorrelated (or if there
+    is only one), and grows the better the others predict one of them linearly. It is infinite if
+    they are perfectly collinear (e.g. because there are more columns than rows).
 
     The condition index is the largest over the smallest singular value of the design. We replace
     the columns of each covariate by an orthonormal basis, so that neither its scale nor its
@@ -493,15 +507,15 @@ def _measure_leverage(numeric: list[np.ndarray]) -> float:
     # with a single column, there is nothing to measure jointly
     if len(numeric) < 2:
         return math.nan
-    # replace each column by its normal scores
-    ranks = np.stack([np.mean(_rank(values), axis=0) for values in numeric], axis=1)  # (n, x)
+    # first, replace each column by its normal scores
+    ranks = np.stack([_rank_average(values) for values in numeric], axis=1)  # (n, x)
     scores = _score_normal(ranks)  # (n, x)
     centered = scores - scores.mean(axis=0)  # (n, x)
     basis, _, _ = np.linalg.svd(centered, full_matrices=False)  # (n, x)
-    # drop redundant directions (e.g. a monotone function of another column has the same scores)
+    # then, drop redundant directions (e.g. a monotone function of a column has the same scores)
     rank = np.linalg.matrix_rank(centered)
     basis = basis[:, :rank]  # (n, r)
-    # get the squared Mahalanobis distance of each row
+    # finally, get the squared Mahalanobis distance of each row
     distances = len(scores) * np.sum(basis**2, axis=1)  # (n,)
     return float(np.mean(distances**2) / (rank * (rank + 2)))
 
