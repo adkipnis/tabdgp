@@ -120,9 +120,9 @@ def _resample_means(
     per_table: np.ndarray, sources: np.ndarray, rng: np.random.Generator
 ) -> np.ndarray:
     """Returns the mean over the tables in each bootstrap sample, per axis (NaN if none of its
-    tables is measured there). We resample whole sources, as their tables resemble each other.
+    tables is measured there). We resample whole sources, because their tables resemble each other.
     """
-    # first, sum over the tables of each source
+    # sum over the tables of each source
     names, source_of = np.unique(sources, return_inverse=True)
     measured = ~np.isnan(per_table)  # (t, p)
     totals = np.zeros((len(names), per_table.shape[1]))  # (sources, p)
@@ -130,7 +130,7 @@ def _resample_means(
     np.add.at(totals, source_of, np.where(measured, per_table, 0.0))
     np.add.at(tables, source_of, measured)
 
-    # then, draw as many sources as there are, with replacement
+    # draw (with replacement) as many sources as there are
     even = np.full(len(names), 1 / len(names))
     times = rng.multinomial(len(names), even, size=RESAMPLINGS)  # (resamplings, sources)
 
@@ -179,9 +179,8 @@ def measure_dispersion(ranks: np.ndarray) -> Measure:
     from 50 to 99). The mean is negative if the draws are too narrow, and positive if they are too
     wide. It never fails for being too high, as they may be wider on purpose.
     """
-    # the coverage error is the mean of its value on each table alone
-    per_table = correctness.coverage_error(ranks.reshape(1, -1))
-    return Measure(per_table=per_table.reshape(ranks.shape))
+    per_table = correctness.coverage_error(ranks.reshape(1, -1)).reshape(ranks.shape)
+    return Measure(per_table=per_table)
 
 
 def measure_pit_distance(ranks: np.ndarray) -> np.ndarray:
