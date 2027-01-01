@@ -1,7 +1,8 @@
-"""realism.py defines how we quantify the realism of our simulator, given a reference set of real tables.
+"""realism.py defines how we quantify the realism of our simulator, given a reference set of real
+tables.
 
-We summarize each table by a vector of summary statistics (see `summary.py`) and call each statistic an
-axis. An axis that is undefined on a specific table is NaN. We compare these vectors in two ways.
+We summarize each table by a vector of summary statistics (see `summary.py`) and call each statistic
+an axis. An axis that is undefined on a specific table is NaN. We compare these vectors in two ways.
 
 Paired draws: for each real table, we draw several tables at its schema (i.e. with the same size,
 column types and levels) and compare the real table with its own draws. Four measures tell us
@@ -13,10 +14,11 @@ whether the draws are off:
 The bias and the dispersion read each axis separately, the diversity and the fidelity read all axes
 at once. Each measure is 0 if the draws are as good as the real table itself.
 
-Two samples: we compare two samples of tables as a whole, without a pairing. We measure how well a
-classifier tells them apart (the classifier two-sample test, C2ST), how far they lie apart on each
-axis, and how much of one sample lies within the range of the other.
-
+Two samples: the four measures need draws that are paired with a real table. Some comparisons have
+no such pairs (e.g. two sets of real tables, or the column types that our simulator draws by
+default). There, we measure how well a classifier tells the two samples apart on all axes at once
+(the classifier two-sample test, C2ST), how far they lie apart on each axis, and how much of one
+sample lies within the range of the other.
 
 contents:
 ---------
@@ -264,6 +266,7 @@ def measure_diversity(
 
     shares = np.empty(t)
     for table in range(t):
+        # we leave out real tables of the same source, as they resemble each other
         others = real[sources != sources[table]]  # (others, p)
         together = np.concatenate([real[[table]], draws[table]])  # (1 + s, p)
         apart = _measure_table_distances(together, draws[table], reference=others)  # (1 + s, s)
@@ -298,6 +301,7 @@ def measure_fidelity(
     shares = np.empty(t)
     # one real table at a time, as all distances at once would not fit in memory
     for table in range(t):
+        # we leave out real tables of the same source, as they resemble each other
         others = real[sources != sources[table]]  # (others, p)
         together = np.concatenate([real[[table]], draws[table]])  # (1 + s, p)
         apart = _measure_table_distances(together, others, reference=others)  # (1 + s, others)
