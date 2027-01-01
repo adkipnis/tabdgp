@@ -38,7 +38,7 @@ The containment test returns the share of one sample inside the other's band.
    - each source keeps or changes its side as a whole, with probability 1/2, and the test is rerun, 200 times by default.
    - both samples need about as many sources, since each side of the null gets about half of them. Each side holds at least 5, one per fold.
    - the p-value counts the statistic as part of its null, (k + 1)/(B + 1) with k of the B permuted statistics at or above it, so it is never 0 (see Phipson and Smyth, 2010).
-   - the module sets no bar (the threshold a check must pass); the caller does.
+   - the module sets no bar (the threshold a check must pass), and the realism checks only report the test (ADR 0009).
 7. `containment` returns the share of one sample's rows inside the other sample's band, per axis and on every axis:
    - the band spans the 1st to 99th percentile by default.
    - its ends are observed values, so ranks and values agree on which rows are inside.
