@@ -286,7 +286,7 @@ UNREADABLE = [
     pytest.param(
         'x_int',
         [1_700_000_000 + second for second in range(8)],
-        'x_int takes one value only as float32.*rescale',
+        'x_int takes one value only as float32.*subtract its minimum',
         id='integers that differ beyond the digits of float32',
     ),
 ]

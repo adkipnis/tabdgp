@@ -295,7 +295,8 @@ class Covariates:
             # float32 can make close large numbers equal (e.g. timestamps in seconds)
             if np.unique(stored).size < 2:
                 raise ValueError(
-                    f'the column {values.name} takes one value only as float32: rescale or drop it'
+                    f'the column {values.name} takes one value only as float32: '
+                    'subtract its minimum or drop it'
                 )
             return stored
         counts = values.to_numpy(dtype=column.dtype)  # (n,)
