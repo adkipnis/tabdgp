@@ -68,10 +68,11 @@ MARGINAL_FIELDS = {
     'poisson': ['poisson_log_rate'],
 }  # based on scamd's marginals
 Marginal = Literal[tuple(MARGINAL_FIELDS)]  # for pydantic  # pyrefly: ignore[invalid-literal]
+MarginalType = Literal['continuous', 'count']  # the types with a marginal family
 OutcomeSource = Literal['none', 'scm']
 Dependence = Literal['none', 'scm']
 Levels = Annotated[int, Field(ge=3)]  # k, or a cap on it (a column with 2 levels is binary)
-PlainType = Literal['continuous', 'count', 'binary']  # the types stated without a k
+PlainType = Literal[MarginalType, 'binary']  # the types stated without a k
 LeveledType = Literal['categorical', 'ordered']  # the types stated with their k
 StatedColumn = PlainType | tuple[LeveledType, Levels]  # e.g. 'binary' or ('categorical', 4)
 

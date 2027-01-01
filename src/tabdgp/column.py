@@ -25,9 +25,16 @@ import numpy as np
 from pydantic import ConfigDict, Field
 from pydantic.dataclasses import dataclass as pydantic_dataclass
 
-from tabdgp.scm import MARGINAL_FIELDS, LeveledType, Marginal, PlainType, Scm, StatedColumn
+from tabdgp.scm import (
+    MARGINAL_FIELDS,
+    LeveledType,
+    Marginal,
+    MarginalType,
+    PlainType,
+    Scm,
+    StatedColumn,
+)
 
-MarginalType = Literal['continuous', 'count']
 ColumnType = Literal[PlainType, LeveledType]
 Role = Literal['covariate', 'grouping_factor', 'outcome']
 
