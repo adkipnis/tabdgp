@@ -324,12 +324,6 @@ CONTRADICTED = [
         id='a nesting in no factor of the table',
     ),
     pytest.param('x_int', None, 'x_int', id='a column without metadata'),
-    pytest.param(
-        'x_float',
-        Column('count'),
-        'x_float.*read it as continuous',
-        id='a count of negative fractions',
-    ),
     pytest.param('x_string', Column('continuous'), 'x_string', id='a continuous column of strings'),
 ]
 
@@ -349,6 +343,42 @@ def test_from_pandas_refuses_a_declared_metadata_the_values_contradict_naming_th
         metadata[name] = column
     with pytest.raises(ValueError, match=match):
         Covariates.from_pandas(TABLE, metadata=metadata)
+
+
+DECLARED = [
+    pytest.param('x_int', Column('count'), np.int64, id='integers as a count'),
+    pytest.param('x_sex', Column('continuous'), np.float32, id='two values as continuous'),
+]
+
+
+@pytest.mark.parametrize(('name', 'column', 'dtype'), DECLARED)
+def test_from_pandas_reads_a_column_of_numbers_as_its_declared_type(
+    name: str, column: Column, dtype: type[np.generic]
+) -> None:
+    """A declaration overrules what we would infer (integers are continuous, two values binary),
+    and the column keeps its values instead of turning into codes.
+    """
+    metadata = Covariates.from_pandas(TABLE, ['class']).metadata | {name: column}
+    covariates = Covariates.from_pandas(TABLE, metadata=metadata)
+    assert covariates.metadata[name] == column
+    assert covariates.columns[name].dtype == dtype
+    assert covariates.columns[name].tolist() == TABLE[name].tolist()
+
+
+NO_COUNTS = [
+    pytest.param([0, -1, 5, 1, 0, 3, 4, 2], id='a negative integer'),
+    pytest.param([0.0, 0.5, 5.0, 1.0, 0.0, 3.0, 4.0, 2.0], id='a fraction'),
+]
+
+
+@pytest.mark.parametrize('values', NO_COUNTS)
+def test_from_pandas_refuses_a_declared_count_with_a_negative_value_or_a_fraction(
+    values: list[float],
+) -> None:
+    """A negative integer may be a code for a missing value, so the refusal says what to do."""
+    metadata = Covariates.from_pandas(TABLE, ['class']).metadata | {'x_int': Column('count')}
+    with pytest.raises(ValueError, match='x_int.*read it as continuous'):
+        Covariates.from_pandas(TABLE.assign(x_int=values), metadata=metadata)
 
 
 def test_from_pandas_takes_the_factors_or_the_metadata_not_both() -> None:
