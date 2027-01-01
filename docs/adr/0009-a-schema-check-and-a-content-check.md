@@ -71,7 +71,7 @@ The flat preset is certified first, then the grouped one.
    | `fidelity` | below -0.10 | far from the real ones | draws 1.25 to 1.5 times as wide (#114) |
 
    - A perfect generator scores about 0 on every measure, as a real table and its draws are then exchangeable.
-   - A high `dispersion` never fails, as we widen the defaults on purpose. But if the draws are far too wide, they no longer resemble the real tables, which the `fidelity` has to detect.
+   - A high `dispersion` never fails, as a generator may be wider than the real tables on purpose. But if it is far too wide, its draws no longer resemble the real tables, which the `fidelity` has to detect.
    - A high `fidelity` never fails either, but we never maximize it. Draws that are too narrow or crowded can raise it, which the `dispersion` and the `diversity` have to detect.
 4. We bootstrap over the sources of the real tables to quantify the uncertainty of each measure (2026-12-31):
    - A measure only fails if its whole 95 % bootstrap interval lies beyond the limit.
@@ -86,7 +86,7 @@ The flat preset is certified first, then the grouped one.
    - an axis that fails is a named gap with its cause, which the test lists by name. The schema check has named gaps too.
    - the list is built once, from the first run on the chosen axes, and may only shrink. A named gap leaves it once the axis passes.
    - if the `diversity` or the `fidelity` does not pass, the work stops until the cause is known. The measure is then a named gap too.
-   - no axis, tolerance, seed or default changes in response to a score.
+   - no axis, tolerance or seed changes in response to a score. A default may change to close a named gap, with an issue first.
 7. The two-sample test (C2ST) and the distances are reported, beside the same statistics between two halves of the real tables. The `fidelity` is also reported at 5 and 10 neighbors, to show whether a verdict depends on the choice of 3 (2026-12-29).
 8. The real tables are split by their source into a part the hyperprior is fitted on and a part that certifies it. The split has a fixed seed.
 9. A gate, a seed, the split and the list of named gaps change like a default, with an issue first.
@@ -192,7 +192,7 @@ The flat preset is certified first, then the grouped one.
     - Fewer neighbors make the `fidelity` less reliable between two halves of the sources. 3 neighbors gained enough on 5 to make up for it, but 2 gained little on 3 (in a prototype).
     - The mean of the neighbors' distances reacted at least as much as their median or their largest (#97).
 11. **The `fidelity`'s tolerance:**
-    - The defaults are matched to real tables and then widened, so they are wider than the real tables on purpose. A tolerance at the noise below 0 would reject them.
+    - The defaults are to be matched to real tables and then widened, so they will be wider than the real tables on purpose. A tolerance at the noise below 0 would reject them.
     - On the real tables of the fitting part, draws twice as wide scored -0.11 (#111). In a prototype, draws three times as wide scored -0.16 and draws of which half were junk -0.17. That twice as wide is the most we accept is a judgment.
     - These draws were shared by all real tables. On draws paired by schema, the same faults score lower (#114): draws twice as wide -0.27, 1.5 times as wide -0.15 and 1.25 times as wide -0.07. The limit is therefore stricter than this judgment, which #115 revisits.
     - Draws 20 times as wide still scored -0.25 in the prototype, so a tolerance of 0.25 would reject almost nothing.
