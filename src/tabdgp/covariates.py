@@ -4,15 +4,12 @@ The covariates are the observed columns, the grouping, and their metadata.
 If available, the SCM's z-scored outcome node values are also included.
 Alternatively, this module can also take a ready external tabular dataset.
 
-pipeline:
+contents:
 ---------
-1. _check_values            checks that no column has a missing value or is constant
-2. _validate_metadata       reads the metadata that a caller declares
-   _infer_metadata          infers the metadata from the values and the dtypes instead
-3. _read_grouping           codes the grouping factors and checks their levels and their nesting
-4. _read_values             reads each covariate in the dtype of its type
-5. Covariates.from_pandas   returns the covariates
-6. Covariates.to_design     codes them as the design matrix (the intercept first)
+check_same_length   checks that all arrays have one length
+check_names         checks that each column has its metadata
+Design              holds the design matrix (the intercept first)
+Covariates          holds the covariates of a draw or a table, and codes them as the design matrix
 """
 
 from __future__ import annotations

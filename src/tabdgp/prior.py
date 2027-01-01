@@ -30,17 +30,13 @@ Optionally, the linear predictor can be misspecified in a controlled way:
 We add the structural causal model's (SCM) value for y
 (standardized and scaled by λ > 0 times the sd of eta).
 
-pipeline:
+contents:
 ---------
-1. Glm, Glmm                    validates every field
-2. Glm.resolve_dataset          draws a point for each field that the whole dataset shares
-3. _draw_split                  splits τ² among the blocks
-4. _draw_beta_prior             draws the family, the locations and the scales of β
-5. _draw_sigma_alpha_prior      draws the family of σ_α and the scales of each factor (GLMM)
-6. _draw_corr_alpha_prior       draws the LKJ shape of each factor (GLMM)
-7. Glm.draw_prior               returns the prior, with the family and the scale of σ_ε
-8. Prior._draw_random_effects   draws σ_α, Ω and α of each factor
-9. Prior.draw_parameters        returns them with β and σ_ε
+Block        describes the fixed effects or the random effects of one factor to the prior
+Parameters   holds the parameters that a fitter estimates
+Prior        holds the stated priors, and draws the parameters from them
+Glm          holds the hyperprior of a GLM, and draws the prior from it
+Glmm         does the same for a GLMM, with the random effects of each factor
 """
 
 from __future__ import annotations

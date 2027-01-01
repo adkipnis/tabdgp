@@ -4,10 +4,15 @@ A field's kind (integer, real, shares over named categories) declares which poin
 and distributions it takes.
 Bounds are checked on a point or a distribution's support.
 
-pipeline:
+contents:
 ---------
-1. Hyperprior      validates every field, and puts shares in the order of their default
-2. resolve_field   draws a point for one field (within the bounds it is given)
+Uniform, LogUniform         draw a real number between two ends
+UniformInt, LogUniformInt   draw an integer between two ends
+Beta                        draws a share
+Shares                      holds a share per category, and chooses a category by them
+Dirichlet                   draws such shares
+within                      checks a field against its bounds
+Hyperprior                  validates every field, and draws a point for it
 """
 
 from __future__ import annotations

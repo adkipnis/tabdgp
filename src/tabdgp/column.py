@@ -3,17 +3,13 @@
 A column's values are sampled from its marginal distribution; only the dependency
 structure between columns carries over from the SCM by rank-matching (like in Copulas).
 
-pipeline:
+contents:
 ---------
-1. _nest_factors      draws how many factors each grouping factor nests in
-2. _sample_sizes      draws the sizes of the groups of a factor
-3. assign             assigns each row to one group per factor
-4. _draw_type         draws the type of a column and its k (unless a study states them)
-5. _resolve_column    draws the marginal family of a column, or how unequal its levels are
-6. plan               returns x0, x1, ... as stated or drawn until the budget is met, then y
-7. _sample_marginal   samples the values of a continuous column or a count
-   _sample_codes      samples the codes of a column with levels
-8. rank_match         puts these values in the order of the node (tied node values share one)
+Column       holds the metadata of one column, and checks it
+Grouping     holds the grouping factors, and broadcasts values from one unit to another
+assign       draws the grouping factors, with each row assigned to one group per factor
+plan         returns x0, x1, ... as stated or drawn until the budget is met, then y
+rank_match   samples the values of a column, and puts them in the order of its node
 """
 
 from __future__ import annotations

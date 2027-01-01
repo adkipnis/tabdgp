@@ -21,14 +21,6 @@ A draw from the hyperprior resolves each field to a point. We resolve most field
 and the others once per column, node or grouping factor (e.g. the noise scale of each node). Some
 counts are limited by another field (e.g. the number of design columns by the number of rows), so we
 only draw them from the values within that limit.
-
-pipeline:
----------
-1. grouped, flat     applies the overrides to the defaults of a preset
-2. Scm               validates every field
-3. resolve_dataset   draws a point for each field that the whole dataset shares
-4. resolve_groups    sets the number of groups of each grouping factor
-5. resolve_field     draws a point for a field of one column, node or factor
 """
 
 from __future__ import annotations
