@@ -557,6 +557,12 @@ def test_the_diversity_refuses_fewer_other_draws_than_neighbors() -> None:
         measure_diversity(real, draws, np.array([0, 1]), neighbors=3)
 
 
+def test_the_diversity_refuses_real_tables_of_one_source() -> None:
+    """No real table would be left to rank among, so all distances would be 0 and the draws perfect."""
+    with pytest.raises(ValueError, match='share one source'):
+        measure_diversity(np.zeros((2, 1)), np.ones((2, 5, 1)), np.array([0, 0]))
+
+
 def test_an_axis_that_fails_on_the_bias_is_left_out_of_the_dispersion_and_the_diversity() -> None:
     """A shift of 3 SD on the first of three normal axes also looks too narrow and crowded.
     The verdicts blame the bias alone, and the fidelity still reads every axis.
