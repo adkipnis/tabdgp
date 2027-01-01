@@ -17,7 +17,7 @@ from tabdgp.dataset import Dataset, draw_dataset
 from tabdgp.outcome import Outcome
 from tabdgp.scm import Scm
 from tabdgp.summary import AXES, measure
-from tests.fixtures.build import flat_covariates_of, outcome_of
+from tests.fixtures.build import covariates_of, flat_covariates_of, outcome_of
 
 CONTINUOUS = Column(type='continuous')
 COUNT = Column(type='count')
@@ -187,14 +187,6 @@ RELATIONS = [
         {'categorical_relation_max': 0.625**0.5},
         id="two categorical columns relate by Cramér's V, χ² 5 at n 4 and k 3",
     ),
-    pytest.param(
-        {
-            'x0': (Column('categorical', 3), [0] * 5 + [1] * 5 + [2] * 5),
-            'x1': (Column('categorical', 5), [0, 1, 2, 3, 4] * 3),
-        },
-        {'categorical_relation_max': 0.0},
-        id="two crossed categorical columns relate at 0, a designed experiment's χ² of −1e-16",
-    ),
 ]
 
 
@@ -210,6 +202,7 @@ def test_a_column_enters_by_its_largest_relation_with_another_column(
 def test_the_columns_of_a_crossed_design_relate_at_exactly_0(replicates: int) -> None:
     """A designed experiment crosses its columns evenly.
     Rounding noise in place of 0 would rank such tables by chance.
+    The correction for chance takes φ² below 0 here, so this also pins its floor.
     """
     cells = np.array(list(np.ndindex(3, 7, 2, 4)) * replicates)  # (n, 4)
     types = [CATEGORICAL, Column(type='categorical', levels=7), BINARY, COUNT]
@@ -236,13 +229,16 @@ CORRECTED_RELATIONS = [
         id='|ρ| of x0 and x1, ε² 6/7 of either over x2 and 4/7 over x3, V² 1/6 of x2 and x3',
     ),
     pytest.param(
-        {'x0': (CONTINUOUS, SIX_RANKS), 'x1': (CATEGORICAL, [0, 1, 2, 2, 1, 0])},
         {
-            'corrected_pair_relation_median': 0.0,
-            'corrected_relation_median': 0.0,
-            'corrected_relation_p90': 0.0,
+            'x0': (Column(type='categorical', levels=6), [0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5]),
+            'x1': (CATEGORICAL, [0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2]),
         },
-        id='ε² floored at 0 where the levels share their ranks evenly',
+        {
+            'corrected_pair_relation_median': (2 / 3) ** 0.5,
+            'corrected_relation_median': (2 / 3) ** 0.5,
+            'corrected_relation_p90': (2 / 3) ** 0.5,
+        },
+        id='V² 2/3 of 6 levels that determine 3: (2 − 10/11) / (2 − 4/11), 1 only at equal levels',
     ),
 ]
 
@@ -261,17 +257,26 @@ def test_the_covariates_of_every_type_enter_by_their_relations_corrected_for_cha
 
 
 def test_numeric_covariates_enter_by_the_dependence_that_a_rank_correlation_misses() -> None:
-    """Sorted by x0, the squares' counts at or below run 7, 5, 3, 1, 3, 5, 7 and at or above
-    2, 4, 6, 7, 6, 4, 2, so Chatterjee's ξ(x0 → x0²) = 1 − 7 · 12 / (2 · 56) = 1/4 at ρ = 0.
-    ξ(x0² → x0) stays below whichever way the shuffle breaks the squares' ties.
+    """Sorted by x0, x1's counts at or below run 7, 5, 3, 3, 3, 5, 7 and at or above
+    2, 4, 7, 7, 7, 4, 2, so Chatterjee's ξ(x0 → x1) = 1 − 7 · 8 / (2 · 44) = 4/11 at ρ = 0.
+    ξ(x1 → x0) stays below whichever way the shuffle breaks x1's ties.
     """
     covariates = flat_covariates_of(
         {
             'x0': (CONTINUOUS, [-3.0, -2.0, -1.0, 0.0, 1.0, 2.0, 3.0]),
-            'x1': (CONTINUOUS, [9.0, 4.0, 1.0, 0.0, 1.0, 4.0, 9.0]),
+            'x1': (CONTINUOUS, [4.0, 1.0, 0.0, 0.0, 0.0, 1.0, 4.0]),
         }
     )
-    assert _measured(covariates, None)['not_monotone_p90'] == pytest.approx(0.25)
+    assert _measured(covariates, None)['not_monotone_p90'] == pytest.approx(4 / 11)
+
+
+def test_a_sorted_table_shows_no_dependence_where_there_is_none() -> None:
+    """A crossed design often comes sorted. Its ties in x0 then follow x1,
+    so ξ(x0 → x1) would be near 1 without the shuffle.
+    """
+    cells = np.array(list(np.ndindex(2, 100)))  # (n, 2)
+    covariates = flat_covariates_of({'x0': (COUNT, cells[:, 0]), 'x1': (COUNT, cells[:, 1])})
+    assert _measured(covariates, None)['not_monotone_p90'] < 0.1
 
 
 # two unit blocks at canonical correlation r have the singular values √(1 ± r),
@@ -332,6 +337,17 @@ def test_the_leverage_is_blind_to_each_columns_marginal() -> None:
     assert _measured(transformed, None)['leverage'] == _measured(plain, None)['leverage']
 
 
+def test_a_monotone_function_of_a_column_leaves_the_leverage_as_it_is() -> None:
+    """It has the same normal scores, so it adds no direction in which a row could lie far out."""
+    columns = {
+        'x0': (CONTINUOUS, [0.3, 1.2, -0.5, 2.0, 0.9, -1.4]),
+        'x1': (CONTINUOUS, [1.0, 0.0, 2.0, 5.0, 3.0, 4.0]),
+    }
+    redundant = columns | {'x2': (CONTINUOUS, [1.0, 0.0, 8.0, 125.0, 27.0, 64.0])}
+    expected = _measured(flat_covariates_of(columns), None)['leverage']
+    assert _measured(flat_covariates_of(redundant), None)['leverage'] == pytest.approx(expected)
+
+
 def test_y_enters_by_its_signed_skewness_its_ties_and_its_largest_relation() -> None:
     """y's ranks relate to x0's by |ρ| √0.95 and to x1's by 0.67, so y's relation is √0.95.
     x0 and x1 relate by 0.6 alone, since a covariate's relations leave y out.
@@ -351,7 +367,13 @@ def test_y_enters_by_its_signed_skewness_its_ties_and_its_largest_relation() -> 
     }
     measured = _measured(covariates, outcome_of(CONTINUOUS, [7.0, 7.0, 6.0, 5.0, 0.0]))
     assert {axis: measured[axis] for axis in expected} == pytest.approx(expected)
-    assert np.isnan(measured['y_count_dispersion'])
+
+
+def test_ys_relation_with_a_categorical_covariate_is_not_corrected_for_its_levels() -> None:
+    """η² is 4.5 of 5 between the levels, and ε² would be 0.7."""
+    covariates = flat_covariates_of({'x0': (CATEGORICAL, [0, 0, 1, 2])})
+    measured = _measured(covariates, outcome_of(CONTINUOUS, [1.0, 2.0, 3.0, 4.0]))
+    assert measured['y_relation'] == pytest.approx(0.9**0.5)
 
 
 Y_SHAPES = [
@@ -457,6 +479,12 @@ def test_a_column_without_a_statistic_leaves_it_to_the_others() -> None:
     assert _measured(covariates, None)['continuous_kelly_skewness_median'] == 0.25
 
 
+def test_the_grouping_factors_stay_out_of_the_vector() -> None:
+    flat = covariates_of([], ['x0', 'x1'], rows=6)
+    grouped = covariates_of([[0, 0, 0, 1, 1, 1], [0, 1, 2, 0, 1, 2]], ['x0', 'x1'])
+    np.testing.assert_array_equal(measure(grouped, None), measure(flat, None))
+
+
 def _permute(dataset: Dataset, rng: np.random.Generator) -> tuple[Covariates, Outcome]:
     """The dataset's covariates and y with the rows shuffled, the columns in reverse order,
     and each binary or categorical column's labels permuted.
@@ -553,21 +581,26 @@ def _draw_tables() -> list[Dataset]:
     return tables
 
 
+def test_every_axis_is_shown_by_a_table_with_every_type() -> None:
+    """An axis that we measure under another name than in AXES would be NaN on every table."""
+    shown = np.zeros(len(AXES), dtype=bool)
+    for index, outcome in enumerate(STATED_OUTCOMES):
+        table = draw_dataset(0, index, Scm.flat(columns=STATED_COLUMNS, outcome_column=outcome))
+        shown |= ~np.isnan(measure(table.covariates, table.outcome))
+    assert [axis for axis, is_shown in zip(AXES, shown) if not is_shown] == []
+
+
 @pytest.mark.slow
 def test_the_vector_is_the_one_the_axes_were_chosen_by() -> None:
     """The study chose the axes by candidates.py's own code, so the summary's has to agree
     (up to rounding, as the summary calculates all relations by one formula).
     """
-    shown = np.zeros(len(AXES), dtype=bool)
     for table in _draw_tables():
         measured = _measured(table.covariates, table.outcome)
-        shown |= ~np.isnan(list(measured.values()))
         vector = candidates.measure(table.covariates, table.outcome)
         study = dict(zip(candidates.AXES, vector.tolist()))
         chosen = {axis: study[axis] for axis in AXES}
         assert measured == pytest.approx(chosen, rel=1e-9, abs=1e-12, nan_ok=True)
-    # an axis that no table shows would go unchecked
-    assert shown.all()
 
 
 def test_a_table_of_15000_rows_and_19_design_columns_is_measured_in_under_a_second() -> None:
