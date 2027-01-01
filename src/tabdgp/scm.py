@@ -27,7 +27,6 @@ the (optional) overrides
 -> a point for each field drawn once per dataset         resolve_dataset
    (a column, node or factor resolves its own fields later, by resolve_field)
 -> a factor's groups (point or a draw)                   resolve_groups
--> a stated column's type and k                          read_stated
 """
 
 from __future__ import annotations
@@ -73,15 +72,6 @@ Levels = Annotated[int, Field(ge=3)]  # k, or a cap on it (a column with 2 level
 PlainType = Literal['continuous', 'count', 'binary']  # the types stated without a k
 LeveledType = Literal['categorical', 'ordered']  # the types stated with their k
 StatedColumn = PlainType | tuple[LeveledType, Levels]  # e.g. 'binary' or ('categorical', 4)
-
-
-def read_stated(stated: StatedColumn) -> tuple[PlainType | LeveledType, int | None]:
-    """Returns the type of a stated column and its number of levels k (None if it has none)."""
-    if isinstance(stated, tuple):
-        return stated
-    if stated == 'binary':
-        return stated, 2
-    return stated, None
 
 
 # =====================================================================================

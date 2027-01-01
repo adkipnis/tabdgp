@@ -8,7 +8,7 @@ pipeline:
 resolved sizes, shares and budget
 -> per factor (top down), how many factors it nests in           _nest_factors
 -> per factor (bottom up), its m groups, their sizes and codes   _sample_sizes, assign
--> per column, its type and k, stated or drawn by its shares     read_stated, _draw_levels
+-> per column, its type and k, stated or drawn by its shares     plan, _draw_levels
 -> per column, its marginal family or level concentration        _resolve_column
 -> x0, x1, ... as stated or until the budget is met, then y      plan
 -> per column, a sorted sample, one per distinct node value      _sample_marginal, _sample_codes
@@ -24,7 +24,7 @@ import numpy as np
 from pydantic import ConfigDict, Field
 from pydantic.dataclasses import dataclass as pydantic_dataclass
 
-from tabdgp.scm import MARGINAL_FIELDS, LeveledType, Marginal, PlainType, Scm, read_stated
+from tabdgp.scm import MARGINAL_FIELDS, LeveledType, Marginal, PlainType, Scm, StatedColumn
 
 MarginalType = Literal['continuous', 'count']
 ColumnType = Literal[PlainType, LeveledType]
@@ -216,59 +216,50 @@ def plan(resolved: Scm, rng: np.random.Generator) -> dict[str, Column]:
         while remainder > 0:
             type = resolved.type_shares.choose(rng)
             # k − 1 may not overflow the budget
-            type, levels = _draw_levels(type, remainder + 1, resolved, rng)
-            column = _resolve_column(type, 'covariate', levels, resolved, rng)
+            drawn = _draw_levels(type, remainder + 1, resolved, rng)
+            column = _resolve_column(drawn, 'covariate', resolved, rng)
             columns[f'x{len(columns)}'] = column
             remainder -= column.design_columns
     else:
         for stated in resolved.columns:
-            type, levels = read_stated(stated)
-            columns[f'x{len(columns)}'] = _resolve_column(type, 'covariate', levels, resolved, rng)
+            columns[f'x{len(columns)}'] = _resolve_column(stated, 'covariate', resolved, rng)
     if resolved.outcome_source == 'scm':
-        if resolved.outcome_column is None:
+        outcome = resolved.outcome_column
+        if outcome is None:
             type = resolved.outcome_type_shares.choose(rng)
-            type, levels = _draw_levels(type, resolved.outcome_max_levels, resolved, rng)
-        else:
-            type, levels = read_stated(resolved.outcome_column)
-        columns['y'] = _resolve_column(type, 'outcome', levels, resolved, rng)
+            outcome = _draw_levels(type, resolved.outcome_max_levels, resolved, rng)
+        columns['y'] = _resolve_column(outcome, 'outcome', resolved, rng)
     return columns
 
 
 def _draw_levels(
     type: ColumnType, most_levels: int, resolved: Scm, rng: np.random.Generator
-) -> tuple[ColumnType, int | None]:
-    """A drawn column's k, if its type has levels, under the caps (a k of 2 is binary)."""
-    if type in get_args(MarginalType):
-        return type, None
-    levels = 2
-    if type != 'binary':
-        extra = rng.geometric(resolved.levels_p)  # 1, 2, ...
-        levels += int(extra)
+) -> StatedColumn:
+    """Draws k if the type needs one, and returns both in the form in which a study states them."""
+    if type in get_args(PlainType):
+        return type
+    extra = rng.geometric(resolved.levels_p)  # 1, 2, ...
+    levels = 2 + int(extra)
     if resolved.max_levels is not None:
         levels = min(levels, resolved.max_levels)
     levels = min(levels, most_levels)
-    if levels == 2:
-        type = 'binary'
-    return type, levels
+    return 'binary' if levels == 2 else (type, levels)
 
 
 def _resolve_column(
-    type: ColumnType,
-    role: Role,
-    levels: int | None,
-    resolved: Scm,
-    rng: np.random.Generator,
+    stated: StatedColumn, role: Role, resolved: Scm, rng: np.random.Generator
 ) -> Column:
     """One column's marginal family or level concentration (and its own parameters)."""
-    if type in get_args(MarginalType):
-        if type == 'continuous':
+    if stated in get_args(MarginalType):
+        if stated == 'continuous':
             family = resolved.marginal_shares.choose(rng)
         else:
             family = 'poisson'  # a count's only family, so it is not among marginal_shares'
         parameters = {
             field: resolved.resolve_field(field, rng) for field in MARGINAL_FIELDS[family]
         }
-        return Column(type=type, role=role, marginal=family, parameters=parameters)
+        return Column(type=stated, role=role, marginal=family, parameters=parameters)
+    type, levels = ('binary', 2) if stated == 'binary' else stated
     parameters = {'level_alpha': resolved.resolve_field('level_alpha', rng)}
     return Column(type=type, role=role, levels=levels, parameters=parameters)
 
