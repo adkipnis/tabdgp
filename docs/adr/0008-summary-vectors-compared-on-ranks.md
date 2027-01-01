@@ -5,13 +5,13 @@ date: 2026-10-24
 
 # 0008 - Summary vectors compared on ranks
 
-One module, `fidelity`, compares two samples of summary vectors (#58).
-The proofs (the tests that compare generated and real tables) use it, and so will the hyperprior's fit (matching the grouped preset's defaults to real grouped tables).
+One module, `realism`, compares two samples of summary vectors (#58).
+The realism checks (the tests that compare generated and real tables) use it, and so will the hyperprior's fit (matching a preset's defaults to real tables of its kind).
 It draws nothing, and the caller turns each dataset into its summary vector.
 Each axis (one summary statistic) is ranked over both samples.
 The two-sample test compares the samples on every axis at once, and a Wasserstein-1 distance on each axis alone.
-Each statistic is tested against a permutation null.
-The two-sample test and the permutation null come from BayesVet.
+The two-sample test never splits a source (the collection a real table was published in) and has a permutation null.
+The distances have no null.
 The containment test returns the share of one sample inside the other's band.
 
 ## Decisions
@@ -19,24 +19,26 @@ The containment test returns the share of one sample inside the other's band.
 1. A sample is a float array of shape (s, p), with s datasets and p summary statistics. A missing statistic is NaN.
 2. The module reads nothing from the registry (MixedBench's list of real grouped tables and their documented models):
    - the caller reads the registry's files, so `src/` imports nothing downstream.
-   - the pairing is the caller's, by an override.
+   - the caller pairs each real table with its draws, by an override (ADR 0009).
 3. Each axis is ranked over both samples:
    - tied values get their mean rank.
    - a rank r is scaled to (r − 1/2)/N, where N is the number of observed values.
    - a missing value gets −1, below every rank.
    - e.g. 2, 5, 5 and a missing value get 1/6, 2/3, 2/3 and −1.
-4. The classifier two-sample test (C2ST, `c2st`) is BayesVet's `agreement.c2st` with its random forest, scikit-learn's defaults with leaves of at least 5 draws. Its statistic is the AUC (the area under the receiver operating characteristic curve), averaged over 5 stratified folds (2026-12-09):
+4. The classifier two-sample test (C2ST, `c2st`) uses the random forest of BayesVet's `agreement.c2st`, scikit-learn's defaults with leaves of at least 5 draws. Its statistic is the AUC (the area under the receiver operating characteristic curve), averaged over 5 stratified folds (2026-12-31):
+   - each fold holds whole sources, so the forest is never tested on a source it was trained on (#114).
+   - the caller states the source of every table in both samples. A generated table drawn at a real table's schema has the source of that table.
    - the recipe follows `c2st` of sbi, the Python package for simulation-based inference (SBI), which scores the accuracy.
    - there is one recipe and no classifier argument.
    - the caller's generator seeds the forest and the folds.
-   - chance stays at 0.5 for any sample sizes, so the generated sample can be as large as the caller wants.
-   - the forest reads each axis's codes, a missing value at −1, since BayesVet refuses a missing value.
-   - BayesVet is an optional dependency (`tabdgp[fidelity]`), which `fidelity` imports.
-5. `distances` computes the Wasserstein-1 distance per axis between the two samples' ranks, which is the area between their empirical distribution functions.
-6. Each statistic is tested against BayesVet's permutation null, `nulls.permutation_null` (2026-12-09):
-   - the null shuffles the pooled rows between the two samples and reruns the test, 200 times by default.
+   - the forest reads each axis's codes, a missing value at −1.
+   - BayesVet and scikit-learn are optional dependencies (`tabdgp[realism]`), which `realism` imports.
+5. `distances` computes the Wasserstein-1 distance per axis between the two samples' ranks, which is the area between their empirical distribution functions. It has no null, since no check reads its p-value (2026-12-31, #114).
+6. The two-sample test has a permutation null (2026-12-31):
+   - each source keeps or changes its side as a whole, with probability 1/2, and the test is rerun, 200 times by default.
+   - both samples need about as many sources, since each side of the null gets about half of them. Each side holds at least 5, one per fold.
    - the p-value counts the statistic as part of its null, (k + 1)/(B + 1) with k of the B permuted statistics at or above it, so it is never 0 (see Phipson and Smyth, 2010).
-   - the module sets no bar (the threshold a proof must pass); the caller does.
+   - the module sets no bar (the threshold a check must pass), and the realism checks only report the test (ADR 0009).
 7. `containment` returns the share of one sample's rows inside the other sample's band, per axis and on every axis:
    - the band spans the 1st to 99th percentile by default.
    - its ends are observed values, so ranks and values agree on which rows are inside.
@@ -52,7 +54,8 @@ The containment test returns the share of one sample inside the other's band.
 | classifier's statistic | the AUC | the balanced accuracy |
 | global score | the C2ST | maximum mean discrepancy |
 | distance per axis | Wasserstein-1 | Kolmogorov-Smirnov |
-| null | permutations | a binomial around 0.5 |
+| null | permutations of whole sources | permutations of tables, a binomial around 0.5 |
+| folds | whole sources | tables |
 | containment | a percentile band per axis | a support metric |
 
 1. **Coding:**
@@ -71,16 +74,21 @@ The containment test returns the share of one sample inside the other's band.
    - Kolmogorov-Smirnov uses only the largest gap between the distribution functions, so it is noisier than Wasserstein-1, which integrates the whole gap.
 6. **Null:**
    - A binomial null around 0.5 (see Lopez-Paz and Oquab, 2017) is wrong for cross-validated accuracies, because the folds are correlated.
-   - A permutation null is exact for any classifier.
-7. **Containment:**
-   - A support metric (e.g. k-NN coverage, or precision, recall, density and coverage) needs a distance between summary vectors, which ranks do not provide.
-   - It is decided with the proofs' precision (ADR 0009).
+   - A permutation null fits any classifier, if it permutes what is exchangeable. The tables of one source resemble each other, so these are the sources and not the tables.
+   - With permuted tables, all of 60 random halves of the real tables by source got a p-value below 0.05, although they hold no difference (#114).
+7. **Folds:**
+   - Folds over tables let the forest recognize the sources. Its AUC on two samples without a difference then depends on how they share sources: 0.67 on halves of the real tables, but 0.41 on two draws per real table (#114).
+   - With folds over whole sources both score about 0.5. They cost some power, i.e. an AUC of about 0.86 instead of 0.92 on a planted difference.
+   - BayesVet compares posterior draws, which have no sources, so these folds and their null are written here.
+8. **Containment:**
+   - A support metric (e.g. k-NN coverage, or precision, recall, density and coverage) needs a distance between summary vectors and a known value for a perfect generator.
+   - `fidelity`, a measure of the realism checks, has both for paired draws (ADR 0009).
 
 ## Consequences
 
-- **Recall first:** of the distributional measures, coverage tracked downstream performance, the accuracy on real tables of a consumer (a package that trains on the datasets) (see Structural Coverage, arXiv 2609.06912).
-  - The proofs gate on recall and on a floor of precision (ADR 0009).
+- **Coverage first:** of the distributional measures, coverage tracked downstream performance, the accuracy on real tables of a consumer (a package that trains on the datasets) (see Structural Coverage, arXiv 2609.06912).
+  - The realism checks gate on `bias`, `dispersion`, `diversity` and `fidelity` of paired draws (ADR 0009).
   - A classifier separates every prior from real tables, and its accuracy did not predict performance (see Mind the Gap?, arXiv 2605.06343).
   - The C2ST shows how far apart the samples are, and the distances show on which axes.
   - A downstream ablation remains the final test: a consumer trained with and without a change, compared on real tables.
-- **Consistency checks only:** the proofs' summary vector and bar are documented as consistency checks, never claimed as realism in the README or a paper.
+- **Realism:** always means realism on the chosen axes. The README and a paper claim no more than that.

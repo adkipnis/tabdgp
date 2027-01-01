@@ -1,11 +1,44 @@
 # Experiments
 
-These are the studies on which a design decision rests, or which are reported elsewhere.
-In each directory, a script writes its outputs and the notebook of the same name reads them.
+This directory holds the studies behind TabDGP's design decisions and its realism checks.
+To rerun a notebook, run this from the repository root:
 
-Reproducibility: A rerun from the repository root matches them at the commit on which they were run originally.
+```
+uv run --group experiments --group registry --with nbconvert jupyter nbconvert --execute --to notebook --inplace experiments/<dir>/<name>.ipynb
+```
 
-| experiment | question | finding |
-|---|---|---|
-| [`scale-draw/simulated`](scale-draw/simulated.ipynb) | Which scale draw keeps a mixed model's explained variance and saturation stable as the design grows: the joint draw, R2D2M2 or stated scales? | Only the joint draw: [R2D2M2 and stated scales let the marginal R² climb with the number of columns](https://github.com/adkipnis/tabdgp/issues/76), and stated scales saturate the logit and log links more with every column. |
-| [`scale-draw/registry`](scale-draw/registry.ipynb) | Which scale draw covers the variance partition of MixedBench 1.0.13's grouped tables, refitted by lme4 on their designs: the joint draw at its defaults, R2D2M2 or stated scales? | Only the joint draw: [R2D2M2 and stated scales explain more than real tables on the logit link](https://github.com/adkipnis/tabdgp/issues/77), and every draw misses the log link and the real fits' singular and saturated shares. |
+The notebook reads the saved results of the script with the same name.
+
+## Priors of mixed models
+
+TabDGP draws the prior scales of a mixed model jointly from one budget for the explained variance.
+We compare this joint prior with another budget-based prior and with independent scales.
+
+### [`scale-draw/simulated`](scale-draw/simulated.ipynb)
+
+- **Question:** Does the joint prior keep the share of variance explained by the fixed effects stable as columns are added?
+- **Finding:** It does, unlike both alternatives, so we keep it.
+
+### [`scale-draw/registry`](scale-draw/registry.ipynb)
+
+- **Question:** Does the joint prior cover the explained variance of real grouped tables?
+- **Finding:** It does for Gaussian and binary outcomes, but not for counts (and neither do the alternatives).
+
+## Realism of simulated tables
+
+We establish a way to quantify the realism of a simulator by comparing its tables against a set of real tables on a validated set of summary statistics (e.g. the median skewness of the continuous columns).
+
+### [`realism/axes`](realism/axes.ipynb)
+
+- **Question:** Which statistics are fit for this comparison?
+- **Finding:** 44 of 99 candidates passed all checks. A second collection of real tables has enough tables to check 18 of them, and 17 pass there too.
+
+### [`realism/measures`](realism/measures.ipynb)
+
+- **Question:** Are our [four measures of realism](../GLOSSARY.md#the-realism-checks) sensitive to the faults that they are meant to detect?
+- **Finding:** They are, on real tables with planted faults. But a simulator that doesn't fail is not necessarily realistic, as many statistics stay undetermined.
+
+### [`realism/flat`](realism/flat.ipynb)
+
+- **Question:** Are the tables that `Scm.flat()` draws by default realistic?
+- **Finding:** They are not yet. They fail on 23 of 44 statistics (mostly on rounding and counts), and lie too close to each other and too far from the real ones.

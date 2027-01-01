@@ -17,7 +17,7 @@ from pydantic import ValidationError
 from tabdgp.column import Column, Grouping, assign, plan, rank_match
 from tabdgp.field import UniformInt
 from tabdgp.scm import MARGINAL_FIELDS, Marginal, Scm
-from tests.fixtures.build import grouping_of, point
+from tests.fixtures.build import STATED, grouping_of, point
 
 ALPHA = {'level_alpha': 1.0}
 # one value per marginal parameter, for columns built by hand
@@ -334,7 +334,7 @@ def test_a_balanced_factors_sizes_differ_by_at_most_one_and_record_no_size_alpha
 
 
 def test_an_unbalanced_factor_records_its_size_alpha() -> None:
-    """The concentration shapes the sizes, so the proofs read it off the column;
+    """The concentration shapes the sizes, so the realism checks read it off the column;
     each factor draws its own, and a point override gives all one.
     """
     drawn = _assign(0, factors=3, nested_share=0, balanced_share=0)
@@ -576,6 +576,25 @@ def test_plan_ends_with_y_under_scm_and_has_no_y_under_none() -> None:
     assert with_y['y'].role == 'outcome'
     assert 'y' not in without_y
     assert {name: with_y[name] for name in without_y} == without_y
+
+
+def test_plan_gives_the_stated_columns_in_their_order_with_y_last() -> None:
+    """The content check pairs each draw with a real table's schema, so the plan takes the stated
+    types and k as given: a bare binary has k = 2, and a count covariate draws its poisson marginal.
+    The roles decide what the design matrix holds, so only y is the outcome.
+    """
+    columns = _plan(0, columns=STATED, outcome_column=('categorical', 5))
+    assert list(columns) == ['x0', 'x1', 'x2', 'x3', 'x4', 'y']
+    assert _shapes(columns) == [
+        ('continuous', None),
+        ('categorical', 4),
+        ('binary', 2),
+        ('count', None),
+        ('ordered', 3),
+        ('categorical', 5),
+    ]
+    assert columns['x3'].marginal == 'poisson'
+    assert [name for name, column in columns.items() if column.role == 'outcome'] == ['y']
 
 
 @pytest.mark.parametrize('type', Scm.categories('outcome_type_shares'))

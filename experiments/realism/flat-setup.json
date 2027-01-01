@@ -1,0 +1,98 @@
+{
+ "commit": "3b4b3c604125e0edebe4e29fd5a549f3ce320fd0",
+ "versions": {
+  "bayesvet": "0.7.0",
+  "mixedbench": "1.0.22",
+  "numpy": "2.5.4",
+  "scikit-learn": "1.9.1",
+  "scipy": "1.18.1",
+  "tabicl": "2.2.0"
+ },
+ "seed": 2026,
+ "draws": 99,
+ "arms": [
+  "default",
+  "independent",
+  "tabicl",
+  "real"
+ ],
+ "axes": [
+  "continuous_skewness_median",
+  "continuous_skewness_max",
+  "continuous_excess_kurtosis_median",
+  "continuous_excess_kurtosis_max",
+  "continuous_kelly_skewness_median",
+  "continuous_bimodality_median",
+  "continuous_distinct_share_median",
+  "continuous_distinct_share_min",
+  "continuous_mode_share_median",
+  "continuous_mode_share_max",
+  "count_skewness_max",
+  "count_excess_kurtosis_max",
+  "count_dispersion_max",
+  "count_distinct_share_median",
+  "count_mode_share_median",
+  "count_zero_excess_median",
+  "binary_largest_level_share_max",
+  "categorical_largest_level_share_median",
+  "categorical_smallest_level_share_min",
+  "ordered_largest_level_share_median",
+  "ordered_largest_level_share_max",
+  "ordered_smallest_level_share_median",
+  "ordered_smallest_level_share_min",
+  "ordered_skewness_median",
+  "level_balance_median",
+  "count_relation_max",
+  "binary_relation_max",
+  "categorical_relation_max",
+  "ordered_relation_max",
+  "corrected_pair_relation_median",
+  "corrected_relation_median",
+  "corrected_relation_p90",
+  "not_monotone_p90",
+  "condition_index",
+  "leverage",
+  "y_continuous_skewness",
+  "y_continuous_distinct_share",
+  "y_continuous_mode_share",
+  "y_count_excess_kurtosis",
+  "y_count_dispersion",
+  "y_count_distinct_share",
+  "y_count_mode_share",
+  "y_level_balance",
+  "y_relation"
+ ],
+ "gates": {
+  "tolerance": 0.1,
+  "neighbors": 3,
+  "fewest_tables": 30,
+  "fewest_draws": 20,
+  "resamplings": 4000,
+  "outside_share": 0.02,
+  "schema_distance": 0.1
+ },
+ "expectations": {
+  "most_relation_change": -0.1,
+  "most_other_change": 0.05,
+  "most_failing_axes": 4,
+  "relation_axes": [
+   "count_relation_max",
+   "binary_relation_max",
+   "categorical_relation_max",
+   "ordered_relation_max",
+   "corrected_pair_relation_median",
+   "corrected_relation_median",
+   "corrected_relation_p90",
+   "condition_index",
+   "leverage"
+  ]
+ },
+ "skills": {
+  "types": [
+   "continuous",
+   "count",
+   "binary"
+  ],
+  "fewest_rows": 50
+ }
+}

@@ -27,8 +27,10 @@ Repository = "https://github.com/adkipnis/tabdgp"
 Issues = "https://github.com/adkipnis/tabdgp/issues"
 
 [project.optional-dependencies]
-fidelity = [
+realism = [
     "bayesvet>=0.7",
+    "scikit-learn>=1.8,<2",
+    "scipy>=1.16,<2",
 ]
 
 [dependency-groups]
@@ -37,23 +39,23 @@ dev = [
     "hypothesis",
     "ruff",
     "ipykernel",
-    "tabdgp[fidelity]",
+    "tabdgp[realism]",
 ]
 experiments = [
     "matplotlib>=3.11.2",
 ]
 registry = [
-    "mixedbench==1.0.18",  # the registry's designs and lme4's refits, never imported by src/
+    "mixedbench==1.0.22",  # the registry's designs and lme4's refits, never imported by src/
+    "openml==0.15.2",  # TabArena v0.1's tables (OpenML suite 457), never imported by src/
+]
+tabicl = [
+    "tabicl==2.2.0",  # its prior as an arm of experiments/realism, never imported by src/
+    "xgboost",  # which tabicl's prior imports without declaring it
 ]
 
 [build-system]
 requires = ["hatchling>=1.27"]  # PEP 639 license expression and license files
 build-backend = "hatchling.build"
-
-[tool.uv]
-override-dependencies = [
-    "bayesvet>=0.7",  # mixedbench 1.0.18 caps it below 0.2 but never imports it
-]
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/tabdgp"]
@@ -76,7 +78,7 @@ ignore = ["RUF015"]  # suggests next() on a generator, which the conventions rul
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-m 'not slow' --import-mode=importlib"
-pythonpath = ["."]
+pythonpath = [".", "experiments/realism"]  # whose tests import its scripts by name
 markers = [
     "slow: takes a second or more; runs by `-m slow`",
 ]

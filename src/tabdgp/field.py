@@ -4,17 +4,21 @@ A field's kind (integer, real, shares over named categories) declares which poin
 and distributions it takes.
 Bounds are checked on a point or a distribution's support.
 
-pipeline:
+contents:
 ---------
-a subclass's fields (each a point or a distribution)
--> validation at construction, shares in default order    Hyperprior
--> a point for one field (within the bounds it is given)  resolve_field
+Uniform, LogUniform         draw a real number between two ends
+UniformInt, LogUniformInt   draw an integer between two ends
+Beta                        draws a share
+Shares                      holds a share per category, and chooses a category by them
+Dirichlet                   draws such shares
+within                      checks a field against its bounds
+Hyperprior                  validates every field, and draws a point for it
 """
 
 from __future__ import annotations
 
 import math
-from typing import Annotated, Any, ClassVar
+from typing import Annotated, Any
 
 import numpy as np
 from pydantic import (
@@ -192,7 +196,6 @@ class Hyperprior(BaseModel):
     """
 
     model_config = ConfigDict(frozen=True, extra='forbid', validate_default=True)
-    SHARES: ClassVar[tuple[str, ...]] = ()  # the shares fields; each subclass names its own
 
     @classmethod
     def categories(cls, field: str) -> list[str]:
@@ -205,7 +208,8 @@ class Hyperprior(BaseModel):
     @classmethod
     def _order_shares(cls, value: Any, info: ValidationInfo) -> Any:
         """Checks the categories named by an override and puts them in default order."""
-        if info.field_name not in cls.SHARES:
+        # only a field of shares holds a dict or a Dirichlet
+        if not isinstance(value, dict | Dirichlet):
             return value
         categories = cls.categories(info.field_name)
         if isinstance(value, Dirichlet):

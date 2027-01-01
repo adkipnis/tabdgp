@@ -1,31 +1,26 @@
-"""scm.py defines how every hyperparameter of the SCM is sampled.
+"""scm.py defines the hyperprior of the structural causal model (SCM) that generates a dataset.
 
-We draw at three levels, hyperprior -> SCM -> values:
-- **Hyperprior (Scm):** a default per field (which an override replaces), resolved by each draw.
-- **SCM:** the generating graph, each node's parents, unit and mechanism settings (graph.py).
-- **Values:** each node's values from its parents and its noise, its weights drawn on the way
-  (mechanism.py).
+An SCM generates a table through a directed acyclic graph. Each column corresponds to a node, and
+the values of a node are a function of its parents' values plus noise. The hyperparameters of the
+SCM decide some surface properties of the table (e.g. its size, its column types, or how strongly
+the columns depend on each other). We want high variety across the simulated tables, so we draw new
+hyperparameters for each dataset.
 
-We save hyperparameters as fields of the Scm class (a Hyperprior in field.py).
-- Each field (a size, the column types' shares, a noise scale) defaults to a distribution,
-  or to a point where one value serves every dataset (the outcome's source, its type shares).
-- An override replaces it by a point or, where the field's type allows, by another distribution,
-  checked against the field's bounds.
-- A preset is the defaults for one kind of table (e.g. flat, grouped); overrides apply on top.
-- A draw resolves every field to a point;
-  the fields that shape a single column, node or grouping factor are resolved in a second step.
-- Some counts are limited by another field's value (design_columns and groups by rows):
-  they are drawn only from the values within that limit.
+In this sense, we draw each dataset at three levels:
+- hyperprior: a distribution for each hyperparameter (this module).
+- SCM: the graph and the mechanism settings of each node (`graph.py`).
+- values: the values of each node, given its parents and its noise (`mechanism.py`).
 
-pipeline:
----------
-the (optional) overrides
--> a preset with the overrides                           grouped, flat
--> validation at construction                            Scm
--> a point for one field, in the bounds it is given      resolve_field
--> a point for each field drawn once per dataset         resolve_dataset
-   (a column, node or factor resolves its own fields later, by resolve_field)
--> a factor's groups (point or a draw)                   resolve_groups
+Each hyperparameter is a field of `Scm`:
+- default: a distribution, or a fixed point (e.g. the outcome's source).
+- override: replaces the default by a point, or by another distribution (if the field takes one).
+- preset: the defaults for one kind of table (e.g. flat or grouped). Overrides apply on top of
+  presets.
+
+A draw from the hyperprior resolves each field to a point. We resolve most fields once per dataset,
+and the others once per column, node or grouping factor (e.g. the noise scale of each node). Some
+counts are limited by another field (e.g. the number of design columns by the number of rows), so we
+only draw them from the values within that limit.
 """
 
 from __future__ import annotations
@@ -65,9 +60,13 @@ MARGINAL_FIELDS = {
     'poisson': ['poisson_log_rate'],
 }  # based on scamd's marginals
 Marginal = Literal[tuple(MARGINAL_FIELDS)]  # for pydantic  # pyrefly: ignore[invalid-literal]
+MarginalType = Literal['continuous', 'count']  # the types with a marginal family
 OutcomeSource = Literal['none', 'scm']
 Dependence = Literal['none', 'scm']
-MaxLevels = Annotated[int, Field(ge=3)]  # a cap on k that leaves a categorical its 3
+Levels = Annotated[int, Field(ge=3)]  # k, or a cap on it (a column with 2 levels is binary)
+PlainType = Literal[MarginalType, 'binary']  # the types stated without a k
+LeveledType = Literal['categorical', 'ordered']  # the types stated with their k
+StatedColumn = PlainType | tuple[LeveledType, Levels]  # e.g. 'binary' or ('categorical', 4)
 
 
 # =====================================================================================
@@ -82,6 +81,8 @@ class Scm(Hyperprior):
       A column is continuous, a count or has levels (binary, categorical or ordered).
       A column with levels takes one of k levels in each row.
       Due to dummy-encoding, it takes k − 1 columns in the design matrix.
+      Instead of drawing them, a study can state the type and k of each covariate and of y
+      (e.g. `'continuous'` or `('categorical', 4)`).
     - Grouping: a grouping factor assigns every row to one of its m groups.
       A table has none (flat), one or multiple grouping factors.
       Each factor after the first either nests in the one before it (classes in schools)
@@ -133,13 +134,14 @@ class Scm(Hyperprior):
         'mixture_weight',
         'poisson_log_rate',
     )  # columns are observed (i.e. non-latent) nodes
-    SHARES: ClassVar[tuple[str, ...]] = (
+    REPLACED_BY_COLUMNS: ClassVar[tuple[str, ...]] = (
+        'design_columns',
         'type_shares',
-        'mechanism_shares',
-        'activation_shares',
-        'marginal_shares',
+        'levels_p',
+        'max_levels',
         'outcome_type_shares',
-    )
+        'outcome_max_levels',
+    )  # these draw the type and k of each column
 
     # sizes and columns
     rows: PositiveCount = LogUniformInt(20, 15000)  # n, the table's length
@@ -148,8 +150,9 @@ class Scm(Hyperprior):
         {'continuous': 0.9, 'binary': 0.7, 'categorical': 0.4, 'ordered': 0.1}
     )  # column types
     levels_p: Annotated[Real, within(gt=0, le=1)] = Beta(2, 3)  # k is 2 + Geometric(levels_p)
-    max_levels: MaxLevels | None = None  # optional upper bound for k
+    max_levels: Levels | None = None  # optional upper bound for k
     level_alpha: Positive = LogUniform(0.5, 5)  # controls each column's level shares
+    columns: tuple[StatedColumn, ...] | None = None  # the covariates' stated types (and k)
 
     # grouping
     factors: Count = UniformInt(1, 3)  # grouping factors; 0 is a flat table
@@ -208,8 +211,9 @@ class Scm(Hyperprior):
         'ordered': 0.05,
         'count': 0.1,
     }  # the outcome's column type
-    outcome_max_levels: MaxLevels = 10
+    outcome_max_levels: Levels = 10
     outcome_noise_scale: NonNegative = LogUniform(0.1, 3)
+    outcome_column: StatedColumn | None = None  # y's stated type (and k)
 
     @classmethod
     def grouped(cls, **overrides: Any) -> Scm:
@@ -261,17 +265,52 @@ class Scm(Hyperprior):
         lowest, _ = self._support(self.groups)
         return lowest + depth
 
+    @model_validator(mode='after')
+    def _check_stated_columns(self) -> Scm:
+        """Checks that y is stated along with the covariates (if the SCM draws a y),
+        and that no override is ignored.
+        """
+        stated = self.columns is not None
+        stated_y = self.outcome_column is not None
+        if self.outcome_source == 'none' and stated_y:
+            raise ValueError("outcome_source='none' draws no y, so it takes no outcome_column")
+        if self.outcome_source == 'scm' and stated != stated_y:
+            raise ValueError(
+                'state columns and outcome_column together, '
+                "or columns alone with outcome_source='none'"
+            )
+        fields = type(self).model_fields
+        overridden = [
+            name for name in self.REPLACED_BY_COLUMNS if getattr(self, name) != fields[name].default
+        ]
+        if stated and overridden:
+            raise ValueError(f'the stated columns replace {overridden}: drop the override')
+        return self
+
     def resolve_dataset(self, rng: np.random.Generator) -> Scm:
-        """Resolves each field drawn once per dataset."""
+        """Resolves each field drawn once per dataset, and leaves the others as they are."""
+        stated = self.columns is not None
+        others = self.PER_COLUMN + self.PER_NODE + self.PER_FACTOR
+        if stated:
+            others += self.REPLACED_BY_COLUMNS
         points = {}
         for name in type(self).model_fields:
-            if name in self.PER_COLUMN + self.PER_NODE + self.PER_FACTOR:
-                points[name] = getattr(self, name)  # defer resolution to a later step
+            if name in others:
+                continue
+            if name == 'rows' and stated:
+                floor = self._find_most_levels()
+                points[name] = self.resolve_field(name, rng, low=floor)  # n >= k
             elif name == 'design_columns':
                 points[name] = self.resolve_field(name, rng, high=points['rows'] // 2)  # n >= 2d
             else:
                 points[name] = self.resolve_field(name, rng)
-        return Scm(**points)
+        return self.model_copy(update=points)
+
+    def _find_most_levels(self) -> int:
+        """Returns the largest k among the stated columns (including y)."""
+        stated = (*self.columns, self.outcome_column)
+        levels = [column[1] for column in stated if isinstance(column, tuple)]
+        return max(levels, default=2)  # every column takes at least two values
 
     def resolve_groups(self, factor: int, depth: int, rng: np.random.Generator, high: int) -> int:
         """A factor's m: its own point of a tuple, else a draw from its depth's floor to high."""

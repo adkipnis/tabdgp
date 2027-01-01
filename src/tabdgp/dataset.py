@@ -3,21 +3,20 @@ one dataset as a pure function of its key and its SCM hyperprior.
 
 pipeline:
 ---------
-the key and the SCM hyperprior
--> one generator from the key's seed sequence                    _seed_sequence
--> the resolved SCM hyperprior                                   Scm.resolve_dataset
--> the grouping factors, their codes and metadata                assign
--> the column plan, y's column last under the SCM                plan
--> the graph, each node at a unit of the grouping, y last        connect
--> the node values, each at its unit, y's the score              propagate
--> the covariate columns at the rows, joined to their nodes      _rank_match_columns
--> the latent nodes at the rows                                  _broadcast_latent
--> the covariates, their metadata, the grouping and the score    Covariates
--> the SCM's outcome, y rank-matched to the score                rank_match
--> the Dataset, the grouping factors first, the outcome last     draw_dataset
+1.  _seed_sequence        seeds one generator from the key (the later steps draw from it)
+2.  Scm.resolve_dataset   draws the hyperparameters that the whole dataset shares
+3.  assign                draws the grouping factors under these hyperparameters
+4.  plan                  draws the metadata of each column (y last)
+5.  connect               draws the graph over these factors and columns and the latent nodes
+6.  propagate             computes the values of each node of this graph (those of y are the score)
+7.  _rank_match_columns   gives each covariate its marginal, in the order of these values
+8.  _broadcast_latent     copies the values of the latent nodes to the rows
+9.  Covariates            holds the covariates, their metadata, the grouping and the score
+10. rank_match            gives y its marginal, in the order of this score
+11. draw_dataset          returns the dataset (the grouping factors first, y last)
 
-a key, covariates (drawn or a table's) and a model
--> the key's first child stream, then the model's outcome        model_outcome
+On drawn or supplied covariates, model_outcome draws the outcome of a model instead, from the first
+child stream of the key.
 """
 
 from __future__ import annotations

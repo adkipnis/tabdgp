@@ -6,16 +6,13 @@ The ground truth is float32, and eta is computed from its values in float64, so 
 
 pipeline:
 ---------
-the covariates (from an SCM draw or a provided table)
--> a model's outcome: its columns, their metadata and its ground truth: run_model
-   -> the design matrix (intercept first)                               Covariates.to_design
-   -> each factor's block, its random terms within its budget           _build_random_blocks
-   -> y's family, the stated prior over the blocks, then the parameters Glm.draw_prior,
-                                                                        Prior.draw_parameters
-   -> eta = Xβ + Σ_k Z_k α_k, plus the deviation λ * sd(Xβ + Σ_k Z_k α_k) * score
-                                                                        _draw_glmm
-   -> y from its likelihood                                             likelihood.draw
-   (a study's own model is called instead, and its outcome checked against the covariates)
+1. Covariates.to_design    codes the covariates as the design matrix (the intercept first)
+2. _build_random_blocks    chooses the columns of this matrix that get random effects, per factor
+3. Glm.draw_prior          draws the prior of the fixed effects and of these random effects
+4. Prior.draw_parameters   draws the parameters from this prior
+5. likelihood.draw         draws y at their eta = Xβ + Σ_k Z_k α_k (plus the deviation)
+6. _draw_glmm              returns this y with its ground truth (the prior and the parameters)
+7. run_model               returns this outcome, or calls and checks a study's own model
 """
 
 from __future__ import annotations

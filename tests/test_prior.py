@@ -212,7 +212,7 @@ def test_resolve_gives_every_field_a_point_and_the_shares_fields_shares_that_cho
     )
     for field in Glm.model_fields:
         assert not isinstance(getattr(resolved, field), Distribution)
-    for field in Glm.SHARES:
+    for field in ['beta_family_shares', 'sigma_eps_family_shares']:
         shares = getattr(resolved, field)
         assert shares.choose(np.random.default_rng(0)) in Glm.categories(field)
 

@@ -4,18 +4,12 @@ The covariates are the observed columns, the grouping, and their metadata.
 If available, the SCM's z-scored outcome node values are also included.
 Alternatively, this module can also take a ready external tabular dataset.
 
-pipeline:
+contents:
 ---------
-a table, its grouping factors or metadata
--> every observed column, a value in each row               _check_values
--> the metadata, either declared by Column                  _validate_metadata
-   or inferred: from their codes and dtype                  _infer_metadata
--> the factors' codes (checked against levels and nesting)  _read_grouping
--> each covariate's values in its type's dtype              _read_values
--> the covariates                                           Covariates.from_pandas
-
-the covariates
--> the design matrix, the intercept first                   Covariates.to_design
+check_same_length   checks that all arrays have one length
+check_names         checks that each column has its metadata
+Design              holds the design matrix (the intercept first)
+Covariates          holds the covariates of a draw or a table, and codes them as the design matrix
 """
 
 from __future__ import annotations
@@ -229,9 +223,8 @@ class Covariates:
             return Column(type='ordered', levels=k)
         if categorical or pd.api.types.is_string_dtype(values):
             return Column(type='categorical', levels=k)
-        if pd.api.types.is_integer_dtype(dtype):
-            return Column(type='count')
-        if pd.api.types.is_float_dtype(dtype):
+        # integers may also be years, codes or row numbers, so a count has to be declared
+        if pd.api.types.is_any_real_numeric_dtype(dtype):
             return Column(type='continuous')
         raise ValueError(
             f'the column {values.name} has the dtype {dtype}, which states no column type: '
@@ -295,7 +288,14 @@ class Covariates:
                 f'the {column.type} column {values.name} holds {values.dtype}, not numbers'
             )
         if column.type == 'continuous':
-            return values.to_numpy(dtype=column.dtype)
+            stored = values.to_numpy(dtype=column.dtype)  # (n,)
+            # float32 can make close large numbers equal (e.g. timestamps in seconds)
+            if np.unique(stored).size < 2:
+                raise ValueError(
+                    f'the column {values.name} takes one value only as float32: '
+                    'subtract its minimum or drop it'
+                )
+            return stored
         counts = values.to_numpy(dtype=column.dtype)  # (n,)
         if (counts < 0).any() or (counts != values.to_numpy()).any():
             raise ValueError(

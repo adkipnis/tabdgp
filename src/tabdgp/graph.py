@@ -2,14 +2,13 @@
 
 pipeline:
 ---------
-the resolved SCM hyperprior, the grouping, and the covariate columns
--> each node's unit                                                                   _sample_units
--> names and units in topological order, the grouping factors first, y last if drawn  _order_nodes
--> edges: Cauchy node terms and a block bonus                                         _sample_edges
--> the edges a child may read, optionally masking out (non-outcome) edges             _mask_edges
--> each node's own field draws: family, scales, activation                            _resolve_nodes
--> each row-unit node's group share and group factor                                  _resolve_parts
--> the Graph                                                                          connect
+1. _sample_units    draws the unit of each node
+2. _order_nodes     sorts the nodes by these units (the grouping factors first, y last)
+3. _sample_edges    draws edges along this order, from Cauchy node terms and a block bonus
+4. _mask_edges      drops each of these edges that its child cannot read
+5. _resolve_nodes   draws the family, the scales and the activation of each node with a parent left
+6. _resolve_parts   draws the group share and the group factor of each node at the row unit
+7. connect          returns the nodes, the edges and these draws as the graph
 """
 
 from __future__ import annotations

@@ -20,7 +20,7 @@ generated it.
 ## Highlights
 
 - **Grouped or flat tables:** 1 - 3 grouping factors, nested or crossed, with 2 - 400 groups each (or none under `Scm.flat()`).
-- **Dependent covariates:** Dependence is induced by the DAG sampled structure. `dependence='none'` uses marginals instead.
+- **Dependent covariates:** Dependence is induced by the sampled DAG structure. `dependence='none'` uses marginals instead.
 - **Model-free outcome:** `y` is the SCM's last node; continuous, binary, categorical, ordered or
   count.
 - **Model-based outcome:** `model_outcome` draws `y` from a generalized linear mixed model (GLMM) and returns its priors and parameters.
@@ -30,11 +30,14 @@ generated it.
   semi-synthetic data for oracle tests.
 - **Reproducibility:** a dataset is a pure function of its key (a seed and an index) and the
   hyperprior.
+- **Quantified realism:** `tabdgp.realism` compares simulated tables with real ones, using
+  [measures that we validated on real tables](https://github.com/adkipnis/tabdgp/blob/main/experiments/realism/measures.ipynb).
 
 ## Install
 
 ```
 pip install tabdgp
+pip install "tabdgp[realism]"  # with the realism measures
 ```
 
 Before 1.0, a release may change the dataset a key draws.
@@ -77,7 +80,7 @@ table = pd.DataFrame(
         'school': ['a', 'a', 'a', 'b', 'b', 'b', 'c', 'c', 'c'],  # the grouping factor
         'age': [11.2, 12.5, 10.8, 13.1, 11.9, 12.2, 10.5, 12.8, 11.4],  # floats: continuous
         'female': [1, 0, 1, 1, 0, 0, 1, 0, 1],  # two values: binary
-        'books': [3, 10, 0, 25, 7, 2, 14, 5, 8],  # integers: a count
+        'books': [3, 10, 0, 25, 7, 2, 14, 5, 8],  # integers: continuous, unless declared a count
     }
 )
 covariates = Covariates.from_pandas(table, factors=['school'])
@@ -96,11 +99,10 @@ books      0.30
 
 ## Planned
 
+- **A tuned hyperprior:** the presets will be fine-tuned using our
+  [realism measures](https://github.com/adkipnis/tabdgp/blob/main/experiments/realism/measures.ipynb)
+  relative to [MixedBench](https://github.com/adkipnis/mixedbench)'s real tables.
 - **Quirk axes:** group confounding, rare levels, ties, bounds, near dependence and more.
-- **A fitted hyperprior:** the grouped preset fitted to
-  [MixedBench](https://github.com/adkipnis/mixedbench)'s real tables, and any preset to a batch of
-  datasets, scored by `tabdgp.fidelity` (`tabdgp[fidelity]`).
-- **Time and treatment:** within-group time and a binary treatment.
 
 ## Contributing
 

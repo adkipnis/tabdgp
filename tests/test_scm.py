@@ -17,7 +17,7 @@ from tabdgp.graph import Activation, Graph, Mechanism
 from tabdgp.mechanism import ACTIVATIONS
 from tabdgp.prior import Glmm
 from tabdgp.scm import MARGINAL_FIELDS, Marginal, Scm
-from tests.fixtures.build import draw_nothing
+from tests.fixtures.build import STATED, draw_nothing, point
 
 
 def test_the_defaults_validate() -> None:
@@ -37,7 +37,7 @@ GROUPING_DEFAULTS = {
 
 
 def test_the_grouping_fields_take_the_grouped_presets_defaults() -> None:
-    """ADR 0004's table: what the proofs certify and metabeta trains on."""
+    """ADR 0004's table: what the realism checks evaluate and metabeta trains on."""
     scm = Scm()
     defaults = {field: getattr(scm, field) for field in GROUPING_DEFAULTS}
     assert defaults == GROUPING_DEFAULTS
@@ -293,6 +293,127 @@ def test_a_misspelled_override_fails_at_construction() -> None:
     """A typo in a field name would otherwise leave the default in place without a word."""
     with pytest.raises(ValidationError):
         Scm(n_ob=500)
+
+
+NOT_A_COLUMN = [
+    pytest.param(('binary', 3), id='a binary column has k = 2'),
+    pytest.param(('categorical', 2), id='a categorical column has k >= 3'),
+    pytest.param('ordered', id='an ordered column states its k'),
+    pytest.param(('continuous', 4), id='a continuous column has no levels'),
+    pytest.param('nominal', id='an unknown type'),
+]
+
+
+@pytest.mark.parametrize('field', ['columns', 'outcome_column'])
+@pytest.mark.parametrize('column', NOT_A_COLUMN)
+def test_a_stated_column_that_contradicts_its_type_fails_at_construction(
+    column: str | tuple, field: str
+) -> None:
+    """A stated column takes a k only where its type leaves k free, so it cannot contradict itself."""
+    stated = {'columns': (), 'outcome_column': 'binary'}
+    stated[field] = (column,) if field == 'columns' else column
+    with pytest.raises(ValidationError):
+        Scm.flat(**stated)
+
+
+REPLACED = [
+    pytest.param({'design_columns': 5}, id='the budget'),
+    pytest.param({'type_shares': ALL_CONTINUOUS}, id="the covariates' type shares"),
+    pytest.param({'levels_p': 0.5}, id='the draw of k'),
+    pytest.param({'max_levels': 5}, id='the cap on k'),
+    pytest.param({'outcome_type_shares': point('outcome_type_shares', 'count')}, id="y's type"),
+    pytest.param({'outcome_max_levels': 5}, id="the cap on y's k"),
+]
+
+
+@pytest.mark.parametrize('override', REPLACED)
+def test_an_override_of_a_field_the_stated_columns_replace_fails_naming_it(override: dict) -> None:
+    """The stated columns draw no type or k, so such an override would be ignored without a word."""
+    [field] = override
+    with pytest.raises(ValidationError, match=field):
+        Scm.flat(columns=STATED, outcome_column='binary', **override)
+
+
+NOT_TOGETHER = [
+    pytest.param({'columns': STATED}, id="the covariates without y's column"),
+    pytest.param({'columns': (), 'outcome_source': 'scm'}, id="no covariates without y's column"),
+    pytest.param({'outcome_column': 'binary'}, id="y's column without the covariates"),
+    pytest.param(
+        {'columns': STATED, 'outcome_column': 'binary', 'outcome_source': 'none'},
+        id="y's column without y",
+    ),
+]
+
+
+@pytest.mark.parametrize('stated', NOT_TOGETHER)
+def test_ys_column_is_stated_with_the_covariates_under_scm_and_never_under_none(
+    stated: dict,
+) -> None:
+    """A schema is stated whole, and y's stated column would be ignored without a y.
+    A table without y states its covariates under outcome_source='none'.
+    """
+    with pytest.raises(ValidationError, match='outcome_column'):
+        Scm.flat(**stated)
+
+
+def test_resolve_keeps_the_stated_columns_and_leaves_the_fields_they_replace_as_given() -> None:
+    """Dataset.hyperparameters records the stated columns, and nothing draws what they replace."""
+    scm = Scm.flat(columns=STATED, outcome_column='binary')
+    resolved = scm.resolve_dataset(np.random.default_rng(0))
+    assert (resolved.columns, resolved.outcome_column) == (STATED, 'binary')
+    for field in Scm.REPLACED_BY_COLUMNS:
+        assert getattr(resolved, field) == getattr(scm, field)
+
+
+REBUILT = [
+    pytest.param({}, id='drawn columns'),
+    pytest.param({'columns': STATED, 'outcome_column': 'binary'}, id='stated columns'),
+]
+
+
+@pytest.mark.parametrize('stated', REBUILT)
+def test_a_resolved_scm_is_rebuilt_from_its_own_fields(stated: dict) -> None:
+    """A study reloads the hyperparameters that a dataset recorded.
+    They hold the defaults of the fields that the stated columns replace, which override nothing.
+    """
+    resolved = Scm.flat(**stated).resolve_dataset(np.random.default_rng(0))
+    assert Scm(**dict(resolved)) == resolved
+
+
+FLOORS = [
+    pytest.param({'columns': STATED, 'outcome_column': 'binary'}, 4, id="STATED's categorical k"),
+    pytest.param(
+        {'columns': ('continuous', 'count'), 'outcome_source': 'none'},
+        2,
+        id='two values at least, without levels',
+    ),
+    pytest.param(
+        {'columns': ('continuous',), 'outcome_column': ('categorical', 6)}, 6, id="y's k counts too"
+    ),
+]
+
+
+@pytest.mark.parametrize(('stated', 'floor'), FLOORS)
+def test_a_rows_point_below_the_most_stated_levels_fails_naming_rows_and_its_bound(
+    stated: dict, floor: int
+) -> None:
+    """A point override is honored exactly or not at all: `floor` rows can show each level,
+    one row fewer cannot.
+    A real table may have more design columns than rows, so their number sets no floor:
+    STATED takes 8 of them.
+    """
+    rng = np.random.default_rng(0)
+    Scm.flat(rows=floor, **stated).resolve_dataset(rng)
+    with pytest.raises(ValueError, match=rf'rows.*\b{floor}\b'):
+        Scm.flat(rows=floor - 1, **stated).resolve_dataset(rng)
+
+
+@given(seed=st.integers(0, 2**32 - 1))
+def test_a_rows_range_resolves_at_or_above_the_most_stated_levels(seed: int) -> None:
+    """A range that starts below the floor of 4 rows is truncated to it, never failing at random."""
+    scm = Scm.flat(rows=UniformInt(2, 6), columns=STATED, outcome_column='binary')
+    resolved = scm.resolve_dataset(np.random.default_rng(seed))
+    assert 4 <= resolved.rows <= 6
 
 
 SUPPORTED = [

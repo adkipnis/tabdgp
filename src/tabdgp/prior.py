@@ -30,20 +30,13 @@ Optionally, the linear predictor can be misspecified in a controlled way:
 We add the structural causal model's (SCM) value for y
 (standardized and scaled by λ > 0 times the sd of eta).
 
-pipeline:
+contents:
 ---------
-the (optional) overrides
--> validation at construction                                 Glm, Glmm
--> a point per field drawn once per dataset                   Glm.resolve_dataset
--> the prior over the blocks, each parameter's in one step    Glm.draw_prior
-   -> σ_ε's family and scale (if y's family has a residual)
-   -> the split of τ² among blocks                            _draw_split
-   -> β's family, locations and scales                        _draw_beta_prior
-   a GLMM's, after a GLM's:                                   Glmm.draw_prior
-   -> σ_α's family and each factor's scales                   _draw_sigma_alpha_prior
-   -> each factor's LKJ shape                                 _draw_corr_alpha_prior
--> β and σ_ε                                                  Prior.draw_parameters
--> each factor's σ_α, Ω and α per group                       Prior._draw_random_effects
+Block        describes the fixed effects or the random effects of one factor to the prior
+Parameters   holds the parameters that a fitter estimates
+Prior        holds the stated priors, and draws the parameters from them
+Glm          holds the hyperprior of a GLM, and draws the prior from it
+Glmm         does the same for a GLMM, with the random effects of each factor
 """
 
 from __future__ import annotations
@@ -240,7 +233,6 @@ class Glm(Hyperprior):
     - Deviation (outside the prior): the score added to eta, scaled by λ * sd(Xβ + Σ_k Z_k α_k)
     """
 
-    SHARES: ClassVar[tuple[str, ...]] = ('beta_family_shares', 'sigma_eps_family_shares')
     PER_FACTOR: ClassVar[tuple[str, ...]] = ()
 
     family: likelihood.Family  # y's, stated
@@ -385,7 +377,6 @@ class Glmm(Glm):
     - Families: σ_α has its own, apart from σ_ε's
     """
 
-    SHARES: ClassVar[tuple[str, ...]] = (*Glm.SHARES, 'sigma_alpha_family_shares')
     PER_FACTOR: ClassVar[tuple[str, ...]] = ('random_effects', 'lkj_eta')
 
     sigma_alpha_family_shares: Simplex = SD_FAMILY_SHARES  # σ_α's family

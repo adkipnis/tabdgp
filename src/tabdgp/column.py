@@ -3,15 +3,13 @@
 A column's values are sampled from its marginal distribution; only the dependency
 structure between columns carries over from the SCM by rank-matching (like in Copulas).
 
-pipeline:
+contents:
 ---------
-resolved sizes, shares and budget
--> per factor (top down), how many factors it nests in           _nest_factors
--> per factor (bottom up), its m groups, their sizes and codes   _sample_sizes, assign
--> per column, its type by its shares, then its k or marginal    plan, _resolve_column
--> x0, x1, ... until the budget is met, then y under the SCM     plan
--> per column, a sorted sample, one per distinct node value      _sample_marginal, _sample_codes
--> placed by the node's ranks, tied values sharing one           rank_match
+Column       holds the metadata of one column, and checks it
+Grouping     holds the grouping factors, and broadcasts values from one unit to another
+assign       draws the grouping factors, with each row assigned to one group per factor
+plan         returns x0, x1, ... as stated or drawn until the budget is met, then y
+rank_match   samples the values of a column, and puts them in the order of its node
 """
 
 from __future__ import annotations
@@ -23,10 +21,18 @@ import numpy as np
 from pydantic import ConfigDict, Field
 from pydantic.dataclasses import dataclass as pydantic_dataclass
 
-from tabdgp.scm import MARGINAL_FIELDS, Marginal, Scm
+from tabdgp.field import Shares
+from tabdgp.scm import (
+    MARGINAL_FIELDS,
+    LeveledType,
+    Marginal,
+    MarginalType,
+    PlainType,
+    Scm,
+    StatedColumn,
+)
 
-MarginalType = Literal['continuous', 'count']
-ColumnType = Literal[MarginalType, 'binary', 'categorical', 'ordered']
+ColumnType = Literal[PlainType, LeveledType]
 Role = Literal['covariate', 'grouping_factor', 'outcome']
 
 # =====================================================================================
@@ -205,49 +211,66 @@ def _sample_sizes(
 
 
 def plan(resolved: Scm, rng: np.random.Generator) -> dict[str, Column]:
-    """Columns x0, x1, ... are drawn one by one until their design columns fill the budget.
-    The outcome y is drawn last, if its model is the SCM.
+    """Returns the columns x0, x1, ... as a study states them, or draws them one by one until their
+    design columns fill the budget. The outcome y comes last (if its model is the SCM).
     """
     columns: dict[str, Column] = {}
-    remainder = resolved.design_columns
-    while remainder > 0:
-        type = resolved.type_shares.choose(rng)
-        # k − 1 may not overflow the budget
-        column = _resolve_column(type, 'covariate', remainder + 1, resolved, rng)
-        columns[f'x{len(columns)}'] = column
-        remainder -= column.design_columns
+    if resolved.columns is None:
+        remainder = resolved.design_columns
+        while remainder > 0:
+            # k − 1 may not overflow the budget
+            drawn = _draw_type(resolved.type_shares, remainder + 1, resolved, rng)
+            column = _resolve_column(drawn, 'covariate', resolved, rng)
+            columns[f'x{len(columns)}'] = column
+            remainder -= column.design_columns
+    else:
+        for stated in resolved.columns:
+            columns[f'x{len(columns)}'] = _resolve_column(stated, 'covariate', resolved, rng)
     if resolved.outcome_source == 'scm':
-        type = resolved.outcome_type_shares.choose(rng)
-        columns['y'] = _resolve_column(type, 'outcome', resolved.outcome_max_levels, resolved, rng)
+        outcome = resolved.outcome_column
+        if outcome is None:
+            shares = resolved.outcome_type_shares
+            outcome = _draw_type(shares, resolved.outcome_max_levels, resolved, rng)
+        columns['y'] = _resolve_column(outcome, 'outcome', resolved, rng)
     return columns
 
 
+def _draw_type(shares: Shares, limit: int, resolved: Scm, rng: np.random.Generator) -> StatedColumn:
+    """Draws the type of a column and its k (if the type needs one), in the form in which a study
+    would state them (e.g. `('categorical', 4)`).
+
+    `limit` is the largest k that this one column may take: what is left of the budget for a
+    covariate, and `outcome_max_levels` for y. A study can also set `max_levels`, which limits every
+    column.
+    """
+    type = shares.choose(rng)
+    if type in get_args(PlainType):
+        return type
+    extra = rng.geometric(resolved.levels_p)  # 1, 2, ...
+    levels = min(2 + int(extra), limit)
+    if resolved.max_levels is not None:
+        levels = min(levels, resolved.max_levels)
+    # a column with 2 levels is binary, whatever its drawn type
+    return 'binary' if levels == 2 else (type, levels)
+
+
 def _resolve_column(
-    type: ColumnType,
-    role: Role,
-    most_levels: int,
-    resolved: Scm,
-    rng: np.random.Generator,
+    stated: StatedColumn, role: Role, resolved: Scm, rng: np.random.Generator
 ) -> Column:
-    """One column's k or marginal family (and its own parameters)."""
-    if type in get_args(MarginalType):
-        if type == 'continuous':
+    """Draws the marginal family of a column and its parameters, or how unequal its levels are."""
+    if stated in get_args(MarginalType):
+        if stated == 'continuous':
             family = resolved.marginal_shares.choose(rng)
         else:
             family = 'poisson'  # a count's only family, so it is not among marginal_shares'
         parameters = {
             field: resolved.resolve_field(field, rng) for field in MARGINAL_FIELDS[family]
         }
-        return Column(type=type, role=role, marginal=family, parameters=parameters)
-    levels = 2
-    if type != 'binary':
-        extra = rng.geometric(resolved.levels_p)  # 1, 2, ...
-        levels += int(extra)
-    if resolved.max_levels is not None:
-        levels = min(levels, resolved.max_levels)
-    levels = min(levels, most_levels)
-    if levels == 2:
-        type = 'binary'
+        return Column(type=stated, role=role, marginal=family, parameters=parameters)
+    if stated == 'binary':
+        type, levels = 'binary', 2
+    else:
+        type, levels = stated
     parameters = {'level_alpha': resolved.resolve_field('level_alpha', rng)}
     return Column(type=type, role=role, levels=levels, parameters=parameters)
 
