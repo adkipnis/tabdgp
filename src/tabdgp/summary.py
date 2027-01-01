@@ -141,8 +141,8 @@ AXES: tuple[str, ...] = (
 
 
 def measure(covariates: Covariates, outcome: Outcome | None) -> np.ndarray:
-    """Returns the summary vector of a table, in the order of AXES. NaN on each axis that the table
-    cannot show (without an outcome, these include all axes of y).
+    """Returns the summary vector of a table, in the order of AXES.
+    NaN on each axis that the table cannot show.
     """
     columns, metadata = _select_covariates(covariates)
     measured = {
@@ -177,7 +177,7 @@ def _select_covariates(
 def _select_numeric(
     columns: dict[str, np.ndarray], metadata: dict[str, Column]
 ) -> list[np.ndarray]:
-    """Returns the numeric covariates (i.e. continuous or count), as some axes only concern them."""
+    """Returns the numeric covariates (i.e. continuous or count), as some axes are specific to them."""
     numeric: list[np.ndarray] = []
     for name, column in metadata.items():
         if column.levels is None:
@@ -196,17 +196,17 @@ def _measure_shapes(
     """Returns the axes of the single columns, i.e. each statistic aggregated over the covariates
     of one type.
     """
+    shapes: dict[str, float] = {}
     measured: dict[ColumnType, list[dict[str, float]]] = {type: [] for type in COVARIATE_STATISTICS}
     for name, column in metadata.items():
         measured[column.type].append(_measure_column(columns[name], column))
-    shapes: dict[str, float] = {}
     for type, statistics in COVARIATE_STATISTICS.items():
         for statistic, aggregates in statistics.items():
             values = [column_statistics[statistic] for column_statistics in measured[type]]
             for aggregate in aggregates:
                 axis = f'{type}_{statistic}_{aggregate}'
                 shapes[axis] = _aggregate(statistic, values, aggregate)
-    # we leave out binary columns, as their balance only restates their largest level share
+    # we leave out binary columns: their balance would only restate their largest level share
     leveled = measured['categorical'] + measured['ordered']
     balances = [column_statistics['level_balance'] for column_statistics in leveled]
     shapes['level_balance_median'] = _aggregate('level_balance', balances, 'median')
@@ -316,6 +316,8 @@ def _aggregate(statistic: str, values: list[float], aggregate: Aggregate) -> flo
     if len(present) == 0:
         return math.nan
     match aggregate:
+        case 'min':
+            return float(np.min(present))
         case 'median':
             # otherwise, columns skewed to the left and to the right would cancel out
             if statistic == 'skewness':
@@ -325,8 +327,6 @@ def _aggregate(statistic: str, values: list[float], aggregate: Aggregate) -> flo
             # we look for the most extreme column, so a left skew counts as much as a right one,
             # and light tails count as much as heavy ones
             return float(np.max(np.abs(present)))
-        case 'min':
-            return float(np.min(present))
 
 
 # -------------------------------------------------------------------------------------
