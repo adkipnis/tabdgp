@@ -188,8 +188,8 @@ A point value or a distribution passed for one field of a hyperprior, which repl
 default for that call.
 Overrides choose the outcome's source or the dependence, or adapt a preset of `Scm` to a
 study, an ablation or a size outside its range.
-The stated columns are an override that fixes each column's type and levels, y's included,
-in place of their draw.
+The stated columns are an override that sets each column's type and number of levels, y's
+included.
 _Avoid_: setting, parameter, hyperparameter
 
 **Quirk axis**:
@@ -308,9 +308,11 @@ Each is 0 if the generated tables are as good as the real table itself.
 The statistics per dataset on which the realism checks compare generated and real tables, one
 row per dataset.
 A real table and a generated one are measured in the same way.
-A statistic per column enters as its median and its maximum over the columns of one type.
-A statistic that a table cannot show (e.g. the intraclass correlation of a second factor) is
-marked missing.
+Each of these statistics is an axis.
+A statistic of single columns is aggregated over all covariates of the same type (by the median,
+maximum or minimum).
+A statistic that a table cannot show (e.g. the skewness of its counts, if it has none) is marked
+missing.
 _Avoid_: features (the classifier's view of it), meta-features, embedding
 
 **Schema**:
@@ -320,9 +322,9 @@ It can be read off a table without a statistic.
 _Avoid_: structure, layout, metadata (a column's, which a dataset carries)
 
 **Schema check**:
-Compares the schemas of real tables with what the hyperprior's fields draw.
-It draws no table.
-For the sizes it asks only whether each real table's sizes can be drawn.
+Compares the schemas of real tables with those that the hyperprior's fields draw.
+For the sizes, it only asks whether each real table's sizes can be drawn.
+The type mix and the numbers of levels are compared with those of drawn tables.
 _Avoid_: schema proof
 
 **Content check**:
@@ -338,7 +340,7 @@ _Avoid_: discriminator, realism score
 
 **Null**:
 The distribution of a test's statistic when both samples come from one distribution.
-It is drawn by permuting the sample labels of the rows.
+It is drawn by permuting the sample labels of whole sources (e.g. all tables of one R package).
 A statistic is read by its position in the null.
 _Avoid_: baseline, chance level unqualified, significance
 
@@ -348,29 +350,35 @@ A comparison then measures the generator's mismatch and not the schema's.
 _Avoid_: matching (the hyperprior's fit to the registry), conditioning
 
 **Bias**:
-0.5 minus the mean rank of the real tables among their paired draws.
+Whether the draws are too low or too high on an axis.
+It is the mean rank of the real tables among their paired draws, subtracted from 0.5.
 It is positive if the draws are too high and negative if they are too low.
 
 **Dispersion**:
-The coverage error of the real tables' ranks among their paired draws.
+Whether the draws are too narrow or too wide on an axis.
+It is the coverage error of the same ranks: how often the central x % interval of the draws
+contains the real table, minus x % (averaged over x from 50 to 99).
 It is negative if the draws are too narrow and positive if they are too wide.
 _Avoid_: a count's dispersion unqualified (its variance over its mean, an axis)
 
 **Diversity**:
-0.5 minus the share of a real table's draws that lie at least as near to the other draws as the
-real table does.
+Whether the draws are crowded, over all axes at once.
+It is the share of draws that lie at least as close to their nearest other draws as the real table
+does, subtracted from 0.5.
 It is negative if the draws are crowded.
 It does not say how much of the real tables' variety the generator covers.
 
 **Fidelity**:
-The share of a real table's draws that lie at least as near to the real tables as the real table
-itself does, minus 0.5.
+Whether the draws lie too far from the real tables, over all axes at once.
+It is the share of draws that lie at least as close to their nearest real tables as their own real
+table does, minus 0.5.
 It is negative if the draws lie too far from the real tables.
-It is never maximized.
+It is never maximized (draws that are too narrow or crowded can raise it).
 
 **Undetermined**:
 The verdict on a measure whose interval crosses its tolerance.
 It is neither a pass nor a fail.
+An axis that too few real tables show is always undetermined.
 _Avoid_: inconclusive, not significant
 
 **Reach**:
@@ -392,8 +400,9 @@ A measure has to react to its own faults and stay quiet on the others.
 _Avoid_: perturbation, corruption, negative control
 
 **Named gap**:
-An axis, a limit of the sizes or a joint measure (diversity, fidelity) on which the
-generator fails a realism check for a known reason (e.g. real tables store rounded numbers and the
-generator draws nearly every value distinct).
-The realism checks list the named gaps, and the list may only shrink.
+An axis, a limit of the sizes or a joint measure (diversity, fidelity) on which the generator
+fails a realism check.
+The realism checks list each named gap with its cause (e.g. real tables store rounded numbers, and
+the generator draws nearly every value distinct), or say that the cause is unknown.
+The list may only shrink.
 _Avoid_: known failure, expected failure
