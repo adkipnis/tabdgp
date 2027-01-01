@@ -292,7 +292,10 @@ class Scm(Hyperprior):
                 'state columns and outcome_column together, '
                 "or columns alone with outcome_source='none'"
             )
-        overridden = [field for field in self.REPLACED_BY_COLUMNS if field in self.model_fields_set]
+        fields = type(self).model_fields
+        overridden = [
+            name for name in self.REPLACED_BY_COLUMNS if getattr(self, name) != fields[name].default
+        ]
         if stated and overridden:
             raise ValueError(f'the stated columns replace {overridden}: drop the override')
         return self
