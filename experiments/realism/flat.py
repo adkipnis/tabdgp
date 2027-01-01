@@ -542,7 +542,7 @@ def _report_arm(arm: Arm, name: str, tables: pd.DataFrame) -> list[dict]:
     records += _record_judgment(cell, 'fidelity_unbiased', [''], fidelity.judge(sources, rng))
 
     ranks = realism.rank_tables(real, draws)  # (t, p)
-    records += _record(cell, 'ranked_tables', AXES, realism.measure_bias(ranks).tables)
+    records += _record(cell, 'ranked_tables', AXES, realism.measure_bias(ranks).table_count)
     records += _record(cell, 'pit_distance', AXES, realism.measure_pit_distance(ranks))
     records += _record_values(cell, real, draws)
     # small and large tables apart, since opposite errors cancel
@@ -680,7 +680,7 @@ def _report_skills(real: pd.DataFrame) -> list[dict]:
     bias = realism.measure_bias(skill_ranks)
     dispersion = realism.measure_dispersion(skill_ranks)
     rng = np.random.default_rng([SEED, len(ARMS) + 1])
-    records = _record(cell, 'ranked_tables', SKILLS, bias.tables)
+    records = _record(cell, 'ranked_tables', SKILLS, bias.table_count)
     records += _record_judgment(cell, 'bias', SKILLS, bias.judge(sources, rng))
     records += _record_judgment(cell, 'dispersion', SKILLS, dispersion.judge(sources, rng))
 

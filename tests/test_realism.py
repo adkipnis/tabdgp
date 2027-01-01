@@ -227,7 +227,7 @@ def test_bias_averages_over_the_tables_ranked_on_each_axis() -> None:
     # five copies of each draw, since a rank needs 20 draws
     draws = np.tile(np.array([1.0, 2.0, 3.0, 4.0])[None, :, None], (3, 5, 2))
     bias = measure_bias(rank_tables(real, draws))
-    assert bias.tables.tolist() == [2, 3]
+    assert bias.table_count.tolist() == [2, 3]
     assert bias.mean.tolist() == pytest.approx([1 / 4, 0.0])
 
 

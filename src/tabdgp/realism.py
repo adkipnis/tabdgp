@@ -85,7 +85,7 @@ class Measure:
     upper: float = np.inf  # the upper limit of the mean (the lower one is always -TOLERANCE)
 
     @property
-    def tables(self) -> np.ndarray:
+    def table_count(self) -> np.ndarray:
         """Returns how many tables are measured on each axis."""
         return np.sum(~np.isnan(self.per_table), axis=0)  # (p,)
 
@@ -93,7 +93,7 @@ class Measure:
     def mean(self) -> np.ndarray:
         """Returns the mean over the real tables, per axis (NaN if no table is measured there)."""
         mean = np.full(self.per_table.shape[1], np.nan)  # (p,)
-        for axis in np.flatnonzero(self.tables):
+        for axis in np.flatnonzero(self.table_count):
             mean[axis] = np.nanmean(self.per_table[:, axis])
         return mean  # (p,)
 
@@ -102,15 +102,15 @@ class Measure:
         within the limits, and fails if its whole interval lies beyond one of them. Otherwise, it is
         undetermined (and always if too few tables are measured on the axis).
         """
-        tables = self.tables  # (p,)
+        table_count = self.table_count  # (p,)
         means = _resample_means(self.per_table, sources, rng)  # (resamplings, p)
-        interval = np.full((len(tables), 2), np.nan)  # (p, 2)
-        for axis in np.flatnonzero(tables):
+        interval = np.full((len(table_count), 2), np.nan)  # (p, 2)
+        for axis in np.flatnonzero(table_count):
             interval[axis] = np.nanpercentile(means[:, axis], [2.5, 97.5])
 
         low, high = interval.T  # (p,) each
-        enough = tables >= FEWEST_TABLES  # (p,)
-        verdict = np.full(len(tables), 'undetermined')  # (p,)
+        enough = table_count >= FEWEST_TABLES  # (p,)
+        verdict = np.full(len(table_count), 'undetermined')  # (p,)
         verdict[enough & (low >= -TOLERANCE) & (high <= self.upper)] = 'pass'
         verdict[enough & ((high < -TOLERANCE) | (low > self.upper))] = 'fail'
         return Judgment(estimate=self.mean, interval=interval, verdict=verdict)
@@ -126,18 +126,18 @@ def _resample_means(
     names, source_of = np.unique(sources, return_inverse=True)
     measured = ~np.isnan(per_table)  # (t, p)
     totals = np.zeros((len(names), per_table.shape[1]))  # (sources, p)
-    tables = np.zeros((len(names), per_table.shape[1]))  # (sources, p)
+    counts = np.zeros((len(names), per_table.shape[1]))  # (sources, p)
     np.add.at(totals, source_of, np.where(measured, per_table, 0.0))
-    np.add.at(tables, source_of, measured)
+    np.add.at(counts, source_of, measured)
 
     # draw (with replacement) as many sources as there are
     even = np.full(len(names), 1 / len(names))
     times = rng.multinomial(len(names), even, size=RESAMPLINGS)  # (resamplings, sources)
 
-    # finally, average over the tables of the sources drawn
-    resampled_tables = times @ tables  # (resamplings, p)
-    resampled_tables[resampled_tables == 0] = np.nan
-    return (times @ totals) / resampled_tables  # (resamplings, p)
+    # average over the tables of the sources drawn
+    resampled_counts = times @ counts  # (resamplings, p)
+    resampled_counts[resampled_counts == 0] = np.nan
+    return (times @ totals) / resampled_counts  # (resamplings, p)
 
 
 # -------------------------------------------------------------------------------------
@@ -242,11 +242,12 @@ def measure_diversity(
     for table in range(t):
         # we leave out real tables of the same source, as they resemble each other
         others = real[sources != sources[table]]  # (others, p)
-        together = np.concatenate([real[[table]], draws[table]])  # (1 + s, p)
-        apart = _measure_table_distances(together, draws[table], reference=others)  # (1 + s, s)
+        own = draws[table]  # (s, p)
+        from_real = _average_rank_differences(real[[table]], own, reference=others)  # (1, s)
+        from_draws = _average_rank_differences(own, own, reference=others)  # (s, s)
         # a draw is not its own neighbor
-        apart[1 + np.arange(s), np.arange(s)] = np.inf
-        shares[table] = _rank_real_table(apart, neighbors)
+        np.fill_diagonal(from_draws, np.inf)
+        shares[table] = _measure_closer_share(from_real, from_draws, neighbors)
     return Measure(per_table=0.5 - shares[:, None])
 
 
@@ -273,22 +274,22 @@ def measure_fidelity(
         )
 
     shares = np.empty(t)
-    # one real table at a time, as all distances at once would not fit in memory
+    # one real table at a time, as all differences at once would not fit in memory
     for table in range(t):
         # we leave out real tables of the same source, as they resemble each other
         others = real[sources != sources[table]]  # (others, p)
-        together = np.concatenate([real[[table]], draws[table]])  # (1 + s, p)
-        apart = _measure_table_distances(together, others, reference=others)  # (1 + s, others)
-        shares[table] = _rank_real_table(apart, neighbors)
+        from_real = _average_rank_differences(real[[table]], others, reference=others)
+        from_draws = _average_rank_differences(draws[table], others, reference=others)
+        shares[table] = _measure_closer_share(from_real, from_draws, neighbors)
     return Measure(per_table=shares[:, None] - 0.5)
 
 
-def _measure_table_distances(
+def _average_rank_differences(
     tables: np.ndarray, others: np.ndarray, reference: np.ndarray
 ) -> np.ndarray:
-    """Returns the distance of each of the `tables` to each of the `others`. We rank both on each
-    axis (among the `reference` tables) and average their absolute rank differences over all axes.
-    If only one of two tables shows an axis, we count a difference of 1 (and of 0 if neither does).
+    """Returns how far each of the `tables` lies from each of the `others`: their absolute
+    difference in rank on each axis (among the `reference` tables), averaged over all axes. If only
+    one of two tables shows an axis, we count a difference of 1 (and of 0 if neither does).
     """
     ranks = _rank_among(tables, reference)  # (tables, p)
     other_ranks = _rank_among(others, reference)  # (others, p)
@@ -300,12 +301,20 @@ def _measure_table_distances(
     return differences.mean(axis=2)  # (tables, others)
 
 
-def _rank_real_table(apart: np.ndarray, neighbors: int) -> float:
-    """Ranks a real table (the first row) among its draws (the other rows) by the mean distance to
-    their nearest neighbors (the columns).
+def _measure_closer_share(
+    from_real: np.ndarray,  # (1, candidates)
+    from_draws: np.ndarray,  # (s, candidates)
+    neighbors: int,
+) -> float:
+    """Returns the share of the draws that lie closer to their nearest neighbors than their real
+    table does (a tie counts half). A row holds how far one table lies from each candidate for a
+    neighbor.
     """
-    to_nearest = np.sort(apart, axis=1)[:, :neighbors].mean(axis=1)  # (1 + s,)
-    return _rank_among(to_nearest[:1, None], to_nearest[1:, None]).item()
+    nearest_to_real = np.sort(from_real, axis=1)[:, :neighbors]  # (1, neighbors)
+    nearest_to_draws = np.sort(from_draws, axis=1)[:, :neighbors]  # (s, neighbors)
+    real_mean = nearest_to_real.mean(axis=1, keepdims=True)  # (1, 1)
+    draw_means = nearest_to_draws.mean(axis=1, keepdims=True)  # (s, 1)
+    return _rank_among(real_mean, draw_means).item()
 
 
 # -------------------------------------------------------------------------------------

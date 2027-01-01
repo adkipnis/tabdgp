@@ -844,7 +844,7 @@ def _judge_ranks(ranks: np.ndarray, sources: np.ndarray, rng: np.random.Generato
     bias = realism.measure_bias(ranks)
     dispersion = realism.measure_dispersion(ranks)
     verdicts = [bias.judge(sources, rng).verdict, dispersion.judge(sources, rng).verdict]
-    return np.where(bias.tables >= realism.FEWEST_TABLES, np.stack(verdicts), '')
+    return np.where(bias.table_count >= realism.FEWEST_TABLES, np.stack(verdicts), '')
 
 
 # =====================================================================================
