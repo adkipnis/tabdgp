@@ -8,7 +8,7 @@ pipeline:
 1. _nest_factors      draws how many factors each grouping factor nests in
 2. _sample_sizes      draws the sizes of the groups of a factor
 3. assign             assigns each row to one group per factor
-4. _draw_levels       draws the number of levels k of a column (unless a study states it)
+4. _draw_type         draws the type of a column and its k (unless a study states them)
 5. _resolve_column    draws the marginal family of a column, or how unequal its levels are
 6. plan               returns x0, x1, ... as stated or drawn until the budget is met, then y
 7. _sample_marginal   samples the values of a continuous column or a count
@@ -25,6 +25,7 @@ import numpy as np
 from pydantic import ConfigDict, Field
 from pydantic.dataclasses import dataclass as pydantic_dataclass
 
+from tabdgp.field import Shares
 from tabdgp.scm import (
     MARGINAL_FIELDS,
     LeveledType,
@@ -221,9 +222,8 @@ def plan(resolved: Scm, rng: np.random.Generator) -> dict[str, Column]:
     if resolved.columns is None:
         remainder = resolved.design_columns
         while remainder > 0:
-            type = resolved.type_shares.choose(rng)
             # k − 1 may not overflow the budget
-            drawn = _draw_levels(type, remainder + 1, resolved, rng)
+            drawn = _draw_type(resolved.type_shares, remainder + 1, resolved, rng)
             column = _resolve_column(drawn, 'covariate', resolved, rng)
             columns[f'x{len(columns)}'] = column
             remainder -= column.design_columns
@@ -233,22 +233,21 @@ def plan(resolved: Scm, rng: np.random.Generator) -> dict[str, Column]:
     if resolved.outcome_source == 'scm':
         outcome = resolved.outcome_column
         if outcome is None:
-            type = resolved.outcome_type_shares.choose(rng)
-            outcome = _draw_levels(type, resolved.outcome_max_levels, resolved, rng)
+            shares = resolved.outcome_type_shares
+            outcome = _draw_type(shares, resolved.outcome_max_levels, resolved, rng)
         columns['y'] = _resolve_column(outcome, 'outcome', resolved, rng)
     return columns
 
 
-def _draw_levels(
-    type: ColumnType, limit: int, resolved: Scm, rng: np.random.Generator
-) -> StatedColumn:
-    """Draws k (if the type needs one) and returns both as a study states them
-    (e.g. `('categorical', 4)`).
+def _draw_type(shares: Shares, limit: int, resolved: Scm, rng: np.random.Generator) -> StatedColumn:
+    """Draws the type of a column and its k (if the type needs one), in the form in which a study
+    would state them (e.g. `('categorical', 4)`).
 
     `limit` is the largest k that this one column may take: what is left of the budget for a
     covariate, and `outcome_max_levels` for y. A study can also set `max_levels`, which limits every
     column.
     """
+    type = shares.choose(rng)
     if type in get_args(PlainType):
         return type
     extra = rng.geometric(resolved.levels_p)  # 1, 2, ...
