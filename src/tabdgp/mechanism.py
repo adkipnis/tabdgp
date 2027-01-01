@@ -14,9 +14,9 @@
 pipeline:
 ---------
 1. _map_parents     maps the values of a node's parents through the family of the node
-2. _run_mechanism   adds the relative noise and z-scores the node at its unit
-3. _mix_parts       mixes the group part and the row part of a row-unit node by its group share
-4. propagate        returns the values of every node by name, each at its unit
+2. _run_mechanism   adds the relative noise to this output, and z-scores the sum
+3. _mix_parts       mixes two such outputs by the group share (the group and the row part of a node)
+4. propagate        passes the values of each node to its children, and returns them by name
 """
 
 from __future__ import annotations

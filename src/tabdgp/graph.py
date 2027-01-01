@@ -3,12 +3,12 @@
 pipeline:
 ---------
 1. _sample_units    draws the unit of each node
-2. _order_nodes     orders the nodes topologically (the grouping factors first, y last)
-3. _sample_edges    draws the edges from Cauchy node terms and a block bonus
-4. _mask_edges      drops each edge that its child cannot read
-5. _resolve_nodes   draws the family, the scales and the activation of each node
-6. _resolve_parts   draws the group share and the group factor of each row-unit node
-7. connect          returns the graph
+2. _order_nodes     sorts the nodes by these units (the grouping factors first, y last)
+3. _sample_edges    draws edges along this order, from Cauchy node terms and a block bonus
+4. _mask_edges      drops each of these edges that its child cannot read
+5. _resolve_nodes   draws the family, the scales and the activation of each node with a parent left
+6. _resolve_parts   draws the group share and the group factor of each node at the row unit
+7. connect          returns the nodes, the edges and these draws as the graph
 """
 
 from __future__ import annotations
