@@ -25,6 +25,7 @@ cd tabdgp
 uv sync
 uv run pytest               # the fast tests
 uv run pytest -m slow       # the tests of a second or more
+uv run pytest -m manual     # the content check, which CI doesn't run
 ```
 
 ## Find your way
@@ -54,6 +55,8 @@ Three rules keep the generator trustworthy:
 - **The defaults change only through an issue.** The realism checks evaluate them, and downstream
   training corpora depend on them. Open an issue before you change a default distribution of the
   hyperprior, or a check's seed, bar or named gaps. The release notes record each change.
+  Run the content check by hand after such a change, and after one to how a dataset is drawn
+  or summarized.
 - **Written from scratch.** scamd and TabICL's prior are read for ideas; no code is copied
   from either. A mechanism they inspired says so in a comment.
 - **Nothing from downstream.** `src/` imports nothing from metabeta or mixedbench, but
