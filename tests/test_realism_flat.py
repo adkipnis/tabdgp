@@ -125,7 +125,7 @@ def judged() -> realism.Judgments:
     tables = flat.select_tables(pd.read_csv(flat.REAL), 'default')
     schemas = schema.measure_real_schemas(tables)
     redrawn = (schemas['rows'] * schemas['design_columns'] <= MOST_REDRAWN_CELLS).to_numpy()
-    draws = np.empty((len(tables), flat.DRAWS, len(flat.AXES)))  # (t, s, p)
+    draws = np.empty((len(tables), flat.DRAWS, len(flat.AXES)))  # (b, s, p)
     draws[redrawn] = flat.draw_tables('default', tables[redrawn])
     draws[~redrawn] = flat.read_draws('default', tables[~redrawn])
     return flat.judge_draws('default', tables, draws)

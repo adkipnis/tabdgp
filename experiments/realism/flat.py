@@ -306,7 +306,7 @@ def draw_tables(arm: Arm, tables: pd.DataFrame) -> np.ndarray:
     positions = tables['position'].tolist()
     with ProcessPoolExecutor(WORKERS) as pool:
         draws = list(pool.map(_draw_table, [arm] * len(tables), positions, tables['schema']))
-    return np.stack(draws)  # (t, s, p)
+    return np.stack(draws)  # (b, s, p)
 
 
 def _draw_table(arm: Arm, position: int, schema: str) -> np.ndarray:
@@ -511,7 +511,7 @@ def read_draws(arm: Arm, tables: pd.DataFrame) -> np.ndarray:
     expected = np.repeat(tables['position'].to_numpy(), DRAWS)
     if not np.array_equal(own['position'].to_numpy(), expected):
         raise ValueError('the draws are not those of the real tables: run them again')
-    return own[AXES].to_numpy().reshape(len(tables), DRAWS, len(AXES))  # (t, s, p)
+    return own[AXES].to_numpy().reshape(len(tables), DRAWS, len(AXES))  # (b, s, p)
 
 
 def judge_draws(arm: Arm, tables: pd.DataFrame, draws: np.ndarray) -> realism.Judgments:
@@ -523,9 +523,9 @@ def judge_draws(arm: Arm, tables: pd.DataFrame, draws: np.ndarray) -> realism.Ju
 def _report_arm(arm: Arm, name: str, tables: pd.DataFrame) -> list[dict]:
     """The four measures of an arm on a named set of tables, and what helps to explain them."""
     cell = {'arm': arm, 'tables': name}
-    real = tables[AXES].to_numpy()  # (t, p)
-    sources = tables['source'].to_numpy()  # (t,)
-    draws = read_draws(arm, tables)  # (t, s, p)
+    real = tables[AXES].to_numpy()  # (b, p)
+    sources = tables['source'].to_numpy()  # (b,)
+    draws = read_draws(arm, tables)  # (b, s, p)
     judged = judge_draws(arm, tables, draws)
     records = _record_judgment(cell, 'bias', AXES, judged.bias)
     records += _record_judgment(cell, 'dispersion', AXES, judged.dispersion)
@@ -542,20 +542,20 @@ def _report_arm(arm: Arm, name: str, tables: pd.DataFrame) -> list[dict]:
     fidelity = realism.measure_fidelity(real[:, unbiased], draws[:, :, unbiased], sources)
     records += _record_judgment(cell, 'fidelity_unbiased', [''], fidelity.judge(sources, rng))
 
-    ranks = realism.rank_tables(real, draws)  # (t, p)
+    ranks = realism.rank_tables(real, draws)  # (b, p)
     records += _record(cell, 'ranked_tables', AXES, realism.measure_bias(ranks).table_count)
     records += _record(cell, 'pit_distance', AXES, measure_pit_distance(ranks))
     records += _record_values(cell, real, draws)
     # small and large tables apart, since opposite errors cancel
     rows = measure_real_schemas(tables)['rows'].to_numpy()
-    large = rows > np.median(rows)  # (t,)
+    large = rows > np.median(rows)  # (b,)
     for size, chosen in (('small', ~large), ('large', large)):
         bias, dispersion = realism.judge_ranks(ranks[chosen], sources[chosen], rng)
         sized = {'arm': arm, 'tables': f'{name}, {size}'}
         records += _record_judgment(sized, 'bias', AXES, bias)
         records += _record_judgment(sized, 'dispersion', AXES, dispersion)
 
-    # two samples of t tables each: the real ones and the first draw of each, which counts to the
+    # two samples of b tables each: the real ones and the first draw of each, which counts to the
     # source of its real table
     return records + _record_two_samples(cell, real, draws[:, 0], sources, sources, rng)
 
@@ -582,7 +582,7 @@ def _record_values(cell: dict, real: np.ndarray, draws: np.ndarray) -> list[dict
     """
     real_medians, drawn_medians, shown_shares = np.full((3, len(AXES)), np.nan)  # (p,) each
     for axis in range(len(AXES)):
-        showing = ~np.isnan(real[:, axis])  # (t,)
+        showing = ~np.isnan(real[:, axis])  # (b,)
         own = draws[showing, :, axis]  # (tables, s)
         if not showing.any():
             continue
@@ -622,11 +622,11 @@ def _report_real_arm(real: pd.DataFrame) -> list[dict]:
     """
     cell = {'arm': 'real', 'tables': 'all'}
     tables = select_tables(real, 'real')
-    vectors = tables[AXES].to_numpy()  # (t, p)
-    sources = tables['source'].to_numpy()  # (t,)
+    vectors = tables[AXES].to_numpy()  # (b, p)
+    sources = tables['source'].to_numpy()  # (b,)
     fitting = real[real['part'] == 'fitting']
     others = fitting[AXES].to_numpy()  # (s, p)
-    draws = np.broadcast_to(others, (len(vectors), *others.shape))  # (t, s, p)
+    draws = np.broadcast_to(others, (len(vectors), *others.shape))  # (b, s, p)
     rng = np.random.default_rng([SEED, ARMS.index('real')])
     bias, dispersion = realism.judge_ranks(realism.rank_tables(vectors, draws), sources, rng)
     fidelity = realism.measure_fidelity(vectors, draws, sources).judge(sources, rng)
@@ -645,7 +645,7 @@ def _report_real_arm(real: pd.DataFrame) -> list[dict]:
 def judge_difference(
     a: np.ndarray, b: np.ndarray, sources: np.ndarray, rng: np.random.Generator
 ) -> realism.Judgment:
-    """The mean of a − b over the tables per axis (t, p), judged by the tolerance on both sides."""
+    """The mean of a - b over the tables, judged per axis by the tolerance on both sides."""
     # bias is 1/2 minus the mean rank, so it reads any difference put in the ranks' place
     return realism.measure_bias(0.5 - (a - b)).judge(sources, rng)
 
@@ -653,9 +653,9 @@ def judge_difference(
 def _report_changes(real: pd.DataFrame) -> list[dict]:
     """How far independent covariates change the defaults' bias, table by table."""
     tables = select_tables(real, 'independent')
-    vectors = tables[AXES].to_numpy()  # (t, p)
-    default = realism.rank_tables(vectors, read_draws('default', tables))  # (t, p)
-    independent = realism.rank_tables(vectors, read_draws('independent', tables))  # (t, p)
+    vectors = tables[AXES].to_numpy()  # (b, p)
+    default = realism.rank_tables(vectors, read_draws('default', tables))  # (b, p)
+    independent = realism.rank_tables(vectors, read_draws('independent', tables))  # (b, p)
     rng = np.random.default_rng([SEED, ARMS.index('independent'), 2])
     # a lower bias is a higher rank
     change = judge_difference(default, independent, tables['source'].to_numpy(), rng)
@@ -688,7 +688,7 @@ def _report_skills(real: pd.DataFrame) -> list[dict]:
     """
     cell = {'arm': 'default', 'tables': 'predicted'}
     tables = select_predicted(select_tables(real, 'default'))
-    sources = tables['source'].to_numpy()  # (t,)
+    sources = tables['source'].to_numpy()  # (b,)
     skills = pd.read_csv(SKILL)
     if skills['position'].unique().tolist() != tables['position'].tolist():
         raise ValueError('the skills are not those of the real tables: predict them again')
@@ -702,9 +702,9 @@ def _report_skills(real: pd.DataFrame) -> list[dict]:
     records += _record_judgment(cell, 'dispersion', SKILLS, dispersion.judge(sources, rng))
 
     # y's relation on the same tables
-    vectors = tables[AXES].to_numpy()  # (t, p)
+    vectors = tables[AXES].to_numpy()  # (b, p)
     axis = AXES.index('y_relation')
-    ranks = realism.rank_tables(vectors, read_draws('default', tables))[:, [axis]]  # (t, 1)
+    ranks = realism.rank_tables(vectors, read_draws('default', tables))[:, [axis]]  # (b, 1)
     relation = realism.measure_bias(ranks).judge(sources, rng)
     records += _record_judgment(cell, 'bias', ['y_relation'], relation)
     apart = judge_difference(skill_ranks, ranks, sources, rng)

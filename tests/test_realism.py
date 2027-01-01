@@ -321,8 +321,8 @@ def test_the_interval_resamples_sources_not_tables() -> None:
 
 def _paired_normal(rng: np.random.Generator, spread: float = 1.0) -> tuple[np.ndarray, np.ndarray]:
     """2,000 real tables by 3 standard normal summaries, and 39 draws each, `spread` times as wide."""
-    real = rng.standard_normal((2000, 3))  # (t, p)
-    draws = spread * rng.standard_normal((2000, 39, 3))  # (t, s, p)
+    real = rng.standard_normal((2000, 3))  # (b, p)
+    draws = spread * rng.standard_normal((2000, 39, 3))  # (b, s, p)
     return real, draws
 
 
@@ -385,8 +385,8 @@ def test_a_tables_fidelity_does_not_depend_on_the_other_tables_draws() -> None:
     Draws ten times as wide at the last table leave every other table's fidelity unchanged.
     """
     rng = np.random.default_rng(10)
-    real = rng.standard_normal((30, 3))  # (t, p)
-    draws = rng.standard_normal((30, 39, 3))  # (t, s, p)
+    real = rng.standard_normal((30, 3))  # (b, p)
+    draws = rng.standard_normal((30, 39, 3))  # (b, s, p)
     wider = np.concatenate([draws[:-1], 10 * draws[-1:]])
     sources = np.arange(30)
     before = measure_fidelity(real, draws, sources).per_table
@@ -397,8 +397,8 @@ def test_a_tables_fidelity_does_not_depend_on_the_other_tables_draws() -> None:
 def test_diversity_and_fidelity_read_3_neighbors() -> None:
     """The choice of #111, on the faults to which fidelity has to be sensitive."""
     rng = np.random.default_rng(14)
-    real = rng.standard_normal((30, 3))  # (t, p)
-    draws = rng.standard_normal((30, 20, 3))  # (t, s, p)
+    real = rng.standard_normal((30, 3))  # (b, p)
+    draws = rng.standard_normal((30, 20, 3))  # (b, s, p)
     for measure in (measure_diversity, measure_fidelity):
         default = measure(real, draws, np.arange(30)).per_table
         assert np.array_equal(default, measure(real, draws, np.arange(30), neighbors=3).per_table)
@@ -425,9 +425,9 @@ def _fidelity_at(spread: float) -> float:
     Every spread reads the same real tables and stretches the same draws.
     """
     rng = np.random.default_rng(9)
-    centers = rng.standard_normal((200, 4))  # (t, p)
+    centers = rng.standard_normal((200, 4))  # (b, p)
     real = centers + rng.standard_normal((200, 4))
-    draws = centers[:, None] + spread * rng.standard_normal((200, 39, 4))  # (t, s, p)
+    draws = centers[:, None] + spread * rng.standard_normal((200, 39, 4))  # (b, s, p)
     return measure_fidelity(real, draws, sources=np.arange(200)).mean.item()
 
 
@@ -530,9 +530,9 @@ def test_diversity_is_0_for_exchangeable_draws_and_negative_if_they_are_crowded(
     """
     rng = np.random.default_rng(15)
     centers = rng.standard_normal((200, 1, 4))
-    real = centers[:, 0] + rng.standard_normal((200, 4))  # (t, p)
-    draws = centers + rng.standard_normal((200, 80, 4))  # (t, s, p)
-    from_center = np.linalg.norm(draws - centers, axis=2)  # (t, s)
+    real = centers[:, 0] + rng.standard_normal((200, 4))  # (b, p)
+    draws = centers + rng.standard_normal((200, 80, 4))  # (b, s, p)
+    from_center = np.linalg.norm(draws - centers, axis=2)  # (b, s)
     central = np.argsort(from_center, axis=1)[:, :40]
     trimmed = np.take_along_axis(draws, central[:, :, None], axis=1)
     clumped = np.repeat(draws[:, :16], 5, axis=1) + 0.1 * rng.standard_normal((200, 80, 4))
@@ -563,8 +563,8 @@ def test_an_axis_that_fails_on_bias_is_left_out_of_dispersion_and_diversity() ->
     The verdicts blame bias alone, and fidelity still reads every axis.
     """
     rng = np.random.default_rng(15)
-    real = rng.standard_normal((400, 3))  # (t, p)
-    draws = rng.standard_normal((400, 39, 3))  # (t, s, p)
+    real = rng.standard_normal((400, 3))  # (b, p)
+    draws = rng.standard_normal((400, 39, 3))  # (b, s, p)
     draws[:, :, 0] += 3
     sources = np.arange(400)
     judged = judge(real, draws, sources, np.random.default_rng(16))

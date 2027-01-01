@@ -331,7 +331,7 @@ def test_reliability_steps_up_spearmans_rho_between_the_halves_and_averages_the_
     """
     first = [[1.0, 1.0], [2.0, 2.0], [3.0, 4.0], [4.0, 3.0]]
     second = [[1.0, 2.0], [2.0, 1.0], [3.0, 3.0], [4.0, np.nan]]
-    halves = np.array([first, second]).transpose(1, 0, 2)[..., None]  # (t, h, 2, p)
+    halves = np.array([first, second]).transpose(1, 0, 2)[..., None]  # (b, h, 2, p)
     assert check_reliability(halves) == pytest.approx([(1.6 / 1.8 + 2 / 3) / 2])
 
 
@@ -349,9 +349,9 @@ MOVED = [
 
 def test_the_share_moved_counts_the_tables_moved_beyond_their_halves_mean_difference() -> None:
     """Two of the five tables that show the axis whole, moved and in some halving move."""
-    full = np.array([[table] for table, _, _ in MOVED])  # (t, p)
-    moved = np.array([[value] for _, value, _ in MOVED])  # (t, p)
-    halves = np.array([halvings for _, _, halvings in MOVED])[..., None]  # (t, h, 2, p)
+    full = np.array([[table] for table, _, _ in MOVED])  # (b, p)
+    moved = np.array([[value] for _, value, _ in MOVED])  # (b, p)
+    halves = np.array([halvings for _, _, halvings in MOVED])[..., None]  # (b, h, 2, p)
     assert check_moved(full, moved, halves) == pytest.approx([2 / 5])
 
 

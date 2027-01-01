@@ -244,8 +244,8 @@ def check_reliability(halves: np.ndarray) -> np.ndarray:
     reliability = np.empty((h, p))
     for halving in range(h):
         for axis in range(p):
-            first = halves[:, halving, 0, axis]  # (t,)
-            second = halves[:, halving, 1, axis]  # (t,)
+            first = halves[:, halving, 0, axis]  # (b,)
+            second = halves[:, halving, 1, axis]  # (b,)
             shown = ~np.isnan(first) & ~np.isnan(second)
             rho = stats.spearmanr(first[shown], second[shown]).statistic
             reliability[halving, axis] = 2 * rho / (1 + rho)
@@ -257,12 +257,12 @@ def check_moved(full: np.ndarray, moved: np.ndarray, halves: np.ndarray) -> np.n
     difference between their halves, over the tables that show the axis whole, moved and in
     some halving.
     """
-    distance = _find_distance(full, moved)  # (t, p)
-    differences = _find_distance(halves[:, :, 0], halves[:, :, 1])  # (t, h, p)
-    halvings = np.sum(~np.isnan(differences), axis=1)  # (t, p)
+    distance = _find_distance(full, moved)  # (b, p)
+    differences = _find_distance(halves[:, :, 0], halves[:, :, 1])  # (b, h, p)
+    halvings = np.sum(~np.isnan(differences), axis=1)  # (b, p)
     # a table no halving shows has no spread
     with np.errstate(invalid='ignore'):
-        spread = np.nansum(differences, axis=1) / halvings  # (t, p)
+        spread = np.nansum(differences, axis=1) / halvings  # (b, p)
     shown = ~np.isnan(distance) & ~np.isnan(spread)
     beyond = shown & (distance > spread)
     return beyond.sum(axis=0) / shown.sum(axis=0)
@@ -582,7 +582,7 @@ def report() -> None:
         tasks = tables.index[tables['population'] == population]
         own = vectors[vectors['task'].isin(tasks)]
         arrays = _arrange_vectors(own)
-        sources = tables.loc[arrays['tasks'], 'source'].to_numpy()  # (t,)
+        sources = tables.loc[arrays['tasks'], 'source'].to_numpy()  # (b,)
         reported += [_report_population(arrays, sources).assign(population=population)]
     columns = ['population', 'axis', 'family']
     table = pd.concat(reported, ignore_index=True)
@@ -593,7 +593,7 @@ def report() -> None:
 def _arrange_vectors(vectors: pd.DataFrame) -> dict[str, np.ndarray]:
     """The measured tables' vectors as arrays, the tables in task order."""
     indexed = vectors.set_index(['variant', 'task']).sort_index()
-    tasks = np.sort(vectors['task'].unique())  # (t,)
+    tasks = np.sort(vectors['task'].unique())  # (b,)
 
     def read(variant: str, columns: list[str]) -> np.ndarray:
         return indexed.loc[variant].loc[tasks, columns].to_numpy(dtype=np.float64)
@@ -601,10 +601,10 @@ def _arrange_vectors(vectors: pd.DataFrame) -> dict[str, np.ndarray]:
     halves = [[read(f'half_{h}_{side}', list(AXES)) for side in range(2)] for h in range(HALVINGS)]
     return {
         'tasks': tasks,
-        'full': read('table', list(AXES)),  # (t, p)
-        'sizes': read('table', SIZES),  # (t, 2)
-        'halves': np.array(halves).transpose(2, 0, 1, 3),  # (t, h, 2, p)
-        'faults': np.stack([read(f'fault_{f}', list(AXES)) for f in FAULTS], axis=1),  # (t, f, p)
+        'full': read('table', list(AXES)),  # (b, p)
+        'sizes': read('table', SIZES),  # (b, 2)
+        'halves': np.array(halves).transpose(2, 0, 1, 3),  # (b, h, 2, p)
+        'faults': np.stack([read(f'fault_{f}', list(AXES)) for f in FAULTS], axis=1),  # (b, f, p)
         'changes': np.stack([read(f'change_{c}', list(AXES)) for c in CHANGES], axis=1),
     }
 
@@ -649,12 +649,12 @@ def _report_population(arrays: dict[str, np.ndarray], sources: np.ndarray) -> pd
 
 def _check_axes(arrays: dict[str, np.ndarray]) -> dict[str, np.ndarray]:
     """Each of the five checks' values per axis, each run on its own."""
-    full = arrays['full']  # (t, p)
+    full = arrays['full']  # (b, p)
     halves = arrays['halves']
     p = full.shape[1]
     # each axis read under its own fault
     faults = [FAULTS.index(find_fault(AXES[name])) for name in AXES]
-    faulted = arrays['faults'][:, faults, np.arange(p)]  # (t, p)
+    faulted = arrays['faults'][:, faults, np.arange(p)]  # (b, p)
     shown = ~np.isnan(full)
     checked = {
         'support': shown.sum(axis=0).astype(np.float64),
@@ -685,14 +685,14 @@ def _resample_checks(arrays: dict[str, np.ndarray], sources: np.ndarray) -> dict
     resampled = {check: [] for check in CHECKS}
     for _ in range(RESAMPLES):
         drawn = rng.choice(distinct, size=len(distinct))
-        tables = np.concatenate([rows[source] for source in drawn])  # (t',)
+        tables = np.concatenate([rows[source] for source in drawn])  # (tables,)
         arrays_drawn = {
             name: arrays[name][tables] for name in ['full', 'halves', 'faults', 'changes']
         }
         checked = _check_axes(arrays_drawn)
         for check in CHECKS:
             resampled[check] += [checked[check]]
-    return {check: np.array(values) for check, values in resampled.items()}  # (b, p) each
+    return {check: np.array(values) for check, values in resampled.items()}  # (resamplings, p) each
 
 
 def _report_distinct(

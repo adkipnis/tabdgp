@@ -231,13 +231,13 @@ def find_readers(structure: str) -> np.ndarray:
 
 @dataclass(frozen=True)
 class Tables:
-    """The fitting part's real tables: t tables on p axes."""
+    """The fitting part's real tables: b tables on p axes."""
 
-    values: np.ndarray  # (t, p), as measured
-    scores: np.ndarray  # (t, p), each axis's normal scores
-    faulted: dict[str, np.ndarray]  # (t, p) per structure removed, on the scale of `scores`
-    sources: np.ndarray  # (t,)
-    large: np.ndarray  # (t,), more rows than the median table
+    values: np.ndarray  # (b, p), as measured
+    scores: np.ndarray  # (b, p), each axis's normal scores
+    faulted: dict[str, np.ndarray]  # (b, p) per structure removed, on the scale of `scores`
+    sources: np.ndarray  # (b,)
+    large: np.ndarray  # (b,), more rows than the median table
 
 
 # each worker process loads them once
@@ -265,7 +265,7 @@ def load_tables() -> Tables:
 
 
 def find_alike_axes(values: np.ndarray) -> np.ndarray:
-    """The axes (p,) of the most common pattern of shown axes among the tables (t, p)."""
+    """The axes (p,) of the most common pattern of shown axes among the tables (b, p)."""
     patterns, tables = np.unique(~np.isnan(values), axis=0, return_counts=True)
     return patterns[np.argmax(tables)]
 
@@ -273,7 +273,7 @@ def find_alike_axes(values: np.ndarray) -> np.ndarray:
 def select_alike(tables: Tables) -> Tables:
     """The tables that show all axes of the most common pattern, on these axes alone."""
     axes = find_alike_axes(tables.values)
-    rows = ~np.isnan(tables.values[:, axes]).any(axis=1)  # (t,)
+    rows = ~np.isnan(tables.values[:, axes]).any(axis=1)  # (b,)
     values = tables.values[rows][:, axes]
     return Tables(
         values=values,
@@ -302,7 +302,7 @@ def score_normally(values: np.ndarray, reference: np.ndarray) -> np.ndarray:
 class Split:
     """One half of the sources plays the real tables, the other half the draws."""
 
-    real: np.ndarray  # (t,), indices of the tables
+    real: np.ndarray  # (b,), indices of the tables
     draws: np.ndarray  # (d,)
 
 
@@ -401,11 +401,11 @@ def crowd(draws: np.ndarray, sources: np.ndarray, share: float) -> np.ndarray:
 
 def _measure_cell(tables: Tables, split: Split, planted: Planted) -> tuple[np.ndarray, float]:
     """Each measure per axis (measures, p) and fidelity."""
-    real = tables.scores[split.real]  # (t, p)
+    real = tables.scores[split.real]  # (b, p)
     sources = tables.sources[split.real]
     large = tables.large[split.real]
-    ranks = _rank_real(real, planted.draws)  # (t, p)
-    per_table = measure_fidelity(real, planted.draws, sources)  # (t,)
+    ranks = _rank_real(real, planted.draws)  # (b, p)
+    per_table = measure_fidelity(real, planted.draws, sources)  # (b,)
     shown = np.mean(~np.isnan(planted.draws), axis=0)  # (p,)
     if planted.small_draws is not None:
         small_ranks = _rank_real(real, planted.small_draws)
@@ -426,12 +426,12 @@ def _measure_cell(tables: Tables, split: Split, planted: Planted) -> tuple[np.nd
 
 
 def _rank_real(real: np.ndarray, draws: np.ndarray) -> np.ndarray:
-    """Each real table's ranks among the shared draws (t, p)."""
+    """Each real table's ranks among the shared draws (b, p)."""
     return realism.rank_tables(real, _share_draws(real, draws))
 
 
 def _share_draws(real: np.ndarray, draws: np.ndarray) -> np.ndarray:
-    """The same draws for every real table (t, d, p)."""
+    """The same draws for every real table (b, d, p)."""
     return np.broadcast_to(draws, (len(real), *draws.shape))
 
 
@@ -441,7 +441,7 @@ def _share_draws(real: np.ndarray, draws: np.ndarray) -> np.ndarray:
 
 
 def measure_fidelity(real: np.ndarray, draws: np.ndarray, sources: np.ndarray) -> np.ndarray:
-    """`realism.measure_fidelity` per table (t,), on draws (d, p) that every real table shares."""
+    """`realism.measure_fidelity` per table (b,), on draws (d, p) that every real table shares."""
     distance, neighbors = CURRENT
     return compare_neighbors(real, draws, sources, distance, (neighbors,))[0]
 
@@ -453,7 +453,7 @@ def compare_neighbors(
     distance: Distance,
     neighbors: tuple[int, ...] = NEIGHBORS,
 ) -> np.ndarray:
-    """Fidelity per table for each number of neighbors (counts, t). The tables of a source
+    """Fidelity per table for each number of neighbors (counts, b). The tables of a source
     share their ruler and their draws, so the draws' reaches are measured once per source.
     """
     if distance == 'ranks_pooled':
@@ -476,7 +476,7 @@ def measure_diversity(
     draw_sources: np.ndarray,
     neighbors: int = CURRENT[1],
 ) -> np.ndarray:
-    """`realism.measure_diversity` per table (t,), on draws (d, p) that every real table shares.
+    """`realism.measure_diversity` per table (b,), on draws (d, p) that every real table shares.
     These draws are real tables too, so a draw's own source (d,) is left out of its neighbors,
     like a real table's, which is not among the draws.
     """
@@ -862,7 +862,7 @@ def draw(schemas: int | None, runs: Path) -> None:
         ]
         with ProcessPoolExecutor(WORKERS) as pool:
             vectors = list(pool.map(_draw_schema, tasks, chunksize=4))
-        np.save(runs / f'backup-{arm}.npy', np.stack(vectors))  # (t, s, p)
+        np.save(runs / f'backup-{arm}.npy', np.stack(vectors))  # (b, s, p)
 
 
 def _list_schemas() -> pd.DataFrame:
@@ -892,13 +892,13 @@ def backup(runs_of_backup: int, runs: Path) -> None:
 def _run_backup(task: tuple[int, Path]) -> dict[str, np.ndarray]:
     """One run's verdicts, its fidelity and its diversity."""
     index, runs = task
-    default = np.load(runs / 'backup-default.npy')  # (t, s, p)
-    independent = np.load(runs / 'backup-independent.npy')  # (t, s, p)
+    default = np.load(runs / 'backup-default.npy')  # (b, s, p)
+    independent = np.load(runs / 'backup-independent.npy')  # (b, s, p)
     sources = _list_schemas()['source'].to_numpy()[: len(default)]
     rng = np.random.default_rng([JUDGE_SEED, index])
-    real = default[:, index]  # (t, p)
-    others = np.delete(default, index, axis=1)  # (t, s - 1, p)
-    faulted = np.delete(independent, index, axis=1)  # (t, s - 1, p)
+    real = default[:, index]  # (b, p)
+    others = np.delete(default, index, axis=1)  # (b, s - 1, p)
+    faulted = np.delete(independent, index, axis=1)  # (b, s - 1, p)
     fidelity = realism.measure_fidelity(real, others, sources).judge(sources, rng)
     default_verdicts = _judge_ranks(realism.rank_tables(real, others), sources, rng)
     independent_verdicts = _judge_ranks(realism.rank_tables(real, faulted), sources, rng)

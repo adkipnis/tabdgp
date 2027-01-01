@@ -80,7 +80,7 @@ class Judgment:
 class Measure:
     """One of the four measures, with a value per real table and axis."""
 
-    per_table: np.ndarray  # (t, p), NaN where a table is not measured
+    per_table: np.ndarray  # (b, p), NaN where a table is not measured
     upper: float = np.inf  # the upper limit of the mean (the lower one is always -TOLERANCE)
 
     @property
@@ -123,7 +123,7 @@ def _resample_means(
     """
     # sum over the tables of each source
     names, source_of = np.unique(sources, return_inverse=True)
-    measured = ~np.isnan(per_table)  # (t, p)
+    measured = ~np.isnan(per_table)  # (b, p)
     totals = np.zeros((len(names), per_table.shape[1]))  # (sources, p)
     counts = np.zeros((len(names), per_table.shape[1]))  # (sources, p)
     np.add.at(totals, source_of, np.where(measured, per_table, 0.0))
@@ -145,8 +145,8 @@ def _resample_means(
 
 
 def rank_tables(
-    real: np.ndarray,  # (t, p)
-    draws: np.ndarray,  # (t, s, p)
+    real: np.ndarray,  # (b, p)
+    draws: np.ndarray,  # (b, s, p)
 ) -> np.ndarray:
     """Ranks each real table among its own draws, per axis: the share of the draws below it (a tie
     counts half). If the draws are as good as the real tables, these ranks are uniform (Talts et
@@ -155,14 +155,14 @@ def rank_tables(
     We leave out the draws that don't show the axis. NaN if the real table doesn't show it, or if
     fewer than FEWEST_DRAWS of its draws do.
     """
-    value = real[:, None]  # (t, 1, p)
-    below = np.sum(draws < value, axis=1)  # (t, p)
-    tied = np.sum(draws == value, axis=1)  # (t, p)
-    shown = np.sum(~np.isnan(draws), axis=1)  # (t, p)
-    ranked = ~np.isnan(real) & (shown >= FEWEST_DRAWS)  # (t, p)
+    value = real[:, None]  # (b, 1, p)
+    below = np.sum(draws < value, axis=1)  # (b, p)
+    tied = np.sum(draws == value, axis=1)  # (b, p)
+    shown = np.sum(~np.isnan(draws), axis=1)  # (b, p)
+    ranked = ~np.isnan(real) & (shown >= FEWEST_DRAWS)  # (b, p)
     ranks = np.full(real.shape, np.nan)
     ranks[ranked] = (below[ranked] + tied[ranked] / 2) / shown[ranked]
-    return ranks  # (t, p)
+    return ranks  # (b, p)
 
 
 def measure_bias(ranks: np.ndarray) -> Measure:
@@ -200,9 +200,9 @@ def judge_ranks(
 
 
 def measure_diversity(
-    real: np.ndarray,  # (t, p)
-    draws: np.ndarray,  # (t, s, p)
-    sources: np.ndarray,  # (t,)
+    real: np.ndarray,  # (b, p)
+    draws: np.ndarray,  # (b, s, p)
+    sources: np.ndarray,  # (b,)
     neighbors: int = NEIGHBORS,
 ) -> Measure:
     """Returns whether the draws of each real table are crowded. It is about 0 if they are as spread
@@ -213,7 +213,7 @@ def measure_diversity(
     draws as the real table does (a tie counts half). Note that a shift lowers it too, so only
     measure it on the axes where bias doesn't fail.
     """
-    t, s, _ = draws.shape
+    b, s, _ = draws.shape
     if s - 1 < neighbors:
         raise ValueError(f'a draw has {s - 1} other draws, fewer than the {neighbors} neighbors')
     if len(np.unique(sources)) < 2:
@@ -221,8 +221,8 @@ def measure_diversity(
             'the real tables share one source, so none is left to rank the draws among'
         )
 
-    shares = np.empty(t)
-    for table in range(t):
+    shares = np.empty(b)
+    for table in range(b):
         # we leave out real tables of the same source, as they resemble each other
         others = real[sources != sources[table]]  # (others, p)
         own = draws[table]  # (s, p)
@@ -235,9 +235,9 @@ def measure_diversity(
 
 
 def measure_fidelity(
-    real: np.ndarray,  # (t, p)
-    draws: np.ndarray,  # (t, s, p)
-    sources: np.ndarray,  # (t,)
+    real: np.ndarray,  # (b, p)
+    draws: np.ndarray,  # (b, s, p)
+    sources: np.ndarray,  # (b,)
     neighbors: int = NEIGHBORS,
 ) -> Measure:
     """Returns whether the draws of each real table resemble the real tables. It is about 0 if they
@@ -246,19 +246,19 @@ def measure_fidelity(
     Fidelity is the share of the draws that lie at least as close to their nearest real tables as
     their own real table does (a tie counts half), minus 0.5 (cf. Naeem et al., 2020).
     """
-    t = len(real)
+    b = len(real)
     # the tables of the largest source have the fewest neighbors
     _, source_sizes = np.unique(sources, return_counts=True)
-    fewest_others = t - int(source_sizes.max())
+    fewest_others = b - int(source_sizes.max())
     if fewest_others < neighbors:
         raise ValueError(
             f'a source leaves {fewest_others} real tables of other sources, '
             f'fewer than the {neighbors} neighbors'
         )
 
-    shares = np.empty(t)
+    shares = np.empty(b)
     # one real table at a time, as all differences at once would not fit in memory
-    for table in range(t):
+    for table in range(b):
         # we leave out real tables of the same source, as they resemble each other
         others = real[sources != sources[table]]  # (others, p)
         from_real = _average_rank_differences(real[[table]], others, reference=others)
@@ -316,9 +316,9 @@ class Judgments:
 
 
 def judge(
-    real: np.ndarray,  # (t, p)
-    draws: np.ndarray,  # (t, s, p)
-    sources: np.ndarray,  # (t,)
+    real: np.ndarray,  # (b, p)
+    draws: np.ndarray,  # (b, s, p)
+    sources: np.ndarray,  # (b,)
     rng: np.random.Generator,
 ) -> Judgments:
     """Judges the draws of the real tables by all four measures. We leave the axes where bias fails
