@@ -297,40 +297,49 @@ def _aggregate_across_covariates(values: list[float]) -> dict[str, float]:
 def _measure_relations(
     columns: dict[str, np.ndarray], metadata: dict[str, Column], outcome: Outcome | None
 ) -> dict[str, float]:
-    """Returns the axes that follow from the relations: those between covariates, and the largest
-    relation of y with a covariate.
+    """Returns the axes that tell how strongly the columns of a table depend on each other, i.e. the
+    covariates among each other, and y on the covariates. First, we relate each pair of columns. The
+    number of pairs differs between tables, so we then reduce the relations to a few values that we
+    can compare (e.g. their median).
     """
     # first, relate all columns at once, with y as the last one
-    related, related_metadata = dict(columns), dict(metadata)
+    related = dict(columns)
+    related_metadata = dict(metadata)
     if outcome is not None:
-        related['y'], related_metadata['y'] = outcome.columns['y'], outcome.metadata['y']
+        related['y'] = outcome.columns['y']
+        related_metadata['y'] = outcome.metadata['y']
     relations, corrected = _relate_columns(related, related_metadata)
 
     # then, summarize the relations between covariates
-    x = len(columns)
-    between = relations[:x, :x]
-    is_numeric = np.array([column.levels is None for column in metadata.values()])  # (x,)
+    d = len(columns)
+    between = relations[:d, :d]
+    is_numeric = np.array([column.levels is None for column in metadata.values()])  # (d,)
     rho = between[np.ix_(is_numeric, is_numeric)]
-    measured = _aggregate_relations(between, corrected[:x, :x], metadata)
+    measured = _aggregate_relations(between, corrected[:d, :d], metadata)
     measured['not_monotone_p90'] = _measure_not_monotone(_select_numeric(columns, metadata), rho)
 
     # finally, find the covariate that y relates to most
     if outcome is not None:
-        measured['y_relation'] = float(relations[x, :x].max())
+        measured['y_relation'] = float(relations[d, :d].max())
     return measured
 
 
-def _rank_ties(values: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
-    """Returns the lowest and the highest rank of each value, from 1 to n (equal without ties)."""
+def _count_below(values: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """Counts for each value how many values lie below it, and how many lie at or below it."""
+    # count how often each distinct value occurs, from the smallest to the largest
     _, inverse, counts = np.unique(values, return_inverse=True, return_counts=True)  # (n,), (u,)
-    highest = np.cumsum(counts)  # (u,)
-    return (highest - counts + 1)[inverse], highest[inverse]  # (n,) each
+    at_or_below = np.cumsum(counts)  # (u,)
+    below = at_or_below - counts  # (u,)
+    return below[inverse], at_or_below[inverse]  # (n,) each
 
 
-def _rank_average(values: np.ndarray) -> np.ndarray:
-    """Returns the rank of each value, from 1 to n (tied values share their average rank)."""
-    lowest, highest = _rank_ties(values)  # (n,) each
-    return (lowest + highest) / 2
+def _rank(values: np.ndarray) -> np.ndarray:
+    """Returns the rank of each value, from 1 to n. Tied values share the mean of their ranks (e.g.
+    5, 7, 7 get the ranks 1, 2.5, 2.5).
+    """
+    below, at_or_below = _count_below(values)
+    # tied values take up the ranks from below + 1 to at_or_below, and this is their mean
+    return (below + 1 + at_or_below) / 2
 
 
 def _code_column(values: np.ndarray, column: Column) -> np.ndarray:
@@ -340,7 +349,7 @@ def _code_column(values: np.ndarray, column: Column) -> np.ndarray:
     if column.type == 'categorical':
         _, codes = np.unique(values, return_inverse=True)  # (n,)
         return np.eye(codes.max() + 1)[codes]  # (n, k)
-    ranks = _rank_average(values)  # (n,)
+    ranks = _rank(values)  # (n,)
     return (ranks - ranks.mean())[:, None]  # (n, 1)
 
 
@@ -355,11 +364,11 @@ def _relate_columns(
     (k - 1 if it is categorical, 1 otherwise).
     """
     coded = [_code_column(columns[name], column) for name, column in metadata.items()]
-    sizes = np.array([values.shape[1] for values in coded])  # (x,)
-    types = np.array([column.type for column in metadata.values()])  # (x,)
+    sizes = np.array([values.shape[1] for values in coded])  # (d,)
+    types = np.array([column.type for column in metadata.values()])  # (d,)
     is_categorical = types == 'categorical'
-    dimensions = sizes - is_categorical  # (x,)
-    phi_squared = _measure_phi_squared(np.hstack(coded), sizes)  # (x, x)
+    dimensions = sizes - is_categorical  # (d,)
+    phi_squared = _measure_phi_squared(np.hstack(coded), sizes)  # (d, d)
     relations = np.sqrt(phi_squared / np.minimum.outer(dimensions, dimensions))
     corrected = _correct_relations(phi_squared, dimensions, is_categorical, rows=len(coded[0]))
     np.fill_diagonal(relations, math.nan)
@@ -375,8 +384,8 @@ def _measure_phi_squared(coded: np.ndarray, sizes: np.ndarray) -> np.ndarray:
     products = coded.T @ coded - np.outer(sums, sums) / len(coded)
     shares = products**2 / np.outer(squares, squares)
     # sum over the block of each pair
-    starts = np.cumsum(sizes) - sizes  # (x,)
-    return np.add.reduceat(np.add.reduceat(shares, starts, axis=0), starts, axis=1)  # (x, x)
+    starts = np.cumsum(sizes) - sizes  # (d,)
+    return np.add.reduceat(np.add.reduceat(shares, starts, axis=0), starts, axis=1)  # (d, d)
 
 
 def _correct_relations(
@@ -389,10 +398,10 @@ def _correct_relations(
     number of levels). This turns η into the root of Kelley's ε², and V into the corrected V of
     Bergsma (2013). We don't correct |ρ|, as it has no number of levels.
     """
-    chance = np.outer(dimensions, dimensions) / (rows - 1)  # (x, x)
+    chance = np.outer(dimensions, dimensions) / (rows - 1)  # (d, d)
     chance[np.ix_(~is_categorical, ~is_categorical)] = 0
-    shrunk = dimensions - dimensions**2 / (rows - 1)  # (x,)
-    both_categorical = np.logical_and.outer(is_categorical, is_categorical)  # (x, x)
+    shrunk = dimensions - dimensions**2 / (rows - 1)  # (d,)
+    both_categorical = np.logical_and.outer(is_categorical, is_categorical)  # (d, d)
     largest = np.where(both_categorical, np.minimum.outer(shrunk, shrunk), 1 - chance)
     return np.sqrt(np.clip((phi_squared - chance) / largest, 0, None))
 
@@ -404,17 +413,17 @@ def _aggregate_relations(
     columns (raw). Over all types, we take the median over the pairs, and the median and P90 over
     the largest relation of each covariate (all three corrected for the number of levels).
     """
-    x = len(metadata)
+    d = len(metadata)
     # a single covariate has no other one to relate to
-    if x < 2:
+    if d < 2:
         return {}
     measured: dict[str, float] = {}
-    largest = np.nanmax(relations, axis=1)  # (x,)
-    types = np.array([column.type for column in metadata.values()])  # (x,)
+    largest = np.nanmax(relations, axis=1)  # (d,)
+    types = np.array([column.type for column in metadata.values()])  # (d,)
     for type in np.unique(types):
         measured[f'{type}_relation_max'] = float(np.max(largest[types == type]))
-    pairs = corrected[np.triu_indices(x, 1)]
-    largest_corrected = np.nanmax(corrected, axis=1)  # (x,)
+    pairs = corrected[np.triu_indices(d, 1)]
+    largest_corrected = np.nanmax(corrected, axis=1)  # (d,)
     measured['corrected_pair_relation_median'] = float(np.median(pairs))
     measured['corrected_relation_median'] = float(np.median(largest_corrected))
     measured['corrected_relation_p90'] = float(np.quantile(largest_corrected, 0.9))
@@ -427,14 +436,14 @@ def _measure_not_monotone(numeric: list[np.ndarray], rho: np.ndarray) -> float:
     monotone one. Thus, for each pair, we take the larger ξ of its two directions and subtract ρ²
     (floored at 0). The axis is the P90 over the pairs. It is near 0 if all dependence is monotone.
     """
-    x = len(numeric)
-    if x < 2:
+    d = len(numeric)
+    if d < 2:
         return math.nan
     # ties follow the order of the rows, so we shuffle them first (a real table may be sorted)
     shuffle = np.random.default_rng(SHUFFLE_SEED).permutation(len(numeric[0]))  # (n,)
-    shuffled = np.stack(numeric, axis=1)[shuffle]  # (n, x)
-    xi = _measure_xi(shuffled)  # (x, x)
-    upper = np.triu_indices(x, 1)
+    shuffled = np.stack(numeric, axis=1)[shuffle]  # (n, d)
+    xi = _measure_xi(shuffled)  # (d, d)
+    upper = np.triu_indices(d, 1)
     larger = np.maximum(xi[upper], xi.T[upper])
     excess = np.clip(larger - rho[upper] ** 2, 0, None)
     return float(np.quantile(excess, 0.9))
@@ -448,19 +457,19 @@ def _measure_xi(values: np.ndarray) -> np.ndarray:
     and r_i and l_i the number of rows in which the second column is at most, and at least, as large
     as in row i (Chatterjee, 2021, eq. 1.2).
     """
-    rows, x = values.shape
+    rows, d = values.shape
     # first, count the rows at or below each value (r), and at or above it (l)
-    below = np.empty((rows, x), dtype=np.int64)
-    above = np.empty((rows, x), dtype=np.int64)
-    for j in range(x):
-        lowest, below[:, j] = _rank_ties(values[:, j])
-        above[:, j] = rows - lowest + 1
-    spread = 2 * np.sum(above.astype(np.float64) * (rows - above), axis=0)  # (x,)
+    at_or_below = np.empty((rows, d), dtype=np.int64)
+    at_or_above = np.empty((rows, d), dtype=np.int64)
+    for j in range(d):
+        below, at_or_below[:, j] = _count_below(values[:, j])
+        at_or_above[:, j] = rows - below
+    spread = 2 * np.sum(at_or_above.astype(np.float64) * (rows - at_or_above), axis=0)  # (d,)
     # then, sort the rows by each column and sum up the steps in r
-    xi = np.empty((x, x))
-    for i in range(x):
+    xi = np.empty((d, d))
+    for i in range(d):
         order = np.argsort(values[:, i], kind='stable')  # (n,)
-        steps = np.abs(np.diff(below[order], axis=0)).sum(axis=0)  # (x,)
+        steps = np.abs(np.diff(at_or_below[order], axis=0)).sum(axis=0)  # (d,)
         xi[i] = 1 - rows * steps / spread
     return xi
 
@@ -485,7 +494,7 @@ def _measure_condition_index(covariates: Covariates) -> float:
         block = design.matrix[:, positions]  # (n, size)
         basis, _ = np.linalg.qr(block - block.mean(axis=0))  # (n, size)
         bases.append(basis)
-    spans = np.hstack(bases)  # (n, d - 1)
+    spans = np.hstack(bases)  # (n, sum of sizes)
     # note that a column that is the sum of others still gets a large finite index,
     # as we store its values rounded to float32
     if np.linalg.matrix_rank(spans) < spans.shape[1]:
@@ -508,10 +517,10 @@ def _measure_leverage(numeric: list[np.ndarray]) -> float:
     if len(numeric) < 2:
         return math.nan
     # first, replace each column by its normal scores
-    ranks = np.stack([_rank_average(values) for values in numeric], axis=1)  # (n, x)
-    scores = _score_normal(ranks)  # (n, x)
-    centered = scores - scores.mean(axis=0)  # (n, x)
-    basis, _, _ = np.linalg.svd(centered, full_matrices=False)  # (n, x)
+    ranks = np.stack([_rank(values) for values in numeric], axis=1)  # (n, d)
+    scores = _score_normal(ranks)  # (n, d)
+    centered = scores - scores.mean(axis=0)  # (n, d)
+    basis, _, _ = np.linalg.svd(centered, full_matrices=False)  # (n, d)
     # then, drop redundant directions (e.g. a monotone function of a column has the same scores)
     rank = np.linalg.matrix_rank(centered)
     basis = basis[:, :rank]  # (n, r)
@@ -523,10 +532,10 @@ def _measure_leverage(numeric: list[np.ndarray]) -> float:
 def _score_normal(ranks: np.ndarray) -> np.ndarray:
     """Returns the normal score Φ⁻¹((rank - 1/2)/n) of each rank."""
     # the columns share most of their ranks, so we only score each distinct rank once
-    distinct, inverse = np.unique(ranks, return_inverse=True)  # (u,), (n, x)
+    distinct, inverse = np.unique(ranks, return_inverse=True)  # (u,), (n, d)
     quantile = NormalDist().inv_cdf
     scores = [quantile((rank - 0.5) / len(ranks)) for rank in distinct.tolist()]
-    return np.array(scores)[inverse]  # (n, x)
+    return np.array(scores)[inverse]  # (n, d)
 
 
 # -------------------------------------------------------------------------------------
