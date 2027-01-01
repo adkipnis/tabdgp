@@ -49,45 +49,45 @@ The flat preset is certified first, then the grouped one.
 
 ### The gates
 
-1. The bias and the dispersion read the ranks of the real tables among their draws, per axis (2026-12-29):
-   - the bias is 0.5 minus the mean rank. It is positive if the draws are too high and negative if they are too low.
-   - the dispersion is the coverage error of the ranks. It is negative if the draws are too narrow and positive if they are too wide.
-   - both tolerate an error of 0.10. A bias of 0.10 is a shift of 0.36 standard deviations on a normal axis, and a dispersion of -0.10 means that the real tables are a bit over 1.25 times as wide as the draws.
-   - the dispersion fails only a generator that is too narrow, since the defaults are widened on purpose.
-   - the probability integral transform (PIT) distance of the ranks is reported. It says how far an axis is off, but not in which direction.
-2. The fidelity ranks each real table among its draws by its reach, and averages the ranks (2026-12-29):
-   - a table's reach is its mean distance to the 3 nearest real tables from other sources.
-   - on each axis, a table is coded by its percentile among the real tables from other sources.
-   - the distance between two tables is the mean gap between their codes. An axis that only one of them shows costs 1, and an axis that neither shows costs 0.
-   - a real table's rank is the share of its draws whose reach is at most its own. The fidelity is therefore the share of generated tables that are at least as close to the real tables as their own real table, minus 0.5.
-   - a perfect generator scores 0, because a real table and its draws are then exchangeable.
-   - it fails below -0.10, about the fidelity of draws between 1.25 and 1.5 times as wide as the real tables (#114).
-   - it has no gate at its top. Draws that are too narrow or crowded can score above 0, but the dispersion and the diversity read them.
-   - it is never maximized.
-3. The diversity ranks each real table among its draws by the distance to the nearest draws, and averages the ranks (2026-12-31):
-   - a real table's distance is its mean distance to its 3 nearest draws. A draw's distance is its mean distance to the 3 nearest other draws of the same real table.
-   - the distance between two tables is the one of the fidelity.
-   - a real table's rank is the share of its draws that lie at least as near to the other draws as the real table does. The diversity is 0.5 minus the mean of these ranks.
-   - a perfect generator scores about 0, because a real table and its draws are then exchangeable. The diversity falls if the draws are crowded.
-   - it fails below -0.10, about the diversity of draws 0.9 times as wide as the real tables (#114).
-   - it is measured on the axes whose bias does not fail, since a shift lowers it too.
-   - two presets are compared on the axes whose bias fails for neither, by the difference of their diversities and its interval, without a verdict.
-4. Each measure has a 95 % interval from resampled sources and one of three verdicts (2026-12-31):
-   - it passes if the whole interval lies within the tolerance (above -0.10, and for the bias also below 0.10).
-   - it fails if the whole interval lies beyond it.
-   - otherwise it is undetermined, which is reported and never counts as a pass.
-   - an axis that fewer than 30 real tables show is always undetermined. In 12 runs of the defaults against their own draws, the bias failed 66 times, always on such an axis (#112).
-5. The measures are read in order, i.e. the bias, the dispersion, the diversity and then the fidelity (2026-12-29):
-   - the dispersion of an axis is read only if its bias does not fail, since a large shift looks too narrow.
-   - a fidelity near 0 is good news only if no axis fails on the dispersion and the diversity passes. Draws that are too narrow and combine the axes wrongly score about 0 too, and so do draws that are crowded and then widened.
-   - the bias and the dispersion are also reported for small and large tables apart, since opposite errors cancel in the bias.
-   - the share of draws that show each axis is reported, since the ranks cannot show an axis that the draws lack.
+1. Two measures use the fractional rank (from 0 to 1) of each real table among its draws, on each axis separately (2026-12-29):
+   - `bias`: the mean rank of the real tables. We subtract it from 0.5, so 0 reads as unbiased.
+   - `dispersion`: the coverage error of these ranks (i.e. how often the empirical x % interval of the draws contains the real table, minus the nominal x %, averaged over x from 50 to 99).
+   - We also report the probability integral transform (PIT) distance of the ranks. It says how far an axis is off, but not in which direction.
+2. Two measures use the distance of a table to its 3 nearest tables, averaged over all axes (2026-12-31):
+   - `diversity`: the share of draws that lie at least as close to their nearest _other draws_ as the real table does. We subtract it from 0.5, so 0 reads as equally spread out.
+   - `fidelity`: the share of draws that lie at least as close to their nearest _real tables_ as their own real table does (cf. Naeem et al., 2020). We subtract 0.5, so 0 reads as equally close.
+   - We average both shares over the real tables.
+   - To get the distance between two tables, we rank them on each axis (among the real tables) and average their absolute rank differences over all axes. If only one of the two tables has an axis, we count a difference of 1 (and of 0 if neither has it).
+   - We call the distance of a table to its nearest real tables its reach.
+   - Real tables of the same source (e.g. the same R package) are exempt from these comparisons, as they resemble each other more than tables from other sources.
+   - The `diversity` leaves out the axes that fail the `bias`, as a shift lowers it too. To compare two presets, we therefore measure the `diversity` of both on the axes on which neither fails the `bias`. We report the difference with its interval, but without a verdict.
+3. A measure of 0 means that the draws are as good as the real table itself, and we tolerate an error of 0.10 (2026-12-29):
+
+   | measure | fails | the draws are then | an error of 0.10 is about |
+   |---|---|---|---|
+   | `bias` | below -0.10 or above 0.10 | too low (if below) or too high (if above) | a shift of 0.36 SD on a normal axis |
+   | `dispersion` | below -0.10 | too narrow | draws 0.8 times as wide as the real tables |
+   | `diversity` | below -0.10 | crowded | draws 0.9 times as wide (#114) |
+   | `fidelity` | below -0.10 | far from the real ones | draws 1.25 to 1.5 times as wide (#114) |
+
+   - A perfect generator scores about 0 on every measure, as a real table and its draws are then exchangeable.
+   - A high `dispersion` never fails, as we widen the defaults on purpose. But if the draws are far too wide, they no longer resemble the real tables, which the `fidelity` has to detect.
+   - A high `fidelity` never fails either, but we never maximize it. Draws that are too narrow or crowded can raise it, which the `dispersion` and the `diversity` have to detect.
+4. We bootstrap over the sources of the real tables to quantify the uncertainty of each measure (2026-12-31):
+   - A measure only fails if its whole 95 % bootstrap interval lies beyond the limit.
+   - It passes if the whole interval lies within the limit, and is undetermined otherwise. We report an undetermined measure, but never count it as a pass.
+   - An axis that fewer than 30 real tables have is always undetermined. In 12 runs of the defaults against their own draws, the `bias` failed 66 times, always on such an axis (#112).
+5. We read the measures in the order of the `bias`, the `dispersion`, the `diversity` and the `fidelity`, so we don't mistake an earlier fault for a later one (2026-12-29):
+   - If an axis fails the `bias`, we don't read its `dispersion`, as a large shift also looks too narrow.
+   - A `fidelity` near 0 is only good news if no axis fails the `dispersion` and the `diversity` passes, as some faults hide each other (e.g. draws that are too narrow and combine the axes wrongly, or draws that are crowded and then widened).
+   - We also report the `bias` and the `dispersion` for small and large tables apart, as opposite errors cancel in the `bias`.
+   - We also report the share of draws that have each axis, as the ranks cannot show an axis that the draws lack.
 6. A failure has a fixed consequence (2026-12-31):
    - an axis that fails is a named gap with its cause, which the test lists by name. The schema check has named gaps too.
    - the list is built once, from the first run on the chosen axes, and may only shrink. A named gap leaves it once the axis passes.
-   - if the diversity or the fidelity does not pass, the work stops until the cause is known. The measure is then a named gap too.
+   - if the `diversity` or the `fidelity` does not pass, the work stops until the cause is known. The measure is then a named gap too.
    - no axis, tolerance, seed or default changes in response to a score.
-7. The two-sample test (C2ST) and the distances are reported, beside the same statistics between two halves of the real tables. The fidelity is also reported at 5 and 10 neighbors, to show whether a verdict depends on the choice of 3 (2026-12-29).
+7. The two-sample test (C2ST) and the distances are reported, beside the same statistics between two halves of the real tables. The `fidelity` is also reported at 5 and 10 neighbors, to show whether a verdict depends on the choice of 3 (2026-12-29).
 8. The real tables are split by their source into a part the hyperprior is fitted on and a part that certifies it. The split has a fixed seed.
 9. A gate, a seed, the split and the list of named gaps change like a default, with an issue first.
 
