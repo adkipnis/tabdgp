@@ -365,6 +365,21 @@ def test_resolve_keeps_the_stated_columns_and_leaves_the_fields_they_replace_as_
         assert getattr(resolved, field) == getattr(scm, field)
 
 
+REBUILT = [
+    pytest.param({}, id='drawn columns'),
+    pytest.param({'columns': STATED, 'outcome_column': 'binary'}, id='stated columns'),
+]
+
+
+@pytest.mark.parametrize('stated', REBUILT)
+def test_a_resolved_scm_is_rebuilt_from_its_own_fields(stated: dict) -> None:
+    """A study reloads the hyperparameters that a dataset recorded.
+    They hold the defaults of the fields that the stated columns replace, which override nothing.
+    """
+    resolved = Scm.flat(**stated).resolve_dataset(np.random.default_rng(0))
+    assert Scm(**dict(resolved)) == resolved
+
+
 FLOORS = [
     pytest.param({'columns': STATED, 'outcome_column': 'binary'}, 4, id="STATED's categorical k"),
     pytest.param(
