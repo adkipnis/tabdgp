@@ -183,10 +183,13 @@ def test_the_schema_check_fails_only_on_its_named_gaps() -> None:
 # =====================================================================================
 
 
+def test_every_named_gap_of_the_content_check_is_an_axis() -> None:
+    """The slow tests would miss a gap whose axis was renamed or dropped."""
+    assert set(NAMED_GAPS['content']) - set(flat.AXES) == set()
+
+
 @pytest.mark.slow
-def test_bias_and_dispersion_fail_only_on_their_named_gaps(
-    judged: realism.Judgments,
-) -> None:
+def test_bias_and_dispersion_fail_only_on_their_named_gaps(judged: realism.Judgments) -> None:
     """An axis that fails outside the list is a new gap.
     A listed axis that passes both has closed its gap and leaves the list, but one that turns
     undetermined stays.
@@ -201,9 +204,7 @@ def test_bias_and_dispersion_fail_only_on_their_named_gaps(
 
 
 @pytest.mark.slow
-def test_diversity_and_fidelity_fail_only_as_named_gaps(
-    judged: realism.Judgments,
-) -> None:
+def test_diversity_and_fidelity_fail_only_as_named_gaps(judged: realism.Judgments) -> None:
     """A measure outside the list has to pass.
     A listed measure that passes has closed its gap and leaves the list, but one that turns
     undetermined stays.
