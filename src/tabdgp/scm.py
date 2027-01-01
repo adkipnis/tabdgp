@@ -301,22 +301,23 @@ class Scm(Hyperprior):
         return self
 
     def resolve_dataset(self, rng: np.random.Generator) -> Scm:
-        """Resolves each field drawn once per dataset."""
-        points = {}
+        """Resolves each field drawn once per dataset, and leaves the others as they are."""
         stated = self.columns is not None
+        others = self.PER_COLUMN + self.PER_NODE + self.PER_FACTOR
+        if stated:
+            others += self.REPLACED_BY_COLUMNS
+        points = {}
         for name in type(self).model_fields:
-            if name in self.PER_COLUMN + self.PER_NODE + self.PER_FACTOR:
-                points[name] = getattr(self, name)  # defer resolution to a later step
-            elif stated and name in self.REPLACED_BY_COLUMNS:
-                continue  # never drawn, so it keeps its default
-            elif name == 'rows' and stated:
+            if name in others:
+                continue
+            if name == 'rows' and stated:
                 floor = self._find_most_levels()
                 points[name] = self.resolve_field(name, rng, low=floor)  # n >= k
             elif name == 'design_columns':
                 points[name] = self.resolve_field(name, rng, high=points['rows'] // 2)  # n >= 2d
             else:
                 points[name] = self.resolve_field(name, rng)
-        return Scm(**points)
+        return self.model_copy(update=points)
 
     def _find_most_levels(self) -> int:
         """Returns the largest k among the stated columns (including y)."""
