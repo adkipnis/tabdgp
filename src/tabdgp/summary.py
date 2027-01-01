@@ -187,7 +187,7 @@ def _measure_column(values: np.ndarray, column: Column) -> dict[str, float]:
 def _measure_marginal(values: np.ndarray, type: ColumnType) -> dict[str, float]:
     """Returns the statistics of a continuous or count column: how asymmetric it is, how heavy its
     tails are, whether it has two peaks, and how many of its values are tied. For a count, we also
-    measure whether it varies more than a Poisson and holds more zeros than expected.
+    measure whether it varies more than a Poisson and is zero-inflated.
     """
     values = values.astype(np.float64)  # (n,)
     rows = len(values)
