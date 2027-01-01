@@ -15,7 +15,7 @@ We save hyperparameters as fields of the Scm class (a Hyperprior in field.py).
 - A draw resolves every field to a point;
   the fields that shape a single column, node or grouping factor are resolved in a second step.
 - Some counts are limited by another field's value (design_columns and groups by rows,
-  rows by the stated columns):
+  rows by the levels of the stated columns):
   they are drawn only from the values within that limit.
 
 pipeline:
@@ -27,6 +27,7 @@ the (optional) overrides
 -> a point for each field drawn once per dataset         resolve_dataset
    (a column, node or factor resolves its own fields later, by resolve_field)
 -> a factor's groups (point or a draw)                   resolve_groups
+-> a stated column's type and k                          read_stated
 """
 
 from __future__ import annotations
@@ -68,17 +69,19 @@ MARGINAL_FIELDS = {
 Marginal = Literal[tuple(MARGINAL_FIELDS)]  # for pydantic  # pyrefly: ignore[invalid-literal]
 OutcomeSource = Literal['none', 'scm']
 Dependence = Literal['none', 'scm']
-Levels = Annotated[int, Field(ge=3)]  # a categorical's k, or a cap on k that leaves it its 3
-PlainType = Literal['continuous', 'count', 'binary']  # a column type of no k or binary's 2
-LeveledType = Literal['categorical', 'ordered']  # a column type whose k is free
-StatedColumn = PlainType | tuple[LeveledType, Levels]  # a column's type, with k if free
+Levels = Annotated[int, Field(ge=3)]  # k, or a cap on it (a column with 2 levels is binary)
+PlainType = Literal['continuous', 'count', 'binary']  # the types stated without a k
+LeveledType = Literal['categorical', 'ordered']  # the types stated with their k
+StatedColumn = PlainType | tuple[LeveledType, Levels]  # e.g. 'binary' or ('categorical', 4)
 
 
 def read_stated(stated: StatedColumn) -> tuple[PlainType | LeveledType, int | None]:
-    """A stated column's type and k: a bare type has no k, unless it is binary."""
+    """Returns the type of a stated column and its number of levels k (None if it has none)."""
     if isinstance(stated, tuple):
         return stated
-    return stated, 2 if stated == 'binary' else None
+    if stated == 'binary':
+        return stated, 2
+    return stated, None
 
 
 # =====================================================================================
@@ -93,8 +96,8 @@ class Scm(Hyperprior):
       A column is continuous, a count or has levels (binary, categorical or ordered).
       A column with levels takes one of k levels in each row.
       Due to dummy-encoding, it takes k − 1 columns in the design matrix.
-      A study can state each covariate's type and k, and y's, instead of drawing them.
-      A type states its k only where k is free, as in `('categorical', 4)`.
+      Instead of drawing them, a study can state the type and k of each covariate and of y
+      (e.g. `'continuous'` or `('categorical', 4)`).
     - Grouping: a grouping factor assigns every row to one of its m groups.
       A table has none (flat), one or multiple grouping factors.
       Each factor after the first either nests in the one before it (classes in schools)
@@ -160,7 +163,7 @@ class Scm(Hyperprior):
         'max_levels',
         'outcome_type_shares',
         'outcome_max_levels',
-    )  # what draws each column's type and k
+    )  # these draw the type and k of each column
 
     # sizes and columns
     rows: PositiveCount = LogUniformInt(20, 15000)  # n, the table's length
@@ -171,7 +174,7 @@ class Scm(Hyperprior):
     levels_p: Annotated[Real, within(gt=0, le=1)] = Beta(2, 3)  # k is 2 + Geometric(levels_p)
     max_levels: Levels | None = None  # optional upper bound for k
     level_alpha: Positive = LogUniform(0.5, 5)  # controls each column's level shares
-    columns: tuple[StatedColumn, ...] | None = None  # the stated covariates, in order
+    columns: tuple[StatedColumn, ...] | None = None  # the covariates' stated types (and k)
 
     # grouping
     factors: Count = UniformInt(1, 3)  # grouping factors; 0 is a flat table
@@ -232,7 +235,7 @@ class Scm(Hyperprior):
     }  # the outcome's column type
     outcome_max_levels: Levels = 10
     outcome_noise_scale: NonNegative = LogUniform(0.1, 3)
-    outcome_column: StatedColumn | None = None  # y's stated column
+    outcome_column: StatedColumn | None = None  # y's stated type (and k)
 
     @classmethod
     def grouped(cls, **overrides: Any) -> Scm:
@@ -286,21 +289,20 @@ class Scm(Hyperprior):
 
     @model_validator(mode='after')
     def _check_stated_columns(self) -> Scm:
-        """Checks that the covariates and y are stated whole, and nothing stated is drawn."""
-        # y's column comes with the covariates' under the SCM, and never without a y
+        """Checks that y is stated along with the covariates (if the SCM draws a y), and that no
+        override is ignored.
+        """
         stated = self.columns is not None
         stated_y = self.outcome_column is not None
         if self.outcome_source == 'none' and stated_y:
             raise ValueError("outcome_source='none' draws no y, so it takes no outcome_column")
         if self.outcome_source == 'scm' and stated != stated_y:
             raise ValueError(
-                "state columns and outcome_column together, or set outcome_source='none'"
+                'state columns and outcome_column together, '
+                "or columns alone with outcome_source='none'"
             )
-        # an override of a field the stated columns replace would be ignored
-        if not stated:
-            return self
         overridden = [field for field in self.REPLACED_BY_COLUMNS if field in self.model_fields_set]
-        if overridden:
+        if stated and overridden:
             raise ValueError(f'the stated columns replace {overridden}: drop the override')
         return self
 
@@ -315,7 +317,7 @@ class Scm(Hyperprior):
                 continue  # never drawn, so it keeps its default
             elif name == 'rows' and stated:
                 floor = self._find_most_levels()
-                points[name] = self.resolve_field(name, rng, low=floor)  # a row per level
+                points[name] = self.resolve_field(name, rng, low=floor)  # n >= k
             elif name == 'design_columns':
                 points[name] = self.resolve_field(name, rng, high=points['rows'] // 2)  # n >= 2d
             else:
@@ -323,10 +325,10 @@ class Scm(Hyperprior):
         return Scm(**points)
 
     def _find_most_levels(self) -> int:
-        """The most levels a stated column has, y's included."""
+        """Returns the largest k among the stated columns (including y)."""
         stated = (*self.columns, self.outcome_column)
         levels = [column[1] for column in stated if isinstance(column, tuple)]
-        return max(levels, default=2)  # a column takes two values at least
+        return max(levels, default=2)  # every column takes at least two values
 
     def resolve_groups(self, factor: int, depth: int, rng: np.random.Generator, high: int) -> int:
         """A factor's m: its own point of a tuple, else a draw from its depth's floor to high."""
