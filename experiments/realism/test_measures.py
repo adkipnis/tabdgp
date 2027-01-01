@@ -143,7 +143,7 @@ def test_the_fidelity_on_shared_draws_is_the_modules_to_the_bit(
     real, draws = tables.scores[split.real], tables.scores[split.draws]
     sources = tables.sources[split.real]
     shared = np.broadcast_to(draws, (len(real), *draws.shape))
-    expected = realism.measure_fidelity(real, shared, sources).per_table
+    expected = realism.measure_fidelity(real, shared, sources).per_table[:, 0]
     assert np.array_equal(measures.measure_fidelity(real, draws, sources), expected)
 
 
@@ -154,7 +154,7 @@ def test_the_diversity_on_shared_draws_is_the_modules_to_the_bit(
     real, draws = tables.scores[split.real], tables.scores[split.draws]
     sources = tables.sources[split.real]
     shared = np.broadcast_to(draws, (len(real), *draws.shape))
-    expected = realism.measure_diversity(real, shared, sources).per_table
+    expected = realism.measure_diversity(real, shared, sources).per_table[:, 0]
     alone = np.arange(len(draws))
     assert np.array_equal(measures.measure_diversity(real, draws, sources, alone), expected)
 

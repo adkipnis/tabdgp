@@ -14,14 +14,16 @@ from hypothesis import strategies as st
 from hypothesis.extra.numpy import arrays
 
 from tabdgp.realism import (
-    JointMeasure,
-    Ranks,
+    Measure,
     c2st,
     containment,
     distances,
     judge,
+    measure_bias,
+    measure_dispersion,
     measure_diversity,
     measure_fidelity,
+    measure_pit_distance,
     rank_tables,
 )
 
@@ -203,8 +205,8 @@ def test_a_real_value_is_ranked_among_its_paired_draws(
 ) -> None:
     # ten copies of each draw, since a rank needs 20 draws
     repeated = np.repeat(draws, 10)
-    paired = rank_tables(np.array([[real]]), repeated[None, :, None])
-    assert paired.ranks.item() == pytest.approx(expected, nan_ok=True)
+    ranks = rank_tables(np.array([[real]]), repeated[None, :, None])
+    assert ranks.item() == pytest.approx(expected, nan_ok=True)
 
 
 def test_a_real_table_is_ranked_only_if_20_of_its_draws_show_the_axis() -> None:
@@ -212,7 +214,7 @@ def test_a_real_table_is_ranked_only_if_20_of_its_draws_show_the_axis() -> None:
     draws = np.zeros((1, 25, 2))
     draws[0, 20:, 0] = np.nan
     draws[0, 19:, 1] = np.nan
-    ranks = rank_tables(np.ones((1, 2)), draws).ranks
+    ranks = rank_tables(np.ones((1, 2)), draws)
     assert ranks[0].tolist() == pytest.approx([1.0, np.nan], nan_ok=True)
 
 
@@ -224,9 +226,9 @@ def test_the_bias_averages_over_the_tables_ranked_on_each_axis() -> None:
     real = np.array([[0.0, 1.0], [2.5, 5.0], [np.nan, 2.0]])
     # five copies of each draw, since a rank needs 20 draws
     draws = np.tile(np.array([1.0, 2.0, 3.0, 4.0])[None, :, None], (3, 5, 2))
-    paired = rank_tables(real, draws)
-    assert paired.tables.tolist() == [2, 3]
-    assert paired.bias.tolist() == pytest.approx([1 / 4, 0.0])
+    bias = measure_bias(rank_tables(real, draws))
+    assert bias.tables.tolist() == [2, 3]
+    assert bias.mean.tolist() == pytest.approx([1 / 4, 0.0])
 
 
 # worked by hand on one axis: the bias is 1/2 minus the mean rank, the dispersion averages (covered − α)
@@ -251,11 +253,12 @@ WORKED_MEASURES = [
 def test_the_bias_the_dispersion_and_the_pit_distance_are_read_off_the_ranks(
     ranks: list[float], bias: float, dispersion: float, pit_distance: float
 ) -> None:
-    paired = Ranks(ranks=np.array(ranks)[:, None])
-    assert paired.bias.item() == pytest.approx(bias, nan_ok=True)
-    assert paired.dispersion.item() == pytest.approx(dispersion, nan_ok=True)
+    ranked = np.array(ranks)[:, None]
+    assert measure_bias(ranked).mean.item() == pytest.approx(bias, nan_ok=True)
+    assert measure_dispersion(ranked).mean.item() == pytest.approx(dispersion, nan_ok=True)
     # BayesVet reads the ranks off a grid
-    assert paired.pit_distance.item() == pytest.approx(pit_distance, abs=1e-3, nan_ok=True)
+    measured = measure_pit_distance(ranked).item()
+    assert measured == pytest.approx(pit_distance, abs=1e-3, nan_ok=True)
 
 
 EVEN = np.linspace(0, 1, 400)  # the ranks of 400 real tables among calibrated draws
@@ -285,11 +288,11 @@ def test_the_bias_and_the_dispersion_pass_fail_or_stay_undetermined(
     ranks: np.ndarray, bias: str, dispersion: str
 ) -> None:
     """Every table is its own source."""
-    paired = Ranks(ranks=ranks[:, None])
     sources = np.arange(len(ranks))
     rng = np.random.default_rng(11)
-    assert paired.judge_bias(sources, rng).verdict.tolist() == [bias]
-    assert paired.judge_dispersion(sources, rng).verdict.tolist() == [dispersion]
+    assert measure_bias(ranks[:, None]).judge(sources, rng).verdict.tolist() == [bias]
+    judged = measure_dispersion(ranks[:, None]).judge(sources, rng)
+    assert judged.verdict.tolist() == [dispersion]
 
 
 JUDGED_MEASURES = [
@@ -304,7 +307,7 @@ JUDGED_MEASURES = [
 def test_a_joint_measure_passes_fails_or_stays_undetermined_at_its_lower_limit(
     per_table: list[float], verdict: str
 ) -> None:
-    measured = JointMeasure(per_table=np.tile(per_table, 15))
+    measured = Measure(per_table=np.tile(per_table, 15)[:, None])
     judged = measured.judge(np.arange(30), np.random.default_rng(12))
     assert judged.verdict.tolist() == [verdict]
 
@@ -315,9 +318,9 @@ def test_the_interval_resamples_sources_not_tables() -> None:
     in its source, n is 100, so the interval doubles.
     """
     ranks = np.repeat(np.linspace(0, 1, 100), 4)
-    paired = Ranks(ranks=ranks[:, None])
-    alone = paired.judge_bias(np.arange(400), np.random.default_rng(13))
-    siblings = paired.judge_bias(np.repeat(np.arange(100), 4), np.random.default_rng(13))
+    bias = measure_bias(ranks[:, None])
+    alone = bias.judge(np.arange(400), np.random.default_rng(13))
+    siblings = bias.judge(np.repeat(np.arange(100), 4), np.random.default_rng(13))
     for judged, independent in ((alone, 400), (siblings, 100)):
         half_width = 1.96 * np.sqrt(1 / 12 / independent)
         assert judged.estimate.item() == pytest.approx(0, abs=1e-9)
@@ -333,10 +336,10 @@ def _paired_normal(rng: np.random.Generator, spread: float = 1.0) -> tuple[np.nd
 
 
 def test_draws_from_the_real_tables_distribution_have_neither_bias_nor_dispersion() -> None:
-    paired = rank_tables(*_paired_normal(np.random.default_rng(7)))
-    assert paired.bias == pytest.approx(0, abs=0.03)
+    ranks = rank_tables(*_paired_normal(np.random.default_rng(7)))
+    assert measure_bias(ranks).mean == pytest.approx(0, abs=0.03)
     # 39 draws leave the dispersion a little below 0
-    assert paired.dispersion == pytest.approx(0, abs=0.04)
+    assert measure_dispersion(ranks).mean == pytest.approx(0, abs=0.04)
 
 
 def test_the_dispersion_is_negative_for_narrow_draws_and_positive_for_wide_ones() -> None:
@@ -344,10 +347,10 @@ def test_the_dispersion_is_negative_for_narrow_draws_and_positive_for_wide_ones(
     rng = np.random.default_rng(8)
     narrow = rank_tables(*_paired_normal(rng, spread=0.5))
     wide = rank_tables(*_paired_normal(rng, spread=2.0))
-    assert np.all(narrow.dispersion < -0.1)
-    assert np.all(wide.dispersion > 0.1)
-    for paired in (narrow, wide):
-        assert paired.bias == pytest.approx(0, abs=0.03)
+    assert np.all(measure_dispersion(narrow).mean < -0.1)
+    assert np.all(measure_dispersion(wide).mean > 0.1)
+    for ranks in (narrow, wide):
+        assert measure_bias(ranks).mean == pytest.approx(0, abs=0.03)
 
 
 # worked by hand on one axis: a table is coded by its share of the real tables of other sources
@@ -382,7 +385,7 @@ def test_the_fidelity_is_the_share_of_draws_within_their_real_tables_reach_minus
     real = np.array([[2.0], [5.0], [8.0], [11.0]])
     draws = np.array([[[1.0], [6.0]], [[3.0], [12.0]], [[5.0], [9.0]], [[10.0], [7.0]]])
     measured = measure_fidelity(real, draws, np.array(sources), neighbors=2)
-    assert measured.per_table.tolist() == pytest.approx(expected)
+    assert measured.per_table[:, 0].tolist() == pytest.approx(expected)
     assert measured.mean == pytest.approx(np.mean(expected))
 
 
@@ -422,7 +425,7 @@ def test_an_axis_only_one_of_two_tables_shows_costs_1_and_one_neither_shows_cost
     draws = np.array([[[5.0], [np.nan]], [[np.nan], [np.nan]]])
     measured = measure_fidelity(real, draws, np.array([0, 1]), neighbors=1)
     # the shares are 3/4 and 1/2
-    assert measured.per_table.tolist() == [0.25, 0]
+    assert measured.per_table[:, 0].tolist() == [0.25, 0]
 
 
 def _fidelity_at(spread: float) -> float:
@@ -434,7 +437,7 @@ def _fidelity_at(spread: float) -> float:
     centers = rng.standard_normal((200, 4))  # (t, p)
     real = centers + rng.standard_normal((200, 4))
     draws = centers[:, None] + spread * rng.standard_normal((200, 39, 4))  # (t, s, p)
-    return measure_fidelity(real, draws, sources=np.arange(200)).mean
+    return measure_fidelity(real, draws, sources=np.arange(200)).mean.item()
 
 
 def test_the_fidelity_is_0_for_draws_from_the_real_tables_distribution_and_falls_as_they_widen() -> (
@@ -458,7 +461,7 @@ def test_draws_that_copy_their_real_table_are_perfect_on_every_measure(
     nearest draws, and a tie counts half. So every rank is 1/2, and the joint measures are 0.
     """
     draws = np.repeat(real[:, None], 20, axis=1)
-    ranks = rank_tables(real, draws).ranks
+    ranks = rank_tables(real, draws)
     assert np.all(ranks[~np.isnan(real)] == 0.5) and np.all(np.isnan(ranks[np.isnan(real)]))
     sources = np.arange(len(real))
     assert np.all(measure_fidelity(real, draws, sources, neighbors=1).per_table == 0)
@@ -510,7 +513,7 @@ def test_the_diversity_ranks_a_real_tables_nearest_draws_among_the_draws_own(
     real = np.array([[2.0], [5.0], [8.0]])
     draws = np.array([[[3.0], [6.0], [9.0]], [[8.0], [9.0], [10.0]], [[1.0], [3.0], [2.0]]])
     measured = measure_diversity(real, draws, np.array(sources), neighbors=neighbors)
-    assert measured.per_table.tolist() == pytest.approx(expected)
+    assert measured.per_table[:, 0].tolist() == pytest.approx(expected)
     assert measured.mean == pytest.approx(np.mean(expected))
 
 
@@ -546,7 +549,8 @@ def test_the_diversity_is_0_for_exchangeable_draws_and_negative_if_they_are_crow
     assert measure_diversity(real, draws, sources).mean == pytest.approx(0, abs=0.06)
     assert measure_diversity(real, trimmed, sources).mean < -0.1
     assert measure_diversity(real, clumped, sources).mean < -0.1
-    assert 'fail' not in rank_tables(real, clumped).judge_dispersion(sources, rng).verdict
+    dispersion = measure_dispersion(rank_tables(real, clumped))
+    assert 'fail' not in dispersion.judge(sources, rng).verdict
 
 
 def test_the_diversity_refuses_fewer_other_draws_than_neighbors() -> None:

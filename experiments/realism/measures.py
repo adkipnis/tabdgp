@@ -412,19 +412,22 @@ def _measure_cell(tables: Tables, split: Split, planted: Planted) -> tuple[np.nd
         ranks = np.where(large[:, None], ranks, small_ranks)
         small_per_table = measure_fidelity(real, planted.small_draws, sources)
         per_table = np.where(large, per_table, small_per_table)
-    every = realism.Ranks(ranks=ranks)
-    small = realism.Ranks(ranks=ranks[~large])
-    big = realism.Ranks(ranks=ranks[large])
+    bias, small_bias, large_bias = (
+        realism.measure_bias(part).mean for part in (ranks, ranks[~large], ranks[large])
+    )
+    dispersion, small_dispersion, large_dispersion = (
+        realism.measure_dispersion(part).mean for part in (ranks, ranks[~large], ranks[large])
+    )
     per_axis = [
-        every.bias, every.dispersion, small.bias, big.bias, small.dispersion, big.dispersion,
-        every.pit_distance, shown,
+        bias, dispersion, small_bias, large_bias, small_dispersion, large_dispersion,
+        realism.measure_pit_distance(ranks), shown,
     ]  # fmt: skip
     return np.stack(per_axis), float(per_table.mean())
 
 
 def _rank_real(real: np.ndarray, draws: np.ndarray) -> np.ndarray:
     """Each real table's ranks among the shared draws (t, p)."""
-    return realism.rank_tables(real, _share_draws(real, draws)).ranks
+    return realism.rank_tables(real, _share_draws(real, draws))
 
 
 def _share_draws(real: np.ndarray, draws: np.ndarray) -> np.ndarray:
@@ -761,12 +764,14 @@ def _check_cell(position: int) -> tuple[str, float] | None:
     for draws in (planted.draws, planted.small_draws):
         if draws is None:
             continue
-        measured = realism.measure_fidelity(real, _share_draws(real, draws), sources).per_table
+        measured = realism.measure_fidelity(real, _share_draws(real, draws), sources).per_table[
+            :, 0
+        ]
         if not np.array_equal(measured, measure_fidelity(real, draws, sources)):
             return CELLS[position]
     if planted.fault in DIVERSITY_READ:
         shared = _share_draws(real, planted.draws)
-        measured = realism.measure_diversity(real, shared, sources).per_table
+        measured = realism.measure_diversity(real, shared, sources).per_table[:, 0]
         # the module takes every draw as its own source
         alone = np.arange(len(planted.draws))
         if not np.array_equal(measured, measure_diversity(real, planted.draws, sources, alone)):
@@ -824,8 +829,7 @@ def _run_null(index: int) -> np.ndarray:
     drawn = rng.choice(names, size=len(names))
     rows = [np.flatnonzero(sources == name) for name in drawn]
     labels = np.repeat(np.arange(len(drawn)), [len(own) for own in rows])
-    paired = realism.Ranks(ranks=ranks[np.concatenate(rows)])
-    return _judge_ranks(paired, labels, rng)
+    return _judge_ranks(ranks[np.concatenate(rows)], labels, rng)
 
 
 @cache
@@ -835,15 +839,12 @@ def _rank_population() -> tuple[np.ndarray, np.ndarray]:
     return _rank_real(tables.scores, tables.scores), tables.sources
 
 
-def _judge_ranks(
-    paired: realism.Ranks, sources: np.ndarray, rng: np.random.Generator
-) -> np.ndarray:
+def _judge_ranks(ranks: np.ndarray, sources: np.ndarray, rng: np.random.Generator) -> np.ndarray:
     """The verdicts on the bias and the dispersion (2, p), '' on an axis that is not read."""
-    verdicts = [
-        paired.judge_bias(sources, rng).verdict,
-        paired.judge_dispersion(sources, rng).verdict,
-    ]
-    return np.where(paired.tables >= realism.FEWEST_TABLES, np.stack(verdicts), '')
+    bias = realism.measure_bias(ranks)
+    dispersion = realism.measure_dispersion(ranks)
+    verdicts = [bias.judge(sources, rng).verdict, dispersion.judge(sources, rng).verdict]
+    return np.where(bias.tables >= realism.FEWEST_TABLES, np.stack(verdicts), '')
 
 
 # =====================================================================================

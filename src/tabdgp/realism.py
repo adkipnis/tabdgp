@@ -22,18 +22,21 @@ sample lies within the range of the other.
 
 contents:
 ---------
-Judgment            a measure with its interval and its verdict
-Ranks               the ranks of the real tables among their draws, with the bias and the dispersion
-rank_tables         ranks each real table among its draws
-JointMeasure        the diversity or the fidelity of each real table's draws
-measure_diversity   measures whether the draws are crowded
-measure_fidelity    measures whether the draws lie far from the real tables
-Judgments           the verdicts on all four measures
-judge               judges the draws by all four measures
-c2st                tests whether a classifier tells two samples apart
-distances           measures how far two samples lie apart on each axis
-Containment         the share of a sample within the range of another
-containment         measures this share, per axis and on all axes at once
+Judgment               the mean of a measure with its interval and its verdict
+Measure                a measure on each real table, with its mean and its judgment
+rank_tables            ranks each real table among its draws
+measure_bias           measures whether the draws are too low or too high
+measure_dispersion     measures whether the draws are too narrow or too wide
+measure_pit_distance   measures how far the ranks are from uniform
+judge_ranks            judges the bias and the dispersion
+measure_diversity      measures whether the draws are crowded
+measure_fidelity       measures whether the draws lie far from the real tables
+Judgments              the verdicts on all four measures
+judge                  judges the draws by all four measures
+c2st                   tests whether a classifier tells two samples apart
+distances              measures how far two samples lie apart on each axis
+Containment            the share of a sample within the range of another
+containment            measures this share, per axis and on all axes at once
 """
 
 from __future__ import annotations
@@ -65,9 +68,7 @@ FOLDS = 5  # of the c2st
 
 @pydantic_dataclass(frozen=True, config=ConfigDict(arbitrary_types_allowed=True))
 class Judgment:
-    """A measure on each axis, with its 95% interval and its verdict. The diversity and the fidelity
-    read all axes at once, so they only have one entry.
-    """
+    """The mean of a measure on each axis, with its 95% interval and its verdict."""
 
     estimate: np.ndarray  # (p,)
     low: np.ndarray  # (p,)
@@ -76,30 +77,44 @@ class Judgment:
     verdict: np.ndarray  # (p,)
 
 
-def _judge(
-    per_table: np.ndarray,  # (t, p), NaN where a table is not measured
-    sources: np.ndarray,  # (t,)
-    rng: np.random.Generator,
-    lower: float = -np.inf,
-    upper: float = np.inf,
-) -> Judgment:
-    """Judges the mean of a measure over the real tables, per axis. It passes if its whole interval
-    lies within the limits, and fails if its whole interval lies beyond one of them. Otherwise, it
-    is undetermined (and always if too few tables are measured on the axis).
+@pydantic_dataclass(frozen=True, config=ConfigDict(arbitrary_types_allowed=True))
+class Measure:
+    """One of the four measures, with a value per real table and axis. The diversity and the
+    fidelity read all axes at once, so they only have one column.
     """
-    axes = per_table.shape[1]
-    tables = np.sum(~np.isnan(per_table), axis=0)  # (p,)
-    means = _resample_means(per_table, sources, rng)  # (resamplings, p)
-    estimate, low, high = np.full((3, axes), np.nan)  # (p,) each
-    for axis in np.flatnonzero(tables):
-        estimate[axis] = np.nanmean(per_table[:, axis])
-        low[axis], high[axis] = np.nanpercentile(means[:, axis], [2.5, 97.5])
 
-    enough = tables >= FEWEST_TABLES  # (p,)
-    verdict = np.full(axes, 'undetermined')  # (p,)
-    verdict[enough & (low >= lower) & (high <= upper)] = 'pass'
-    verdict[enough & ((high < lower) | (low > upper))] = 'fail'
-    return Judgment(estimate=estimate, low=low, high=high, verdict=verdict)
+    per_table: np.ndarray  # (t, p), NaN where a table is not measured
+    upper: float = np.inf  # the upper limit of the mean (the lower one is always -TOLERANCE)
+
+    @property
+    def tables(self) -> np.ndarray:
+        """Returns how many tables are measured on each axis."""
+        return np.sum(~np.isnan(self.per_table), axis=0)  # (p,)
+
+    @property
+    def mean(self) -> np.ndarray:
+        """Returns the mean over the real tables, per axis (NaN if no table is measured there)."""
+        mean = np.full(self.per_table.shape[1], np.nan)  # (p,)
+        for axis in np.flatnonzero(self.tables):
+            mean[axis] = np.nanmean(self.per_table[:, axis])
+        return mean  # (p,)
+
+    def judge(self, sources: np.ndarray, rng: np.random.Generator) -> Judgment:
+        """Judges the mean over the real tables, per axis. It passes if its whole interval lies
+        within the limits, and fails if its whole interval lies beyond one of them. Otherwise, it is
+        undetermined (and always if too few tables are measured on the axis).
+        """
+        tables = self.tables  # (p,)
+        means = _resample_means(self.per_table, sources, rng)  # (resamplings, p)
+        low, high = np.full((2, len(tables)), np.nan)  # (p,) each
+        for axis in np.flatnonzero(tables):
+            low[axis], high[axis] = np.nanpercentile(means[:, axis], [2.5, 97.5])
+
+        enough = tables >= FEWEST_TABLES  # (p,)
+        verdict = np.full(len(tables), 'undetermined')  # (p,)
+        verdict[enough & (low >= -TOLERANCE) & (high <= self.upper)] = 'pass'
+        verdict[enough & ((high < -TOLERANCE) | (low > self.upper))] = 'fail'
+        return Judgment(estimate=self.mean, low=low, high=high, verdict=verdict)
 
 
 def _resample_means(
@@ -131,85 +146,16 @@ def _resample_means(
 # -------------------------------------------------------------------------------------
 
 
-@pydantic_dataclass(frozen=True, config=ConfigDict(arbitrary_types_allowed=True))
-class Ranks:
-    """The rank of each real table among its own draws, per axis. It is 0 if the real table lies
-    below all of them, and 1 if it lies above all of them. If the draws are as good as the real
-    tables, these ranks are uniform (Talts et al., 2020).
-    """
-
-    ranks: np.ndarray  # (t, p), NaN where a table is not ranked on an axis
-
-    @property
-    def tables(self) -> np.ndarray:
-        """Returns how many tables are ranked on each axis."""
-        return np.sum(~np.isnan(self.ranks), axis=0)  # (p,)
-
-    @property
-    def bias(self) -> np.ndarray:
-        """Returns 0.5 minus the mean rank of the real tables, per axis. It is negative if the draws
-        are too low, and positive if they are too high.
-        """
-        # NaN where no table is ranked
-        with np.errstate(invalid='ignore'):
-            mean_rank = np.nansum(self.ranks, axis=0) / self.tables  # (p,)
-        return 0.5 - mean_rank  # (p,)
-
-    @property
-    def dispersion(self) -> np.ndarray:
-        """Returns the coverage error of the ranks, per axis: how often the central x% interval of
-        the draws contains the real table, minus x% (averaged over x from 50 to 99). It is negative
-        if the draws are too narrow, and positive if they are too wide.
-        """
-        return correctness.coverage_error(self.ranks)  # (p,)
-
-    @property
-    def pit_distance(self) -> np.ndarray:
-        """Returns how far the ranks are from uniform, per axis (the probability integral transform
-        distance). It is 0 if they are uniform, and at most 0.5. Unlike the bias and the dispersion,
-        it detects any difference, but doesn't tell its direction.
-        """
-        # BayesVet compares two samples, so an even grid stands in for the uniform distribution
-        grid = (np.arange(1000) + 0.5) / 1000
-        measured = np.full(self.ranks.shape[1], np.nan)  # (p,)
-        for axis in range(self.ranks.shape[1]):
-            ranks = self.ranks[:, axis]
-            ranked = ranks[~np.isnan(ranks)]
-            if len(ranked) > 0:
-                distance = agreement.pit_distance(grid[None, :, None], ranked[None, :, None])
-                measured[axis] = distance.item()
-        return measured  # (p,)
-
-    def judge(self, sources: np.ndarray, rng: np.random.Generator) -> tuple[Judgment, Judgment]:
-        """Judges the bias and the dispersion. We don't read the dispersion of an axis that fails
-        the bias, as a large shift also looks too narrow.
-        """
-        bias = self.judge_bias(sources, rng)
-        dispersion = self.judge_dispersion(sources, rng)
-        verdict = np.where(bias.verdict == 'fail', 'unread', dispersion.verdict)
-        return bias, replace(dispersion, verdict=verdict)
-
-    def judge_bias(self, sources: np.ndarray, rng: np.random.Generator) -> Judgment:
-        """Judges the bias, which fails if the draws are too low or too high."""
-        return _judge(0.5 - self.ranks, sources, rng, lower=-TOLERANCE, upper=TOLERANCE)
-
-    def judge_dispersion(self, sources: np.ndarray, rng: np.random.Generator) -> Judgment:
-        """Judges the dispersion, which only fails if the draws are too narrow (they may be wider
-        than the real tables on purpose). Note that it also judges the axes that fail the bias.
-        """
-        # the dispersion is the mean of its value on each table alone
-        per_table = correctness.coverage_error(self.ranks.reshape(1, -1))
-        per_table = per_table.reshape(self.ranks.shape)  # (t, p)
-        return _judge(per_table, sources, rng, lower=-TOLERANCE)
-
-
 def rank_tables(
     real: np.ndarray,  # (t, p)
     draws: np.ndarray,  # (t, s, p)
-) -> Ranks:
+) -> np.ndarray:
     """Ranks each real table among its own draws, per axis: the share of the draws below it (a tie
-    counts half). We leave out the draws that don't show the axis. NaN if the real table doesn't
-    show it, or if fewer than FEWEST_DRAWS of its draws do.
+    counts half). If the draws are as good as the real tables, these ranks are uniform (Talts et
+    al., 2020).
+
+    We leave out the draws that don't show the axis. NaN if the real table doesn't show it, or if
+    fewer than FEWEST_DRAWS of its draws do.
     """
     value = real[:, None]  # (t, 1, p)
     below = np.sum(draws < value, axis=1)  # (t, p)
@@ -218,7 +164,53 @@ def rank_tables(
     ranked = ~np.isnan(real) & (shown >= FEWEST_DRAWS)  # (t, p)
     ranks = np.full(real.shape, np.nan)
     ranks[ranked] = (below[ranked] + tied[ranked] / 2) / shown[ranked]
-    return Ranks(ranks=ranks)
+    return ranks  # (t, p)
+
+
+def measure_bias(ranks: np.ndarray) -> Measure:
+    """Returns whether the draws are too low or too high: 0.5 minus the rank of each real table. The
+    mean is negative if the draws are too low, and positive if they are too high.
+    """
+    return Measure(per_table=0.5 - ranks, upper=TOLERANCE)
+
+
+def measure_dispersion(ranks: np.ndarray) -> Measure:
+    """Returns whether the draws are too narrow or too wide, by the coverage error of the ranks: how
+    often the central x% interval of the draws contains the real table, minus x% (averaged over x
+    from 50 to 99). The mean is negative if the draws are too narrow, and positive if they are too
+    wide. It never fails for being too high, as they may be wider on purpose.
+    """
+    # the coverage error is the mean of its value on each table alone
+    per_table = correctness.coverage_error(ranks.reshape(1, -1))
+    return Measure(per_table=per_table.reshape(ranks.shape))
+
+
+def measure_pit_distance(ranks: np.ndarray) -> np.ndarray:
+    """Returns how far the ranks are from uniform, per axis (the probability integral transform
+    distance). It is 0 if they are uniform, and at most 0.5. Unlike the bias and the dispersion,
+    it detects any difference, but doesn't tell its direction.
+    """
+    # BayesVet compares two samples, so an even grid stands in for the uniform distribution
+    grid = (np.arange(1000) + 0.5) / 1000
+    measured = np.full(ranks.shape[1], np.nan)  # (p,)
+    for axis in range(ranks.shape[1]):
+        ranked = ranks[~np.isnan(ranks[:, axis]), axis]
+        if len(ranked) > 0:
+            distance = agreement.pit_distance(grid[None, :, None], ranked[None, :, None])
+            measured[axis] = distance.item()
+    return measured  # (p,)
+
+
+def judge_ranks(
+    ranks: np.ndarray, sources: np.ndarray, rng: np.random.Generator
+) -> tuple[Judgment, Judgment]:
+    """Judges the bias and the dispersion. We don't read the dispersion of an axis that fails the
+    bias, as a large shift also looks too narrow.
+    """
+    bias = measure_bias(ranks).judge(sources, rng)
+    dispersion = measure_dispersion(ranks).judge(sources, rng)
+    verdict = np.where(bias.verdict == 'fail', 'unread', dispersion.verdict)
+    return bias, replace(dispersion, verdict=verdict)
 
 
 # -------------------------------------------------------------------------------------
@@ -226,28 +218,12 @@ def rank_tables(
 # -------------------------------------------------------------------------------------
 
 
-@pydantic_dataclass(frozen=True, config=ConfigDict(arbitrary_types_allowed=True))
-class JointMeasure:
-    """The diversity or the fidelity of each real table's draws."""
-
-    per_table: np.ndarray  # (t,), from -0.5 to 0.5
-
-    @property
-    def mean(self) -> float:
-        """Returns the mean over the real tables."""
-        return float(self.per_table.mean())
-
-    def judge(self, sources: np.ndarray, rng: np.random.Generator) -> Judgment:
-        """Judges the measure, which only fails if it is too low."""
-        return _judge(self.per_table[:, None], sources, rng, lower=-TOLERANCE)
-
-
 def measure_diversity(
     real: np.ndarray,  # (t, p)
     draws: np.ndarray,  # (t, s, p)
     sources: np.ndarray,  # (t,)
     neighbors: int = NEIGHBORS,
-) -> JointMeasure:
+) -> Measure:
     """Returns whether the draws of each real table are crowded. It is about 0 if they are as spread
     out as the real table, and negative if they lie closer to each other than the real table does to
     them.
@@ -273,7 +249,7 @@ def measure_diversity(
         # a draw is not its own neighbor
         apart[1 + np.arange(s), np.arange(s)] = np.inf
         shares[table] = _rank_real_table(apart, neighbors)
-    return JointMeasure(per_table=0.5 - shares)
+    return Measure(per_table=0.5 - shares[:, None])
 
 
 def measure_fidelity(
@@ -281,7 +257,7 @@ def measure_fidelity(
     draws: np.ndarray,  # (t, s, p)
     sources: np.ndarray,  # (t,)
     neighbors: int = NEIGHBORS,
-) -> JointMeasure:
+) -> Measure:
     """Returns whether the draws of each real table resemble the real tables. It is about 0 if they
     lie as close to them as their own real table does, and negative if they lie farther away.
 
@@ -306,7 +282,7 @@ def measure_fidelity(
         together = np.concatenate([real[[table]], draws[table]])  # (1 + s, p)
         apart = _measure_table_distances(together, others, reference=others)  # (1 + s, others)
         shares[table] = _rank_real_table(apart, neighbors)
-    return JointMeasure(per_table=shares - 0.5)
+    return Measure(per_table=shares[:, None] - 0.5)
 
 
 def _measure_table_distances(
@@ -358,7 +334,7 @@ def judge(
     """Judges the draws of the real tables by all four measures. An axis that fails the bias is left
     out of the dispersion and the diversity, as a large shift also looks too narrow and crowded.
     """
-    bias, dispersion = rank_tables(real, draws).judge(sources, rng)
+    bias, dispersion = judge_ranks(rank_tables(real, draws), sources, rng)
     unbiased = bias.verdict != 'fail'  # (p,)
     diversity = measure_diversity(real[:, unbiased], draws[:, :, unbiased], sources)
     fidelity = measure_fidelity(real, draws, sources)
