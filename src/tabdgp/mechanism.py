@@ -13,11 +13,10 @@
 
 pipeline:
 ---------
-the generating graph in topological order, the grouping
--> per node, its parents' values at a unit through its family     _map_parents
--> relative noise, z-scored at the node's unit                    _run_mechanism
--> a row-unit node's group part and row part, mixed by its share  _mix_parts
--> every node's values by name, at its unit                       propagate
+1. _map_parents     maps the values of a node's parents through the family of the node
+2. _run_mechanism   adds the relative noise and z-scores the node at its unit
+3. _mix_parts       mixes the group part and the row part of a row-unit node by its group share
+4. propagate        returns the values of every node by name, each at its unit
 """
 
 from __future__ import annotations

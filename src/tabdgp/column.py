@@ -5,14 +5,15 @@ structure between columns carries over from the SCM by rank-matching (like in Co
 
 pipeline:
 ---------
-resolved sizes, shares and budget
--> per factor (top down), how many factors it nests in           _nest_factors
--> per factor (bottom up), its m groups, their sizes and codes   _sample_sizes, assign
--> per column, its type and k, stated or drawn by its shares     plan, _draw_levels
--> per column, its marginal family or level concentration        _resolve_column
--> x0, x1, ... as stated or until the budget is met, then y      plan
--> per column, a sorted sample, one per distinct node value      _sample_marginal, _sample_codes
--> placed by the node's ranks, tied values sharing one           rank_match
+1. _nest_factors      draws how many factors each grouping factor nests in
+2. _sample_sizes      draws the sizes of the groups of a factor
+3. assign             assigns each row to one group per factor
+4. _draw_levels       draws the number of levels k of a column (unless a study states it)
+5. _resolve_column    draws the marginal family of a column, or how unequal its levels are
+6. plan               returns x0, x1, ... as stated or until the budget is met, then y
+7. _sample_marginal   samples the values of a continuous column or a count
+   _sample_codes      samples the codes of a column with levels
+8. rank_match         puts these values in the order of the node (tied node values share one)
 """
 
 from __future__ import annotations

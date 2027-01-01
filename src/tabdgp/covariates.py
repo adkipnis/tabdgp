@@ -6,16 +6,13 @@ Alternatively, this module can also take a ready external tabular dataset.
 
 pipeline:
 ---------
-a table, its grouping factors or metadata
--> every observed column, a value in each row               _check_values
--> the metadata, either declared by Column                  _validate_metadata
-   or inferred: from their codes and dtype                  _infer_metadata
--> the factors' codes (checked against levels and nesting)  _read_grouping
--> each covariate's values in its type's dtype              _read_values
--> the covariates                                           Covariates.from_pandas
-
-the covariates
--> the design matrix, the intercept first                   Covariates.to_design
+1. _check_values            checks that no column has a missing value or only one distinct value
+2. _validate_metadata       reads the metadata that a caller declares
+   _infer_metadata          infers them from the values and the dtypes instead
+3. _read_grouping           codes the grouping factors and checks their levels and their nesting
+4. _read_values             reads each covariate in the dtype of its type
+5. Covariates.from_pandas   returns the covariates
+6. Covariates.to_design     codes them as the design matrix (the intercept first)
 """
 
 from __future__ import annotations

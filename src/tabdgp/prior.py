@@ -32,18 +32,15 @@ We add the structural causal model's (SCM) value for y
 
 pipeline:
 ---------
-the (optional) overrides
--> validation at construction                                 Glm, Glmm
--> a point per field drawn once per dataset                   Glm.resolve_dataset
--> the prior over the blocks, each parameter's in one step    Glm.draw_prior
-   -> σ_ε's family and scale (if y's family has a residual)
-   -> the split of τ² among blocks                            _draw_split
-   -> β's family, locations and scales                        _draw_beta_prior
-   a GLMM's, after a GLM's:                                   Glmm.draw_prior
-   -> σ_α's family and each factor's scales                   _draw_sigma_alpha_prior
-   -> each factor's LKJ shape                                 _draw_corr_alpha_prior
--> β and σ_ε                                                  Prior.draw_parameters
--> each factor's σ_α, Ω and α per group                       Prior._draw_random_effects
+1. Glm, Glmm                    validates every field
+2. Glm.resolve_dataset          draws a point for each field that the whole dataset shares
+3. _draw_split                  splits τ² among the blocks
+4. _draw_beta_prior             draws the family, the locations and the scales of β
+5. _draw_sigma_alpha_prior      draws the family of σ_α and the scales of each factor (GLMM)
+6. _draw_corr_alpha_prior       draws the LKJ shape of each factor (GLMM)
+7. Glm.draw_prior               returns the prior, with the family and the scale of σ_ε
+8. Prior._draw_random_effects   draws σ_α, Ω and α of each factor
+9. Prior.draw_parameters        returns them with β and σ_ε
 """
 
 from __future__ import annotations

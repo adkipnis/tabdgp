@@ -23,13 +23,11 @@ the values within that limit.
 
 pipeline:
 ---------
-the (optional) overrides
--> a preset with the overrides                           grouped, flat
--> validation at construction                            Scm
--> a point for one field, in the bounds it is given      resolve_field
--> a point for each field drawn once per dataset         resolve_dataset
-   (a column, node or factor resolves its own fields later, by resolve_field)
--> a factor's groups (point or a draw)                   resolve_groups
+1. grouped, flat     applies the overrides to the defaults of a preset
+2. Scm               validates every field
+3. resolve_dataset   draws a point for each field that the whole dataset shares
+4. resolve_groups    sets the number of groups of each grouping factor
+5. resolve_field     draws a point for a field of one column, node or factor
 """
 
 from __future__ import annotations

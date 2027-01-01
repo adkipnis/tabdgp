@@ -1,11 +1,6 @@
 """likelihood.py defines y's likelihood, which draws y from eta through its family's canonical link.
 
 A draw never fails or warns at any eta, and y always fits its column's dtype.
-
-pipeline:
----------
-y's family, eta, the residual scale and y's shape
--> y in its column's dtype                           draw
 """
 
 from __future__ import annotations

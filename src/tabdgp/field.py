@@ -6,9 +6,8 @@ Bounds are checked on a point or a distribution's support.
 
 pipeline:
 ---------
-a subclass's fields (each a point or a distribution)
--> validation at construction, shares in default order    Hyperprior
--> a point for one field (within the bounds it is given)  resolve_field
+1. Hyperprior      validates every field, and puts shares in the order of their default
+2. resolve_field   draws a point for one field (within the bounds it is given)
 """
 
 from __future__ import annotations
