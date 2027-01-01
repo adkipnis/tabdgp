@@ -62,7 +62,8 @@ build-backend = "hatchling.build"
 packages = ["src/tabdgp"]
 
 [tool.hatch.build.targets.sdist]
-exclude = ["/docs"]  # the ADRs and conventions are read on GitHub, not in the sdist
+# hatchling adds the README, the license and this file by itself
+include = ["/src", "/CITATION.cff"]
 
 [tool.ruff]
 line-length = 100
