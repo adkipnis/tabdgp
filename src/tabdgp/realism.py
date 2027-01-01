@@ -43,7 +43,8 @@ from __future__ import annotations
 from dataclasses import replace
 
 import numpy as np
-from bayesvet import correctness, nulls
+from bayesvet import correctness
+from bayesvet.nulls import Comparison
 from numpy.typing import NDArray
 from pydantic import ConfigDict
 from pydantic.dataclasses import dataclass as pydantic_dataclass
@@ -345,68 +346,78 @@ def judge(
 
 
 def c2st(
-    a: np.ndarray,
-    b: np.ndarray,
-    sources_a: np.ndarray,
-    sources_b: np.ndarray,
+    a: np.ndarray,  # (s, p)
+    b: np.ndarray,  # (s', p)
+    sources_a: np.ndarray,  # (s,)
+    sources_b: np.ndarray,  # (s',)
     rng: np.random.Generator,
     permutations: int = 200,
-) -> nulls.Comparison:
-    """Returns how well a random forest tells two samples apart, next to its null distribution. We
-    measure this by the area under the ROC curve (AUC). It is about 0.5 if the samples come from the
-    same distribution, and 1 if the forest tells them apart perfectly.
+) -> Comparison:
+    """Returns the AUC of a random forest that tells the tables of one sample from those of the
+    other, averaged over five stratified folds, with its permutation null. The AUC is about 0.5 for
+    a forest that cannot tell them apart, and 1 for one that always can.
 
-    We never split a source, as the forest could otherwise recognize a table by its source. Thus, we
-    test the forest on sources that it was not trained on, and each source keeps or changes its
-    sample as a whole in the null. A name in both `sources_a` and `sources_b` is one source.
+    Based on BayesVet's c2st, but no source is ever split, as the forest could otherwise recognize a
+    table by its source. Thus, we test the forest on sources that it was not trained on, and the
+    null permutes whole sources. A name in both `sources_a` and `sources_b` is one source.
     """
-    ranks, labels = _rank_pooled(a, b)
-    _, source_of = np.unique(np.concatenate([sources_a, sources_b]), return_inverse=True)
+    features, labels = _rank_pooled(a, b)  # (s + s', p), (s + s',)
+    names = np.concatenate([sources_a, sources_b])  # (s + s',)
+    _, source_of = np.unique(names, return_inverse=True)  # (s + s',)
     fewest = _count_fewest_sources(labels, source_of)
     if fewest < FOLDS:
         raise ValueError(f'a sample has {fewest} sources, fewer than the {FOLDS} folds')
 
-    statistic = _measure_auc(ranks, labels, source_of, rng)
+    auc = _measure_auc(features, labels, source_of, rng)
     null = np.empty(permutations)
     for permutation in range(permutations):
-        changed = _change_sides(labels, source_of, rng)
-        null[permutation] = _measure_auc(ranks, changed, source_of, rng)
-    return nulls.Comparison(statistic=statistic, null=null)
+        permuted = _permute_sources(labels, source_of, rng)  # (s + s',)
+        null[permutation] = _measure_auc(features, permuted, source_of, rng)
+    return Comparison(statistic=auc, null=null)
 
 
-def _count_fewest_sources(labels: np.ndarray, source_of: np.ndarray) -> int:
-    """Counts the sources of the sample that has fewer of them."""
-    return min(len(np.unique(source_of[labels == side])) for side in (0, 1))
-
-
-def _change_sides(
-    labels: np.ndarray, source_of: np.ndarray, rng: np.random.Generator
-) -> np.ndarray:
-    """Returns the labels after each source kept or changed its sample (with probability 1/2)."""
-    fewest = 0
-    # with too few sources in a sample, a fold may lack this sample and has no AUC
-    while fewest < FOLDS:
-        changes = rng.random(source_of.max() + 1) < 0.5  # (sources,)
-        changed = np.where(changes[source_of], 1 - labels, labels)  # (s,)
-        fewest = _count_fewest_sources(changed, source_of)
-    return changed
+def _count_fewest_sources(
+    labels: np.ndarray,  # (s + s',)
+    source_of: np.ndarray,  # (s + s',)
+) -> int:
+    """Counts the sources of each sample and returns the smaller count."""
+    sources_a = np.unique(source_of[labels == 0])
+    sources_b = np.unique(source_of[labels == 1])
+    return min(len(sources_a), len(sources_b))
 
 
 def _measure_auc(
-    ranks: np.ndarray, labels: np.ndarray, source_of: np.ndarray, rng: np.random.Generator
-) -> np.float64:
-    """Returns the AUC of BayesVet's random forest, averaged over stratified folds that keep each
-    source whole.
-    """
+    features: np.ndarray,  # (s + s', p)
+    labels: np.ndarray,  # (s + s',)
+    source_of: np.ndarray,  # (s + s',)
+    rng: np.random.Generator,
+) -> float:
+    """Returns the AUC, averaged over five stratified folds that keep each source whole."""
     seed = int(rng.integers(2**32))
     folds = StratifiedGroupKFold(n_splits=FOLDS, shuffle=True, random_state=seed)
     aucs = np.empty(FOLDS)
-    for fold, (train, test) in enumerate(folds.split(ranks, labels, source_of)):
-        forest = RandomForestClassifier(min_samples_leaf=5, random_state=seed)
-        forest.fit(ranks[train], labels[train])
-        probabilities = forest.predict_proba(ranks[test])[:, 1]  # (test,)
+    for fold, (train, test) in enumerate(folds.split(features, labels, source_of)):
+        model = RandomForestClassifier(min_samples_leaf=5, random_state=seed)
+        model.fit(features[train], labels[train])
+        probabilities = model.predict_proba(features[test])[:, 1]  # (test,)
         aucs[fold] = roc_auc_score(labels[test], probabilities)
-    return aucs.mean()
+    return float(aucs.mean())
+
+
+def _permute_sources(
+    labels: np.ndarray,  # (s + s',)
+    source_of: np.ndarray,  # (s + s',)
+    rng: np.random.Generator,
+) -> np.ndarray:
+    """Returns the labels after each source changed its sample with probability 1/2. We repeat this
+    until both samples have enough sources, as a fold without one of the samples has no AUC.
+    """
+    fewest = 0
+    while fewest < FOLDS:
+        changes = rng.random(source_of.max() + 1) < 0.5  # (sources,)
+        permuted = np.where(changes[source_of], 1 - labels, labels)  # (s + s',)
+        fewest = _count_fewest_sources(permuted, source_of)
+    return permuted  # (s + s',)
 
 
 # -------------------------------------------------------------------------------------
