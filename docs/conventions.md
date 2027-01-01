@@ -185,9 +185,10 @@ Prior             draws fixed effects and variance components
 - **Module docstring:** one sentence on what the module defines, optionally a short paragraph on
   how, then a table of contents in file order, one line per public class or function with its role,
   none for a module with only one. A module whose steps run in sequence lists them instead as a
-  pipeline in run order, one `-> result` line per step with its function on the right. A module
-  whose why is not obvious replaces the paragraph with a short pyramid for a newcomer to the
-  repository: what it offers and why, then how. Who imports it is the [map](#modules)'s.
+  `pipeline:`, numbered in run order, each function first and then what it does
+  (`3. connect   returns the graph`). A module whose why is not obvious replaces the paragraph
+  with a short pyramid for a newcomer to the repository: what it offers and why, then how. Who
+  imports it is the [map](#modules)'s.
 - **Banners:** `# ====` for globals, classes and main, `# ----` for subsections, named in plain
   words, plus one comment line on why the section exists if neither the name nor a class
   docstring below says it.
