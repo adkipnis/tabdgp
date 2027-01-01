@@ -105,6 +105,8 @@ After Ousterhout, *A Philosophy of Software Design*.
 - **Config models:** Pydantic, rejecting unknown fields (`extra='forbid'`).
   A check a type can state is a constraint (`PositiveFloat`, `Field(ge=3)`);
   `__post_init__` or a model validator holds only the checks across fields.
+- **Checks across fields:** one model validator per rule, named for what it checks
+  (`_check_groups_fit`). Its error starts with the field at fault and names the limit.
 
 ### Control flow
 
@@ -120,6 +122,8 @@ After Ousterhout, *A Philosophy of Software Design*.
   output folds into it.
 - **Growing lists:** several items join a list in one `+=` of a list literal, not an `append`
   each.
+- **Pairs:** unpacked into names (`low, high = ends`, `fewest_rows, _ = rows`), not read by
+  `[0]` and `[1]`.
 - **Conditional expressions:** `a if c else b` only on a short line.
 - **Lookup tables:** literal dicts or `if` chains, not built by comprehension, `dict.fromkeys`
   or `|`.
@@ -189,6 +193,10 @@ Prior             draws fixed effects and variance components
   (`3. connect   returns the graph`). A module whose why is not obvious replaces the paragraph
   with a short pyramid for a newcomer to the repository: what it offers and why, then how. Who
   imports it is the [map](#modules)'s.
+- **Self-contained:** the module docstring explains each word of the project at its first use
+  (`the run file (i.e. the YAML file with the settings of a run)`). If the module defines a file
+  or a section of one, it shows a short example and says in words what the example means. It
+  leaves out what the module avoids or doesn't import.
 - **Banners:** `# ====` for globals, classes and main, `# ----` for subsections, named in plain
   words, plus one comment line on why the section exists if neither the name nor a class
   docstring below says it.
