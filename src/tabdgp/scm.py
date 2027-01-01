@@ -289,8 +289,8 @@ class Scm(Hyperprior):
 
     @model_validator(mode='after')
     def _check_stated_columns(self) -> Scm:
-        """Checks that y is stated along with the covariates (if the SCM draws a y), and that no
-        override is ignored.
+        """Checks that y is stated along with the covariates (if the SCM draws a y),
+        and that no override is ignored.
         """
         stated = self.columns is not None
         stated_y = self.outcome_column is not None
