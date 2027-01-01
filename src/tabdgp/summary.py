@@ -24,17 +24,15 @@ we correct them for it on the axes that cover all types.
 
 contents:
 ---------
-COVARIATE_STATISTICS   the statistics of a covariate, and how we aggregate them, by type
-OUTCOME_STATISTICS     the statistics of y, by type
-AXES                   the names of the axes, in the order of the vector
-measure                summarizes a table on every axis
+AXES      the names of the axes, in the order of the vector
+measure   summarizes a table on every axis
 """
 
 from __future__ import annotations
 
 import math
+from collections import defaultdict
 from statistics import NormalDist
-from typing import Literal
 
 import numpy as np
 
@@ -42,39 +40,6 @@ from tabdgp.column import Column, ColumnType
 from tabdgp.covariates import Covariates
 from tabdgp.outcome import Outcome
 
-Aggregate = Literal['min', 'median', 'max']
-# what we measure on each type's covariate, and how we aggregate within that type
-COVARIATE_STATISTICS: dict[ColumnType, dict[str, list[Aggregate]]] = {
-    'continuous': {
-        'skewness': ['median', 'max'],
-        'excess_kurtosis': ['median', 'max'],
-        'kelly_skewness': ['median'],
-        'bimodality': ['median'],
-        'distinct_share': ['median', 'min'],
-        'mode_share': ['median', 'max'],
-    },
-    'count': {
-        'skewness': ['max'],
-        'excess_kurtosis': ['max'],
-        'dispersion': ['max'],
-        'distinct_share': ['median'],
-        'mode_share': ['median'],
-        'zero_excess': ['median'],
-    },
-    'binary': {'largest_level_share': ['max']},
-    'categorical': {'largest_level_share': ['median'], 'smallest_level_share': ['min']},
-    'ordered': {
-        'largest_level_share': ['median', 'max'],
-        'smallest_level_share': ['median', 'min'],
-        'skewness': ['median'],
-    },
-}
-# what we measure on y (a binary, categorical or ordered y only gets its level balance)
-OUTCOME_STATISTICS: dict[ColumnType, list[str]] = {
-    'continuous': ['skewness', 'distinct_share', 'mode_share'],
-    'count': ['excess_kurtosis', 'dispersion', 'distinct_share', 'mode_share'],
-}
-RELATED_TYPES: list[ColumnType] = ['count', 'binary', 'categorical', 'ordered']
 SHUFFLE_SEED = 0
 
 # =====================================================================================
@@ -83,6 +48,7 @@ SHUFFLE_SEED = 0
 # the summary vector is a plain array, so these names say which of its entries holds which axis
 # (e.g. to read a single axis, or to label the axes in a report).
 # the name of a covariate statistic consists of the type, the statistic and the aggregate.
+# note that we calculate more statistics and aggregates than these, and only keep the ones listed.
 
 AXES: tuple[str, ...] = (
     # a single column
@@ -154,11 +120,8 @@ def measure(covariates: Covariates, outcome: Outcome | None) -> np.ndarray:
     if outcome is not None:
         measured.update(_measure_outcome(outcome.columns['y'], outcome.metadata['y']))
 
-    # finally, put the axes in order (an axis that we did not measure stays NaN)
-    vector = np.full(len(AXES), math.nan)  # (p,)
-    for axis, value in measured.items():
-        vector[AXES.index(axis)] = value
-    return vector
+    # finally, pick the axes in order (an axis that we did not measure is NaN)
+    return np.array([measured.get(axis, math.nan) for axis in AXES])  # (p,)
 
 
 def _select_covariates(
@@ -177,7 +140,7 @@ def _select_covariates(
 def _select_numeric(
     columns: dict[str, np.ndarray], metadata: dict[str, Column]
 ) -> list[np.ndarray]:
-    """Returns the numeric covariates (i.e. continuous or count), as some axes are specific to them."""
+    """Returns the numeric covariates (continuous or count), as some axes are specific to them."""
     numeric: list[np.ndarray] = []
     for name, column in metadata.items():
         if column.levels is None:
@@ -196,20 +159,22 @@ def _measure_shapes(
     """Returns the axes of the single columns, i.e. each statistic aggregated over the covariates
     of one type.
     """
-    shapes: dict[str, float] = {}
-    measured: dict[ColumnType, list[dict[str, float]]] = {type: [] for type in COVARIATE_STATISTICS}
+    # first, collect the values of each statistic
+    values: dict[str, list[float]] = defaultdict(list)
     for name, column in metadata.items():
-        measured[column.type].append(_measure_column(columns[name], column))
-    for type, statistics in COVARIATE_STATISTICS.items():
-        for statistic, aggregates in statistics.items():
-            values = [column_statistics[statistic] for column_statistics in measured[type]]
-            for aggregate in aggregates:
-                axis = f'{type}_{statistic}_{aggregate}'
-                shapes[axis] = _aggregate(statistic, values, aggregate)
+        for statistic, value in _measure_column(columns[name], column).items():
+            # otherwise, columns skewed to the left and to the right would cancel out
+            if statistic == 'skewness':
+                value = abs(value)
+            values[f'{column.type}_{statistic}'].append(value)
     # we leave out binary columns: their balance would only restate their largest level share
-    leveled = measured['categorical'] + measured['ordered']
-    balances = [column_statistics['level_balance'] for column_statistics in leveled]
-    shapes['level_balance_median'] = _aggregate('level_balance', balances, 'median')
+    values['level_balance'] = values['categorical_level_balance'] + values['ordered_level_balance']
+
+    # then, aggregate them
+    shapes: dict[str, float] = {}
+    for statistic, measured in values.items():
+        for aggregate, value in _aggregate_across_covariates(measured).items():
+            shapes[f'{statistic}_{aggregate}'] = value
     return shapes
 
 
@@ -310,23 +275,18 @@ def _measure_levels(codes: np.ndarray, column: Column) -> dict[str, float]:
     return statistics
 
 
-def _aggregate(statistic: str, values: list[float], aggregate: Aggregate) -> float:
-    """Returns a statistic aggregated over the columns that have it. NaN if none has it."""
-    present = np.array([value for value in values if not math.isnan(value)])  # (x,)
-    if len(present) == 0:
-        return math.nan
-    match aggregate:
-        case 'min':
-            return float(np.min(present))
-        case 'median':
-            # otherwise, columns skewed to the left and to the right would cancel out
-            if statistic == 'skewness':
-                present = np.abs(present)
-            return float(np.median(present))
-        case 'max':
-            # we look for the most extreme column, so a left skew counts as much as a right one,
-            # and light tails count as much as heavy ones
-            return float(np.max(np.abs(present)))
+def _aggregate_across_covariates(values: list[float]) -> dict[str, float]:
+    """Returns the minimum, median and maximum of a statistic across the covariates that have it.
+    The maximum ignores the sign, so that light tails count as much as heavy ones.
+    """
+    present = [value for value in values if not math.isnan(value)]
+    if not present:
+        return {}
+    return {
+        'min': float(np.min(present)),
+        'median': float(np.median(present)),
+        'max': float(np.max(np.abs(present))),
+    }
 
 
 # -------------------------------------------------------------------------------------
@@ -426,10 +386,9 @@ def _relate_columns(
 def _aggregate_relations(
     relations: np.ndarray, corrected: np.ndarray, metadata: dict[str, Column]
 ) -> dict[str, float]:
-    """Returns the axes of the relations. For each type but continuous, we take the largest
-    relation of any of its columns (raw). Over all types, we take the median over the pairs, and the
-    median and P90 over the largest relation of each covariate (all three corrected for the number
-    of levels).
+    """Returns the axes of the relations. For each type, we take the largest relation of any of its
+    columns (raw). Over all types, we take the median over the pairs, and the median and P90 over
+    the largest relation of each covariate (all three corrected for the number of levels).
     """
     x = len(metadata)
     # a single covariate has no other one to relate to
@@ -438,9 +397,8 @@ def _aggregate_relations(
     measured: dict[str, float] = {}
     largest = np.nanmax(relations, axis=1)  # (x,)
     types = np.array([column.type for column in metadata.values()])  # (x,)
-    for type in RELATED_TYPES:
-        if type in types:
-            measured[f'{type}_relation_max'] = float(np.max(largest[types == type]))
+    for type in np.unique(types):
+        measured[f'{type}_relation_max'] = float(np.max(largest[types == type]))
     pairs = corrected[np.triu_indices(x, 1)]
     largest_corrected = np.nanmax(corrected, axis=1)  # (x,)
     measured['corrected_pair_relation_median'] = float(np.median(pairs))
@@ -568,7 +526,4 @@ def _measure_outcome(values: np.ndarray, column: Column) -> dict[str, float]:
     if column.levels is not None:
         return {'y_level_balance': statistics['level_balance']}
     # there is only one y, so nothing can cancel out and we keep the signs
-    measured: dict[str, float] = {}
-    for statistic in OUTCOME_STATISTICS[column.type]:
-        measured[f'y_{column.type}_{statistic}'] = statistics[statistic]
-    return measured
+    return {f'y_{column.type}_{statistic}': value for statistic, value in statistics.items()}
