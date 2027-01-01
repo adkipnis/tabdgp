@@ -348,9 +348,9 @@ def _relate_columns(
     (k - 1 if it is categorical, 1 otherwise).
 
     Between unrelated columns, φ² is still about d_i d_j/(n - 1) by chance. For the corrected
-    version, we subtract this from φ² and divide by the largest value that is left. This turns η
-    into the root of Kelley's ε², and V into the corrected V of Bergsma (2013). We don't correct
-    |ρ|, as it has no number of levels.
+    version, we subtract this from φ² and rescale the rest, so that η can still reach 1 (and V too,
+    if both columns have the same number of levels). This turns η into the root of Kelley's ε², and
+    V into the corrected V of Bergsma (2013). We don't correct |ρ|, as it has no number of levels.
     """
     coded = [_code_column(columns[name], column) for name, column in metadata.items()]
     sizes = np.array([values.shape[1] for values in coded])  # (x,)
