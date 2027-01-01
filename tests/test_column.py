@@ -581,12 +581,9 @@ def test_plan_ends_with_y_under_scm_and_has_no_y_under_none() -> None:
 def test_plan_gives_the_stated_columns_in_their_order_with_y_last() -> None:
     """The content check pairs each draw with a real table's schema, so the plan takes the stated
     types and k as given: a bare binary has k = 2, and a count covariate draws its poisson marginal.
+    The roles decide what the design matrix holds, so only y is the outcome.
     """
-    columns = _plan(
-        0,
-        columns=STATED,
-        outcome_column=('categorical', 5),
-    )
+    columns = _plan(0, columns=STATED, outcome_column=('categorical', 5))
     assert list(columns) == ['x0', 'x1', 'x2', 'x3', 'x4', 'y']
     assert _shapes(columns) == [
         ('continuous', None),
@@ -597,6 +594,7 @@ def test_plan_gives_the_stated_columns_in_their_order_with_y_last() -> None:
         ('categorical', 5),
     ]
     assert columns['x3'].marginal == 'poisson'
+    assert [name for name, column in columns.items() if column.role == 'outcome'] == ['y']
 
 
 @pytest.mark.parametrize('type', Scm.categories('outcome_type_shares'))
