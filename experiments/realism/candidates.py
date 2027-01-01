@@ -326,7 +326,7 @@ def _aggregate_columns(
         for column_name, column in metadata.items():
             if column.type in axis.types:
                 values += [statistics[column_name][axis.statistic]]
-        values = np.array(values)  # (x,)
+        values = np.array(values)  # (d,)
         values = values[~np.isnan(values)]
         if len(values) > 0:
             measured[name] = _aggregate(values, axis.aggregate)
@@ -376,10 +376,10 @@ def _relate_covariates(coded: list[np.ndarray]) -> tuple[np.ndarray, np.ndarray]
     """Each pair's relation as the reference reads it (|ρ|, η, Cramér's V) and corrected for
     chance (|ρ|, √ε², Bergsma's V), NaN on the diagonal.
     """
-    x = len(coded)
+    d = len(coded)
     rows = len(coded[0])
-    raw = np.full((x, x), math.nan)
-    corrected = np.full((x, x), math.nan)
+    raw = np.full((d, d), math.nan)
+    corrected = np.full((d, d), math.nan)
     ranked = [i for i, values in enumerate(coded) if values.ndim == 1]
     leveled = [i for i, values in enumerate(coded) if values.ndim == 2]
     # the ranked columns at once: the z-scores' mean product is Spearman's ρ
@@ -445,20 +445,20 @@ def _aggregate_relations(
     """The reference's largest relation per column over each type's columns, and the
     candidates' median pair and each column's largest relation, corrected for chance.
     """
-    x = len(metadata)
+    d = len(metadata)
     # a single covariate relates to no other
-    if x < 2:
+    if d < 2:
         return {}
     measured: dict[str, float] = {}
-    largest_raw = np.nanmax(raw, axis=1)  # (x,)
-    types = np.array([column.type for column in metadata.values()])  # (x,)
+    largest_raw = np.nanmax(raw, axis=1)  # (d,)
+    types = np.array([column.type for column in metadata.values()])  # (d,)
     for type in TYPES:
         values = largest_raw[types == type]
         if len(values) > 0:
             measured[f'{type}_relation_median'] = float(np.median(values))
             measured[f'{type}_relation_max'] = float(np.max(values))
-    largest = np.nanmax(corrected, axis=1)  # (x,)
-    measured['corrected_pair_relation_median'] = float(np.median(corrected[np.triu_indices(x, 1)]))
+    largest = np.nanmax(corrected, axis=1)  # (d,)
+    measured['corrected_pair_relation_median'] = float(np.median(corrected[np.triu_indices(d, 1)]))
     measured['corrected_relation_median'] = float(np.median(largest))
     measured['corrected_relation_p90'] = float(np.quantile(largest, 0.9))
     return measured
@@ -549,9 +549,9 @@ def _measure_leverage(numeric: list[np.ndarray]) -> dict[str, float]:
     if len(numeric) < 2:
         return {}
     # the normal scores leave out each column's marginal, which its own statistics measure
-    scores = np.stack([_score_normal(values) for values in numeric], axis=1)  # (n, x)
-    centered = scores - scores.mean(axis=0)  # (n, x)
-    basis, singular, _ = np.linalg.svd(centered, full_matrices=False)  # (n, x), (x,)
+    scores = np.stack([_score_normal(values) for values in numeric], axis=1)  # (n, d)
+    centered = scores - scores.mean(axis=0)  # (n, d)
+    basis, singular, _ = np.linalg.svd(centered, full_matrices=False)  # (n, d), (d,)
     # a monotone function of another column has its scores and adds no rank
     basis = basis[:, singular > _find_tolerance(singular, centered.shape)]  # (n, r)
     rank = basis.shape[1]
@@ -588,7 +588,7 @@ def _measure_outcome(
     for name, axis in AXES.items():
         if axis.family == 'y alone' and column.type in axis.types:
             measured[name] = statistics[axis.statistic]
-    raw, corrected, p_values = _relate_outcome(_code_column(y, column), coded)  # (x,) each
+    raw, corrected, p_values = _relate_outcome(_code_column(y, column), coded)  # (d,) each
     measured['y_relation'] = float(np.max(raw))
     measured['best_predictor'] = float(np.max(corrected))
     measured['uninformative_share'] = float(np.mean(p_values >= TEST_LEVEL))

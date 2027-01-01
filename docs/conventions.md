@@ -356,8 +356,8 @@ realism, summary (imported by nothing in src/)
 - A draw is named before it is cast or transformed. The Bernoulli idiom `rng.random() < share`
   counts as one draw.
 - Letters of its own: `v` counts nodes, `f` grouping factors, `e` the elements of a unit, `c`
-  a node's parents (its direct causes), `x` a table's covariates, `u` distinct values and `t`
-  the real tables of a realism check.
+  a node's parents (its direct causes), `u` distinct values and `t` the real tables of a realism
+  check.
 - One marker for a missing value in a dataset's columns: `None`, in a list of Python scalars,
   never NaN in an array. A summary vector marks a missing statistic as NaN, since it is a float
   array.
