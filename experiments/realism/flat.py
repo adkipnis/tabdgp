@@ -1,8 +1,8 @@
 """flat.py compares what `Scm.flat()` draws with the real flat tables of mixedbench 1.0.22 (#112).
 
 Each real table is prepared (preparation.py) and measured into its summary vector.
-The real tables of the certifying part, which no choice of axes or measures has read, are each
-ranked among 99 draws at their own schema.
+The held-out real tables, which no choice of axes or measures has read, are each ranked among 99
+draws at their own schema.
 Three arms draw: the defaults, the defaults with independent covariates (`dependence='none'`) and
 TabICL v2's prior. The real tables of the fitting part serve as a fourth arm.
 What the arms should show is fixed in #112 before the run (EXPECTATIONS).
@@ -96,9 +96,8 @@ WORKERS = int(os.environ.get('SLURM_CPUS_PER_TASK', '6'))  # a Slurm job's CPUs
 
 # the real tables of the fitting part serve as an arm too, the same ones for every held-out table
 Arm = Literal['default', 'independent', 'tabicl', 'real']
-Part = Literal[
-    'fitting', 'certifying'
-]  # the hyperprior is fitted on one and certified on the other
+# the hyperprior is fitted on one and evaluated on the other
+Part = Literal['fitting', 'held_out']
 # inside the sizes the defaults draw, outside them, or too large to pair with draws
 Stratum = Literal['inside', 'outside', 'large']
 ARMS: tuple[Arm, ...] = get_args(Arm)
@@ -222,7 +221,7 @@ def split_sources() -> dict[str, Part]:
     half = len(sources) // 2
     parts: dict[str, Part] = {}
     for rank, source in enumerate(shuffled.tolist()):
-        parts[source] = 'fitting' if rank < half else 'certifying'
+        parts[source] = 'fitting' if rank < half else 'held_out'
     return parts
 
 
@@ -291,7 +290,7 @@ def run(arm: Arm) -> None:
 
 def select_tables(real: pd.DataFrame, arm: Arm) -> pd.DataFrame:
     """The held-out real tables that an arm is judged on: all but the one too large to draw."""
-    paired = real[(real['part'] == 'certifying') & (real['stratum'] != 'large')]
+    paired = real[(real['part'] == 'held_out') & (real['stratum'] != 'large')]
     if arm != 'tabicl':
         return paired
     # TabICL's prior states no column types, so it is judged where every covariate is continuous
@@ -475,12 +474,12 @@ def _record_judgment(
 
 
 def report_schema(real: pd.DataFrame) -> list[dict]:
-    """The share of the certifying part's tables outside each size field's support, and the
+    """The share of the held-out tables outside each size field's support, and the
     distance of the type mix and the levels between the tables inside and the defaults' draws,
     beside each side's mean and the share of its tables that show the axis.
     The slow tests read the records too.
     """
-    tables = real[real['part'] == 'certifying']
+    tables = real[real['part'] == 'held_out']
     schemas = measure_real_schemas(tables)
     outside = find_outside(schemas['rows'], schemas['design_columns'])
     shares = [beyond.mean() for beyond in outside.values()]
