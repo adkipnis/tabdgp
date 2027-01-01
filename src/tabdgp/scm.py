@@ -140,13 +140,6 @@ class Scm(Hyperprior):
         'mixture_weight',
         'poisson_log_rate',
     )  # columns are observed (i.e. non-latent) nodes
-    SHARES: ClassVar[tuple[str, ...]] = (
-        'type_shares',
-        'mechanism_shares',
-        'activation_shares',
-        'marginal_shares',
-        'outcome_type_shares',
-    )
     REPLACED_BY_COLUMNS: ClassVar[tuple[str, ...]] = (
         'design_columns',
         'type_shares',

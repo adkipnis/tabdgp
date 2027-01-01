@@ -237,7 +237,6 @@ class Glm(Hyperprior):
     - Deviation (outside the prior): the score added to eta, scaled by λ * sd(Xβ + Σ_k Z_k α_k)
     """
 
-    SHARES: ClassVar[tuple[str, ...]] = ('beta_family_shares', 'sigma_eps_family_shares')
     PER_FACTOR: ClassVar[tuple[str, ...]] = ()
 
     family: likelihood.Family  # y's, stated
@@ -382,7 +381,6 @@ class Glmm(Glm):
     - Families: σ_α has its own, apart from σ_ε's
     """
 
-    SHARES: ClassVar[tuple[str, ...]] = (*Glm.SHARES, 'sigma_alpha_family_shares')
     PER_FACTOR: ClassVar[tuple[str, ...]] = ('random_effects', 'lkj_eta')
 
     sigma_alpha_family_shares: Simplex = SD_FAMILY_SHARES  # σ_α's family

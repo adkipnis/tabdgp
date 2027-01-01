@@ -4,8 +4,6 @@ and the distributions its fields take.
 
 from __future__ import annotations
 
-from typing import ClassVar
-
 import numpy as np
 import pytest
 from hypothesis import assume, given
@@ -28,8 +26,6 @@ from tabdgp.field import (
 
 class Toy(Hyperprior):
     """A hyperprior of its own, so that these tests read neither Scm nor Glm."""
-
-    SHARES: ClassVar[tuple[str, ...]] = ('colors', 'sizes')
 
     count: Count = UniformInt(0, 10)
     scale: Positive = LogUniform(0.1, 3)
@@ -65,19 +61,14 @@ def test_a_distribution_may_touch_an_open_bound_and_a_point_may_not() -> None:
         Toy(scale=0.0)
 
 
-class OnlyColors(Toy):
-    """The toy with sizes left out of its shares fields."""
-
-    SHARES: ClassVar[tuple[str, ...]] = ('colors',)
-
-
-def test_the_share_ordering_acts_on_a_subclasss_own_shares_fields_and_on_no_other() -> None:
-    """A subclass names its shares fields in SHARES and nothing else,
-    so a dict field of its own is left as given, unchecked and unordered.
+def test_shares_of_an_unknown_category_fail_in_any_subclass() -> None:
+    """Shares are told by their value (a dict or a Dirichlet),
+    so a subclass gets this check without naming its fields of shares.
     """
     with pytest.raises(ValidationError, match='purple'):
         Toy(sizes={'small': 0.5, 'purple': 0.5})
-    assert OnlyColors(sizes={'purple': 2.0}).sizes == {'purple': 2.0}
+    with pytest.raises(ValidationError, match='purple'):
+        Toy(colors=Dirichlet({'red': 1, 'purple': 1}))
 
 
 CATEGORIES = [
