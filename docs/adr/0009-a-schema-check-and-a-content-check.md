@@ -170,7 +170,7 @@ The flat preset is certified first, then the grouped one.
    - At a tolerance of 0.05 the real tables could judge few axes, and one of 0.15 lets a shift of half a standard deviation pass.
    - The scale-draw experiment ranked each registry fit among 39 refits in the same way (#77).
 8. **A model's y:**
-   - A model's priors are coverage-first and never fitted (ADR 0006), and the scale-draw experiment already compared them with the registry's fits (#77).
+   - A model's priors are coverage-first (ADR 0006), and the scale-draw experiment already compared them with the registry's fits (#77) and tuned three of their defaults on these (#79).
 9. **`fidelity`:**
    - The share of generated tables with a real table among their nearest neighbors rises when the generator is too wide. In many dimensions the real tables lie in the middle of the generated ones (see Khayatkhoei and AbdAlmageed, 2023).
    - Improved precision has no known value for a perfect generator, and its value changes with the number of axes (see Naeem et al., 2020). Its limit could only be read off a run.
