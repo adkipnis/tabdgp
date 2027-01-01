@@ -79,9 +79,7 @@ class Judgment:
 
 @pydantic_dataclass(frozen=True, config=ConfigDict(arbitrary_types_allowed=True))
 class Measure:
-    """One of the four measures, with a value per real table and axis. The diversity and the
-    fidelity read all axes at once, so they only have one column.
-    """
+    """One of the four measures, with a value per real table and axis."""
 
     per_table: np.ndarray  # (t, p), NaN where a table is not measured
     upper: float = np.inf  # the upper limit of the mean (the lower one is always -TOLERANCE)
