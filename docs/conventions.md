@@ -364,6 +364,30 @@ realism, summary (imported by nothing in src/)
 
 ### Comments and docstrings
 
+- **Tone:** docstrings and comments explain the code like we would to a colleague. We say what we
+  do and why in short sentences, with "we" as the subject and plain verbs. A reason follows with
+  "as" or "so", and examples and asides go into parentheses ("(e.g. a U-shape)"). In a longer
+  function, the comments of its steps open with "first", "then" and "finally".
+- **Concepts first:** a module docstring introduces the concepts a reader needs in the field's
+  words, before it lists the names or the steps.
+- **Values explained:** the docstring of a statistic says what it tells us, then what its typical
+  or extreme values mean. Its formula follows as a paragraph of its own, unless the code shows it
+  at a glance. An example, before and after:
+
+  ```python
+  """Mardia's kurtosis of the continuous and count columns' normal scores,
+  over its normal value r(r + 2) at the scores' rank r:
+  how far a few rows lie from the rest jointly.
+  """
+
+  """Returns whether a few rows lie far from all others, over all numeric covariates jointly.
+  It is about 1 if the covariates are jointly normal, and above 1 if a few rows lie far out.
+
+  We use Mardia's kurtosis (Mardia, 1970) relative to its value under a multivariate normal. We
+  measure it on the normal scores of the columns, as the tails of a single column already have
+  axes of their own.
+  """
+  ```
 - A mechanism that scamd or TabICL's prior inspired says so in a comment.
 - Code in `src/` names no consumer (such as metabeta).
 - A comment or docstring names an override's value as code (`dependence='none'`), not in words.
