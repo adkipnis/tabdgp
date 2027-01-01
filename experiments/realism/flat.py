@@ -118,10 +118,10 @@ RELATION_AXES = [
 ]
 WITHOUT_EXPECTATION = ['not_monotone_p90', 'y_relation']
 EXPECTATIONS = {
-    # independent covariates change the bias of the defaults by
+    # independent covariates change the defaults' bias by
     'most_relation_change': -0.10,  # on each relation axis
     'most_other_change': 0.05,  # either way, on each axis of a single column or of y alone
-    # the real tables of the fitting part fail the bias or the dispersion on
+    # the real tables of the fitting part fail bias or dispersion on
     'most_failing_axes': 4,
 }
 # the outside check's tables
@@ -532,11 +532,11 @@ def _report_arm(arm: Arm, name: str, tables: pd.DataFrame) -> list[dict]:
     records += _record_judgment(cell, 'fidelity', [''], judged.fidelity)
 
     rng = np.random.default_rng([SEED, ARMS.index(arm), 1])
-    # whether the fidelity's verdict depends on the neighbors
+    # whether the verdict on fidelity depends on the neighbors
     for neighbors in (5, 10):
         fidelity = realism.measure_fidelity(real, draws, sources, neighbors).judge(sources, rng)
         records += _record_judgment(cell, f'fidelity_{neighbors}', [''], fidelity)
-    # the axes that fail on the bias lower the fidelity too
+    # the axes that fail on bias lower fidelity too
     unbiased = judged.bias.verdict != 'fail'  # (p,)
     fidelity = realism.measure_fidelity(real[:, unbiased], draws[:, :, unbiased], sources)
     records += _record_judgment(cell, 'fidelity_unbiased', [''], fidelity.judge(sources, rng))
@@ -601,7 +601,7 @@ def _record_two_samples(
 
 def _report_real_arm(real: pd.DataFrame) -> list[dict]:
     """The fitting part's real tables in place of the draws, the same ones for every table.
-    The diversity is left out, since such draws are not at the real table's schema.
+    Diversity is left out, since such draws are not at the real table's schema.
     """
     cell = {'arm': 'real', 'tables': 'all'}
     tables = select_tables(real, 'real')
@@ -629,7 +629,7 @@ def judge_difference(
     a: np.ndarray, b: np.ndarray, sources: np.ndarray, rng: np.random.Generator
 ) -> realism.Judgment:
     """The mean of a − b over the tables per axis (t, p), judged by the tolerance on both sides."""
-    # the bias is 1/2 minus the mean rank, so it reads any difference put in the ranks' place
+    # bias is 1/2 minus the mean rank, so it reads any difference put in the ranks' place
     return realism.measure_bias(0.5 - (a - b)).judge(sources, rng)
 
 

@@ -47,9 +47,9 @@ They are read in this order:
   otherwise.
 - **Rare axes:** an axis that fewer than 30 real tables show is undetermined, since even a perfect
   generator would fail there too often.
-- **Neighbors:** the diversity and the fidelity read the 3 nearest tables.
-- **What -0.10 means:** on all 44 axes, the diversity gets there with draws about 0.9 times as wide as
-  the real tables, and the fidelity with draws 1.25 to 1.5 times as wide
+- **Neighbors:** diversity and fidelity read the 3 nearest tables.
+- **What -0.10 means:** on all 44 axes, diversity gets there with draws about 0.9 times as wide as
+  the real tables, and fidelity with draws 1.25 to 1.5 times as wide
   ([#114](https://github.com/adkipnis/tabdgp/issues/114)).
 - **Two presets:** their diversities are read on different axes. To compare them, measure both on the
   axes whose bias fails for neither, and report the difference with its interval but without a verdict.
@@ -61,14 +61,14 @@ The defaults draw no count covariate, so these axes test the count columns that 
 
 - **Measures:** each reacts to its own faults, planted in real tables, and
   [rarely fails a perfect generator](../experiments/realism/measures.ipynb).
-- **Arms:** independent covariates (`dependence='none'`) fail the bias on the relations, and real
+- **Arms:** independent covariates (`dependence='none'`) fail bias on the relations, and real
   tables in place of the draws [pass as expected](../experiments/realism/flat.ipynb).
 - **Outside check:** two models predict y about as well as the axis `y_relation` suggests, on real
   tables and on draws. The axes therefore miss little that these models notice about y.
 
 ## Named gaps
 
-An axis, a limit of the sizes or a joint measure (the diversity, the fidelity) that the defaults
+An axis, a limit of the sizes or a joint measure (diversity, fidelity) that the defaults
 fail for a known reason is a named gap, listed with its reason in
 [`test_realism_flat.py`](../tests/test_realism_flat.py).
 A reason found only after the run is marked as such, since it is weaker evidence.
@@ -84,14 +84,14 @@ A reason found only after the run is marked as such, since it is weaker evidence
 
 - **Undetermined axes:** many axes neither pass nor fail, even if real tables stand in for the
   draws.
-- **Shift or width:** the dispersion is read unless the bias fails, so a shift that the bias cannot
+- **Shift or width:** dispersion is read unless bias fails, so a shift that bias cannot
   confirm may read as too narrow.
-- **Number of axes:** the same fault moves the diversity and the fidelity farther on more axes, but
+- **Number of axes:** the same fault moves diversity and fidelity farther on more axes, but
   their tolerance stays the same ([#115](https://github.com/adkipnis/tabdgp/issues/115)).
 - **Two-sample test:** it is reported and gates nothing, since
   [other studies](adr/0009-a-schema-check-and-a-content-check.md#considered-options) could tell every
   simulator from real tables.
-- **Combinations:** the fidelity hardly sees draws that rise and fall together too tightly on every
+- **Combinations:** fidelity hardly sees draws that rise and fall together too tightly on every
   axis ([#102](https://github.com/adkipnis/tabdgp/issues/102)).
 
 ## Changing a gate

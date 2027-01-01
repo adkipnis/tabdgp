@@ -300,7 +300,7 @@ _Avoid_: group effect, b (an earlier letter), random intercept for a latent grou
 **Realism**:
 How closely generated tables resemble real ones on the chosen axes.
 It says nothing about what no axis reads.
-Four measures read it: the bias and the dispersion per axis, the diversity and the fidelity over
+Four measures read it: bias and dispersion per axis, diversity and fidelity over
 all axes at once.
 Each is 0 if the generated tables are as good as the real table itself.
 
@@ -392,7 +392,7 @@ A measure has to react to its own faults and stay quiet on the others.
 _Avoid_: perturbation, corruption, negative control
 
 **Named gap**:
-An axis, a limit of the sizes or a joint measure (the diversity, the fidelity) on which the
+An axis, a limit of the sizes or a joint measure (diversity, fidelity) on which the
 generator fails a realism check for a known reason (e.g. real tables store rounded numbers and the
 generator draws nearly every value distinct).
 The realism checks list the named gaps, and the list may only shrink.

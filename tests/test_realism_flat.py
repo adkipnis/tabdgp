@@ -63,10 +63,10 @@ UNIFORM_DEPENDENCE = (
     'to it (found after the run)'
 )
 SMALL_ERRORS = (
-    'small errors on most axes add up, also on axes that fail neither the bias nor the '
+    'small errors on most axes add up, also on axes that fail neither bias nor the '
     'dispersion (found after the run)'
 )
-BIASED_AXES = 'the axes that fail the bias, discrete numbers first (found after the run)'
+BIASED_AXES = 'the axes that fail bias, discrete numbers first (found after the run)'
 
 NAMED_GAPS = {
     'schema': {
@@ -180,7 +180,7 @@ def test_the_schema_check_fails_only_on_its_named_gaps() -> None:
 
 
 @pytest.mark.slow
-def test_the_bias_and_the_dispersion_fail_only_on_their_named_gaps(
+def test_bias_and_dispersion_fail_only_on_their_named_gaps(
     judged: realism.Judgments,
 ) -> None:
     """An axis that fails outside the list is a new gap.
@@ -197,7 +197,7 @@ def test_the_bias_and_the_dispersion_fail_only_on_their_named_gaps(
 
 
 @pytest.mark.slow
-def test_the_diversity_and_the_fidelity_fail_only_as_named_gaps(
+def test_diversity_and_fidelity_fail_only_as_named_gaps(
     judged: realism.Judgments,
 ) -> None:
     """A measure outside the list has to pass.

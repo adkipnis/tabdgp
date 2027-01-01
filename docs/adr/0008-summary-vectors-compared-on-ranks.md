@@ -82,12 +82,12 @@ The containment test returns the share of one sample inside the other's band.
    - BayesVet compares posterior draws, which have no sources, so these folds and their null are written here.
 8. **Containment:**
    - A support metric (e.g. k-NN coverage, or precision, recall, density and coverage) needs a distance between summary vectors and a known value for a perfect generator.
-   - The `fidelity` of the realism checks has both for paired draws (ADR 0009).
+   - `fidelity`, a measure of the realism checks, has both for paired draws (ADR 0009).
 
 ## Consequences
 
 - **Coverage first:** of the distributional measures, coverage tracked downstream performance, the accuracy on real tables of a consumer (a package that trains on the datasets) (see Structural Coverage, arXiv 2609.06912).
-  - The realism checks gate on the `bias`, the `dispersion`, the `diversity` and the `fidelity` of paired draws (ADR 0009).
+  - The realism checks gate on `bias`, `dispersion`, `diversity` and `fidelity` of paired draws (ADR 0009).
   - A classifier separates every prior from real tables, and its accuracy did not predict performance (see Mind the Gap?, arXiv 2605.06343).
   - The C2ST shows how far apart the samples are, and the distances show on which axes.
   - A downstream ablation remains the final test: a consumer trained with and without a change, compared on real tables.

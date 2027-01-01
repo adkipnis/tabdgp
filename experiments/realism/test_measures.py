@@ -1,5 +1,5 @@
-"""Checks the measures' study: the planted faults on tables small enough to check by eye, the
-diversity and the fidelity on shared draws against the realism module, and the pass rules on
+"""Checks the measures' study: the planted faults on tables small enough to check by eye,
+diversity and fidelity on shared draws against the realism module, and the pass rules on
 hand-set changes.
 Run by hand from the repository root:
 
@@ -137,9 +137,7 @@ def test_opposite_shifts_move_the_small_tables_draws_the_other_way(
     assert planted.small_draws[shown] - untouched[shown] == pytest.approx(-0.5)
 
 
-def test_the_fidelity_on_shared_draws_is_the_modules_to_the_bit(
-    tables: Tables, split: Split
-) -> None:
+def test_fidelity_on_shared_draws_is_the_modules_to_the_bit(tables: Tables, split: Split) -> None:
     real, draws = tables.scores[split.real], tables.scores[split.draws]
     sources = tables.sources[split.real]
     shared = np.broadcast_to(draws, (len(real), *draws.shape))
@@ -147,9 +145,7 @@ def test_the_fidelity_on_shared_draws_is_the_modules_to_the_bit(
     assert np.array_equal(measures.measure_fidelity(real, draws, sources), expected)
 
 
-def test_the_diversity_on_shared_draws_is_the_modules_to_the_bit(
-    tables: Tables, split: Split
-) -> None:
+def test_diversity_on_shared_draws_is_the_modules_to_the_bit(tables: Tables, split: Split) -> None:
     """If every draw is its own source, as the draws of a generator are."""
     real, draws = tables.scores[split.real], tables.scores[split.draws]
     sources = tables.sources[split.real]
@@ -159,7 +155,7 @@ def test_the_diversity_on_shared_draws_is_the_modules_to_the_bit(
     assert np.array_equal(measures.measure_diversity(real, draws, sources, alone), expected)
 
 
-def test_the_diversity_leaves_a_draws_own_source_out_of_its_neighbors() -> None:
+def test_diversity_leaves_a_draws_own_source_out_of_its_neighbors() -> None:
     """Two pairs of twins, at 20 and 40, and a real table at 10 with others at 0, 20 and 30.
     It codes at 1/3 and the twins at 1/2 and 1, so it lies 1/6 from its nearest draw.
     A draw lies 0 from its twin, and 1/2 from the next draw if its twin is left out.
@@ -248,7 +244,7 @@ def test_a_quiet_measure_fails_at_the_dose_that_moves_it_by_0_05() -> None:
 
 
 @pytest.mark.parametrize('fault', ['too_wide', 'wrong_combinations', 'missing_axes'])
-def test_the_diversity_may_rise_but_not_fall_where_it_should_stay_quiet(fault: str) -> None:
+def test_diversity_may_rise_but_not_fall_where_it_should_stay_quiet(fault: str) -> None:
     arrays = _arrays()
     for dose, change in zip(FAULTS[fault].doses, [0.2, -0.04, -0.06]):
         arrays['diversity'][:, CELLS.index((fault, dose))] += change
@@ -256,8 +252,8 @@ def test_the_diversity_may_rise_but_not_fall_where_it_should_stay_quiet(fault: s
 
 
 @pytest.mark.parametrize('fault', ['crowded', 'crowded_wide'])
-def test_the_diversity_has_to_fall_with_the_crowding(fault: str) -> None:
-    """The bias moves too, which no rule reads."""
+def test_diversity_has_to_fall_with_the_crowding(fault: str) -> None:
+    """Bias moves too, which no rule reads."""
     rng = np.random.default_rng(4)
     cells = measures.CROWDED_CELLS
     arrays = {
@@ -283,7 +279,7 @@ BACKUP_DIVERSITIES = [
 
 
 @pytest.mark.parametrize(('passing', 'shift', 'verdict', 'perfect'), BACKUP_DIVERSITIES)
-def test_the_backup_check_asks_the_diversity_for_95_passes_around_0(
+def test_the_backup_check_asks_diversity_for_95_passes_around_0(
     passing: int, shift: float, verdict: list[float], perfect: list[float]
 ) -> None:
     estimates = shift + 0.01 * np.where(np.arange(100) % 2 == 0, 1, -1)
