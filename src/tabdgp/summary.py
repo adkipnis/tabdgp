@@ -1,24 +1,28 @@
-"""summary.py measures a table into its summary vector, a real table like a generated one.
+"""summary.py measures a table into its summary vector.
+
+To compare simulated tables with real ones, we summarize each table by a vector of statistics
+(e.g. the median skewness of its continuous columns), which we call the summary axes.
+Real and simulated tables are measured in the same way.
+An axis that a table cannot show (e.g. the skewness of its counts, if it has none) is NaN.
 
 pipeline:
 ---------
 the covariates and the outcome
--> each covariate's shape statistics, by its type                  _measure_column
-   (a continuous or count column's moments, modes and ties,        _measure_marginal,
-                                                                   _measure_moments
-   a coded column's level shares)                                  _measure_levels
--> a statistic over one type's columns                             _measure_shapes, _aggregate
 -> each covariate coded for its relations                          _code_column, _rank_average
--> each pair's relation, raw and corrected for chance              _relate_covariates,
+-> the relation of each pair, raw and corrected for chance         _relate_covariates,
                                                                    _relate_ranks, _relate_levels
+-> the statistics of each covariate, by its type                   _measure_column
+   (moments, quantile skewness, bimodality and ties,               _measure_marginal
+   or the shares of its levels)                                    _measure_levels
+-> each statistic aggregated over the covariates of a type         _measure_shapes, _aggregate
 -> the largest relations, per type and over every type             _aggregate_relations
 -> the dependence of numeric covariates that ρ misses              _measure_not_monotone,
                                                                    _measure_xi
--> the condition index of the design, each covariate as its span   _measure_condition_index
--> the leverage: Mardia's kurtosis of the normal scores            _measure_leverage, _score_normal
--> y's shape statistics and its largest relation with a covariate  _measure_outcome,
+-> the condition index of the design                               _measure_condition_index
+-> the leverage (how far a few rows lie from the rest)             _measure_leverage, _score_normal
+-> the statistics of y and its largest relation with a covariate   _measure_outcome,
                                                                    _relate_outcome
--> the vector in AXES' order, NaN where the table lacks an axis    measure
+-> the vector, in the order of AXES                                measure
 """
 
 from __future__ import annotations
@@ -34,7 +38,7 @@ from tabdgp.covariates import Covariates
 from tabdgp.outcome import Outcome
 
 Aggregate = Literal['median', 'max', 'min']
-# a type's column statistics and their aggregates over the table's columns of the type
+# the statistics of a covariate by its type, and their aggregates over the covariates of that type
 COLUMN_STATISTICS: dict[ColumnType, dict[str, list[Aggregate]]] = {
     'continuous': {
         'skewness': ['median', 'max'],
@@ -52,7 +56,7 @@ COLUMN_STATISTICS: dict[ColumnType, dict[str, list[Aggregate]]] = {
         'mode_share': ['median'],
         'zero_excess': ['median'],
     },
-    # a binary column's largest level share is its majority, whose maximum finds a rare indicator
+    # the maximum finds the binary column with the rarest level
     'binary': {'largest_level_share': ['max']},
     'categorical': {'largest_level_share': ['median'], 'smallest_level_share': ['min']},
     'ordered': {
@@ -61,14 +65,15 @@ COLUMN_STATISTICS: dict[ColumnType, dict[str, list[Aggregate]]] = {
         'skewness': ['median'],
     },
 }
-# y's own statistics by its type, each an axis of its own
+# the statistics of y by its type (a coded y has its level balance instead)
 OUTCOME_STATISTICS: dict[ColumnType, list[str]] = {
     'continuous': ['skewness', 'distinct_share', 'mode_share'],
     'count': ['excess_kurtosis', 'dispersion', 'distinct_share', 'mode_share'],
 }
-# the types whose largest relation is an axis
+# the types with an axis for their largest relation
+# (the relations over every type stand in for those of the continuous columns)
 RELATED_TYPES: list[ColumnType] = ['count', 'binary', 'categorical', 'ordered']
-# breaks the ties of ξ, the same way at every table of a size
+# of the shuffle that breaks the ties of ξ (the same for all tables with as many rows)
 SHUFFLE_SEED = 0
 
 # =====================================================================================
@@ -77,15 +82,15 @@ SHUFFLE_SEED = 0
 
 
 def _name_axes() -> tuple[str, ...]:
-    """The axes' names in the vector's order, family by family."""
+    """The names of the axes in the order of the vector (family by family)."""
     axes: list[str] = []
-    # one column
+    # a single column
     for type, statistics in COLUMN_STATISTICS.items():
         for statistic, aggregates in statistics.items():
             for aggregate in aggregates:
                 axes.append(f'{type}_{statistic}_{aggregate}')
     axes.append('level_balance_median')
-    # among covariates
+    # between covariates
     for type in RELATED_TYPES:
         axes.append(f'{type}_relation_max')
     axes += [
@@ -96,12 +101,12 @@ def _name_axes() -> tuple[str, ...]:
         'condition_index',
         'leverage',
     ]
-    # y alone
+    # the outcome alone
     for type, statistics in OUTCOME_STATISTICS.items():
         for statistic in statistics:
             axes.append(f'y_{type}_{statistic}')
     axes.append('y_level_balance')
-    # covariates and y
+    # between covariates and outcome
     axes.append('y_relation')
     return tuple(axes)
 
@@ -114,15 +119,19 @@ AXES = _name_axes()
 
 
 def measure(covariates: Covariates, outcome: Outcome | None) -> np.ndarray:
-    """The table's summary vector in AXES' order, NaN where the table cannot show an axis."""
-    # the grouping factors are left out
+    """The summary vector of a table (in the order of AXES, NaN where it cannot show an axis)."""
+    # the covariates alone, without the grouping factors
     metadata: dict[str, Column] = {}
     for name, column in covariates.metadata.items():
         if column.role == 'covariate':
             metadata[name] = column
     columns = {name: covariates.columns[name] for name in metadata}
+
+    # the relation of each pair of covariates
     coded = [_code_column(columns[name], column) for name, column in metadata.items()]
     relations, corrected = _relate_covariates(coded)  # (x, x) each
+
+    # the numeric covariates (continuous and count) and the |ρ| of each pair of them
     positions: list[int] = []
     numeric: list[np.ndarray] = []
     for position, (name, column) in enumerate(metadata.items()):
@@ -130,6 +139,7 @@ def measure(covariates: Covariates, outcome: Outcome | None) -> np.ndarray:
             positions.append(position)
             numeric.append(columns[name].astype(np.float64))
     rho = relations[np.ix_(positions, positions)]
+
     measured = {
         **_measure_shapes(columns, metadata),
         **_aggregate_relations(relations, corrected, metadata),
@@ -139,6 +149,7 @@ def measure(covariates: Covariates, outcome: Outcome | None) -> np.ndarray:
     }
     if outcome is not None:
         measured.update(_measure_outcome(outcome, coded))
+
     vector = np.full(len(AXES), math.nan)  # (p,)
     for axis, value in measured.items():
         vector[AXES.index(axis)] = value
@@ -146,14 +157,14 @@ def measure(covariates: Covariates, outcome: Outcome | None) -> np.ndarray:
 
 
 # -------------------------------------------------------------------------------------
-# one column
+# a single column
 # -------------------------------------------------------------------------------------
 
 
 def _measure_shapes(
     columns: dict[str, np.ndarray], metadata: dict[str, Column]
 ) -> dict[str, float]:
-    """Each type's shape statistics over its columns, and the levels' balance."""
+    """The statistics of each covariate, aggregated over the covariates of a type."""
     measured: dict[ColumnType, list[dict[str, float]]] = {type: [] for type in COLUMN_STATISTICS}
     for name, column in metadata.items():
         measured[column.type].append(_measure_column(columns[name], column))
@@ -164,29 +175,11 @@ def _measure_shapes(
             for aggregate in aggregates:
                 axis = f'{type}_{statistic}_{aggregate}'
                 shapes[axis] = _aggregate(statistic, values, aggregate)
-    # binary's balance restates its majority, so it is read over the other leveled types
+    # the balance of a binary column would only restate its largest level share
     leveled = measured['categorical'] + measured['ordered']
     balances = [column_statistics['level_balance'] for column_statistics in leveled]
     shapes['level_balance_median'] = _aggregate('level_balance', balances, 'median')
     return shapes
-
-
-def _aggregate(statistic: str, values: list[float], aggregate: Aggregate) -> float:
-    """A statistic over the columns that have it, NaN without one."""
-    present = np.array([value for value in values if not math.isnan(value)])  # (x,)
-    if len(present) == 0:
-        return math.nan
-    match aggregate:
-        case 'median':
-            # left and right skew would cancel
-            if statistic == 'skewness':
-                present = np.abs(present)
-            return float(np.median(present))
-        case 'max':
-            # the largest skewness or kurtosis of either sign, and no share is negative
-            return float(np.max(np.abs(present)))
-        case 'min':
-            return float(np.min(present))
 
 
 def _measure_column(values: np.ndarray, column: Column) -> dict[str, float]:
@@ -196,9 +189,7 @@ def _measure_column(values: np.ndarray, column: Column) -> dict[str, float]:
 
 
 def _measure_marginal(values: np.ndarray, type: ColumnType) -> dict[str, float]:
-    """A continuous or count column's moments, quantile skewness, modes and ties,
-    and a count's dispersion and zeros.
-    """
+    """The moments, quantile skewness, bimodality and ties of a continuous or count column."""
     values = values.astype(np.float64)  # (n,)
     rows = len(values)
     mean = float(values.mean())
@@ -220,7 +211,7 @@ def _measure_marginal(values: np.ndarray, type: ColumnType) -> dict[str, float]:
 
 
 def _measure_moments(values: np.ndarray) -> tuple[float, float, float]:
-    """The variance, the skewness and the excess kurtosis, as the population's (not corrected)."""
+    """The variance, skewness and excess kurtosis (of the population, i.e. not corrected for n)."""
     deviations = values - values.mean()  # (n,)
     m2 = np.mean(deviations**2)
     m3 = np.mean(deviations**3)
@@ -229,30 +220,27 @@ def _measure_moments(values: np.ndarray) -> tuple[float, float, float]:
 
 
 def _measure_kelly_skewness(values: np.ndarray) -> float:
-    """Kelly's skewness by its absolute value, the quantile analog of the third moment."""
+    """The absolute value of Kelly's skewness, which reads quantiles instead of moments."""
     q10, q50, q90 = np.quantile(values, [0.1, 0.5, 0.9])
-    # a column with most rows at one value has no scale
+    # a column with most of its rows at one value has no spread to divide by
     if q90 == q10:
         return math.nan
     return float(abs(q90 + q10 - 2 * q50) / (q90 - q10))
 
 
-def _measure_bimodality(rows: int, skewness: float, excess_kurtosis: float) -> float:
-    """Sarle's bimodality coefficient on the sample's bias-corrected skewness and kurtosis
-    (Pfister et al., 2013), NaN below four rows.
-    """
-    n = rows
+def _measure_bimodality(n: int, skewness: float, excess_kurtosis: float) -> float:
+    """Sarle's bimodality coefficient (Pfister et al., 2013). NaN below four rows."""
     if n < 4:
         return math.nan
+    # the skewness and the excess kurtosis, corrected for their bias at n rows
     g1 = skewness * math.sqrt(n * (n - 1)) / (n - 2)
     g2 = ((n + 1) * excess_kurtosis + 6) * (n - 1) / ((n - 2) * (n - 3))
     return (g1**2 + 1) / (g2 + 3 * (n - 1) ** 2 / ((n - 2) * (n - 3)))
 
 
 def _expect_zero_share(mean: float, variance: float) -> float:
-    """The probability of 0 under a negative binomial at the mean and variance,
-    or under a Poisson at the mean where the variance is at most the mean.
-    """
+    """The share of zeros expected under a negative binomial with this mean and variance."""
+    # a negative binomial varies more than a Poisson, so a Poisson stands in below that
     if variance <= mean:
         return math.exp(-mean)
     # size r = m² / (v − m) and success probability m / v, so that P(0) = (m / v)^r
@@ -260,10 +248,10 @@ def _expect_zero_share(mean: float, variance: float) -> float:
 
 
 def _measure_levels(codes: np.ndarray, column: Column) -> dict[str, float]:
-    """A coded column's level shares and their balance, and an ordered one's skewness."""
+    """The level shares of a coded column, their balance, and the skewness of an ordered one."""
     shares = np.bincount(codes, minlength=column.levels) / len(codes)  # (k,)
     present = shares[shares > 0]
-    # the shares' entropy over that of k even levels
+    # the balance is the entropy of the shares over the entropy of k even levels
     entropy = -np.sum(present * np.log(present))
     statistics = {
         'largest_level_share': float(shares.max()),
@@ -276,13 +264,32 @@ def _measure_levels(codes: np.ndarray, column: Column) -> dict[str, float]:
     return statistics
 
 
+def _aggregate(statistic: str, values: list[float], aggregate: Aggregate) -> float:
+    """A statistic over the columns that have it (NaN if none has it)."""
+    present = np.array([value for value in values if not math.isnan(value)])  # (x,)
+    if len(present) == 0:
+        return math.nan
+    match aggregate:
+        case 'median':
+            # by its absolute value, as left and right skew would cancel
+            if statistic == 'skewness':
+                present = np.abs(present)
+            return float(np.median(present))
+        case 'max':
+            # by its absolute value, so that a left skew or a light tail counts too
+            # (only a skewness or an excess kurtosis can be negative)
+            return float(np.max(np.abs(present)))
+        case 'min':
+            return float(np.min(present))
+
+
 # -------------------------------------------------------------------------------------
-# among covariates: the relations
+# between covariates: the relations
 # -------------------------------------------------------------------------------------
 
 
 def _code_column(values: np.ndarray, column: Column) -> np.ndarray:
-    """A categorical column one-hot over its present levels, another by its z-scored ranks."""
+    """A categorical column one-hot over its present levels, any other by its z-scored ranks."""
     if column.type == 'categorical':
         _, codes = np.unique(values, return_inverse=True)  # (n,)
         return np.eye(codes.max() + 1)[codes]  # (n, k)
@@ -291,19 +298,19 @@ def _code_column(values: np.ndarray, column: Column) -> np.ndarray:
 
 
 def _rank_average(values: np.ndarray) -> np.ndarray:
-    """The ranks 1 to n, tied values at their average rank."""
+    """The ranks from 1 to n (tied values share their average rank)."""
     _, inverse, counts = np.unique(values, return_inverse=True, return_counts=True)  # (n,), (u,)
     last = np.cumsum(counts)  # (u,) each distinct value's highest rank
     return (last - (counts - 1) / 2)[inverse]  # (n,)
 
 
 def _relate_covariates(coded: list[np.ndarray]) -> tuple[np.ndarray, np.ndarray]:
-    """Each pair's relation, and the same corrected for chance, NaN on the diagonal:
+    """The relation of each pair, raw and corrected for what more levels explain by chance
+    (NaN on the diagonal):
 
-    - two ranked columns: |ρ|, which needs no correction
-    - a ranked column over a categorical's levels: the correlation ratio η, and the root of
-      Kelley's ε²
-    - two categoricals: Cramér's V, and Bergsma's V
+    - two ranked columns: |ρ| in both, as it has no levels to correct for
+    - a ranked and a categorical column: the correlation ratio η, and the root of Kelley's ε²
+    - two categorical columns: Cramér's V, and Bergsma's V
     """
     x = len(coded)
     rows = len(coded[0])
@@ -311,12 +318,15 @@ def _relate_covariates(coded: list[np.ndarray]) -> tuple[np.ndarray, np.ndarray]
     corrected = np.full((x, x), math.nan)
     ranked = [i for i, values in enumerate(coded) if values.ndim == 1]
     leveled = [i for i, values in enumerate(coded) if values.ndim == 2]
-    # the ranked columns at once: the z-scores' mean product is Spearman's ρ
+
+    # the ranked columns at once (the mean product of two z-scored ranks is Spearman's ρ)
     if ranked:
         ranks = np.stack([coded[i] for i in ranked], axis=1)  # (n, r)
         rho = np.abs(ranks.T @ ranks) / rows  # (r, r)
         relations[np.ix_(ranked, ranked)] = rho
         corrected[np.ix_(ranked, ranked)] = rho
+
+    # each categorical with the ranked columns, then with the categoricals before it
     for j in leveled:
         levels = coded[j]  # (n, k)
         if ranked:
@@ -328,19 +338,20 @@ def _relate_covariates(coded: list[np.ndarray]) -> tuple[np.ndarray, np.ndarray]
                 cramer, bergsma = _relate_levels(coded[i], levels)
                 relations[i, j] = relations[j, i] = cramer
                 corrected[i, j] = corrected[j, i] = bergsma
+
     np.fill_diagonal(relations, math.nan)
     np.fill_diagonal(corrected, math.nan)
     return relations, corrected
 
 
 def _relate_ranks(levels: np.ndarray, ranks: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
-    """The correlation ratio η of each ranked column over a categorical's levels,
-    and the root of Kelley's ε², which takes off what k levels explain by chance.
+    """The correlation ratio η of each ranked column over the levels of a categorical,
+    and the root of Kelley's ε² (η² less what k levels explain by chance).
     """
     rows, k = levels.shape
     sums = levels.T @ ranks  # (k, r)
     counts = levels.sum(axis=0)  # (k,)
-    # the z-scored ranks' sum of squares between the levels, of a total of n
+    # the sum of squares between the levels (of n in total, as the ranks are z-scored)
     between = np.sum(sums**2 / counts[:, None], axis=0)  # (r,)
     within = rows - between
     epsilon_squared = (between - (k - 1) * within / (rows - k)) / rows
@@ -348,13 +359,13 @@ def _relate_ranks(levels: np.ndarray, ranks: np.ndarray) -> tuple[np.ndarray, np
 
 
 def _relate_levels(a: np.ndarray, b: np.ndarray) -> tuple[float, float]:
-    """Cramér's V of two categoricals (Cramér, 1946), and Bergsma's (2013) V, corrected for its
-    bias at n rows.
+    """Cramér's V of two categoricals (Cramér, 1946), and V corrected for its bias at n rows
+    (Bergsma, 2013).
     """
     rows = len(a)
     table = a.T @ b  # (r, c)
     expected = np.outer(table.sum(axis=1), table.sum(axis=0))  # (r, c), times n
-    # χ²/n: independent columns (a crossed design) leave rounding error below 0
+    # χ²/n, which rounding can take below 0 (e.g. in a crossed design)
     phi_squared = max(float(np.sum(table**2 / expected)) - 1, 0.0)
     r, c = table.shape
     cramer = math.sqrt(phi_squared / (min(r, c) - 1))
@@ -368,11 +379,11 @@ def _relate_levels(a: np.ndarray, b: np.ndarray) -> tuple[float, float]:
 def _aggregate_relations(
     relations: np.ndarray, corrected: np.ndarray, metadata: dict[str, Column]
 ) -> dict[str, float]:
-    """The largest relation of a type's columns, and over every type the typical pair's relation
-    and the columns' largest ones, corrected for chance.
+    """The largest relation of each type (raw), and over every type the median pair
+    and the largest relation of each covariate (both corrected for chance).
     """
     x = len(metadata)
-    # a single covariate relates to no other
+    # a single covariate has no other to relate to
     if x < 2:
         return {}
     measured: dict[str, float] = {}
@@ -390,13 +401,14 @@ def _aggregate_relations(
 
 
 def _measure_not_monotone(numeric: list[np.ndarray], rho: np.ndarray) -> float:
-    """The dependence among numeric covariates that a rank correlation misses:
-    the P90 over their pairs of the larger ξ of its two directions less ρ², floored at 0.
+    """The dependence between numeric covariates that a rank correlation misses.
+    For each pair, we subtract ρ² from the larger ξ of its two directions (floored at 0),
+    and return the P90 over the pairs.
     """
     x = len(numeric)
     if x < 2:
         return math.nan
-    # ξ breaks ties by the rows' order, which a table's source may have sorted
+    # ξ breaks ties by the order of the rows, which may be sorted in the source
     shuffle = np.random.default_rng(SHUFFLE_SEED).permutation(len(numeric[0]))  # (n,)
     shuffled = np.stack(numeric, axis=1)[shuffle]  # (n, x)
     xi = _measure_xi(shuffled)  # (x, x)
@@ -407,11 +419,11 @@ def _measure_not_monotone(numeric: list[np.ndarray], rho: np.ndarray) -> float:
 
 
 def _measure_xi(values: np.ndarray) -> np.ndarray:
-    """ξ of each column (the second axis) on each column (the first), ties in the rows' order
-    (Chatterjee, 2021, eq. 1.2).
+    """Chatterjee's ξ of each column (second axis) on each column (first axis), with ties broken
+    by the order of the rows (Chatterjee, 2021, eq. 1.2).
     """
     rows, x = values.shape
-    # each value's rows at or below it, and at or above it
+    # for each value, the number of rows at or below it, and at or above it
     below = np.empty((rows, x), dtype=np.int64)
     above = np.empty((rows, x), dtype=np.int64)
     for j in range(x):
@@ -429,16 +441,16 @@ def _measure_xi(values: np.ndarray) -> np.ndarray:
 
 
 # -------------------------------------------------------------------------------------
-# among covariates: the condition index and the leverage
+# between covariates: the condition index and the leverage
 # -------------------------------------------------------------------------------------
 
 
 def _measure_condition_index(covariates: Covariates) -> float:
-    """The design's largest over its smallest singular value,
-    each covariate's columns centered and replaced by an orthonormal basis of their span.
+    """The largest over the smallest singular value of the design,
+    in which each covariate enters by an orthonormal basis of its centered columns.
     """
-    # the basis makes the index blind to a column's scale and to which level the dummies drop
     design = covariates.to_design()
+    # this way, neither the scale of a column nor the level its dummies drop moves the index
     bases: list[np.ndarray] = []
     for positions in design.positions.values():
         block = design.matrix[:, positions]  # (n, size)
@@ -446,41 +458,43 @@ def _measure_condition_index(covariates: Covariates) -> float:
         bases.append(basis)
     spans = np.hstack(bases)  # (n, d − 1)
     singular = np.linalg.svd(spans, compute_uv=False)  # (d − 1,)
-    # a rank-deficient design (e.g. covariates at a factor of few groups) has no finite index
+    # a rank-deficient design (e.g. more columns than rows) has no finite index. a sum of other
+    # columns keeps a large finite index, as its values are rounded to float32
     if singular[-1] <= _find_tolerance(singular, spans.shape):
         return math.inf
     return float(singular[0] / singular[-1])
 
 
 def _find_tolerance(singular: np.ndarray, shape: tuple[int, ...]) -> float:
-    """The tolerance of numpy's matrix_rank: a singular value at or below it counts as zero."""
+    """The tolerance of numpy's matrix_rank (a singular value at or below it counts as 0)."""
     return float(singular[0] * max(shape) * np.finfo(np.float64).eps)
 
 
 def _measure_leverage(numeric: list[np.ndarray]) -> float:
-    """Mardia's kurtosis of the continuous and count columns' normal scores,
-    over its normal value r(r + 2) at the scores' rank r:
-    how far a few rows lie from the rest jointly.
+    """How far a few rows lie from the rest in all numeric covariates jointly.
+    We use the kurtosis of Mardia (1970) on the normal scores of the columns,
+    over its value under a multivariate normal.
     """
     # a single column has no joint extremes
     if len(numeric) < 2:
         return math.nan
-    # the normal scores leave out each column's marginal, which its own statistics measure
+    # the normal scores drop the marginal of each column, which has axes of its own
     ranks = np.stack([_rank_average(values) for values in numeric], axis=1)  # (n, x)
     scores = _score_normal(ranks)  # (n, x)
     centered = scores - scores.mean(axis=0)  # (n, x)
     basis, singular, _ = np.linalg.svd(centered, full_matrices=False)  # (n, x), (x,)
-    # a monotone function of another column has its scores and adds no rank
+    # a column that is a monotone function of another has the same scores and adds no rank
     basis = basis[:, singular > _find_tolerance(singular, centered.shape)]  # (n, r)
     rank = basis.shape[1]
-    # each row's squared Mahalanobis distance under the covariance by n (Mardia 1970, b₂,ₚ)
+    # the squared Mahalanobis distance of each row (their mean square is the b₂,ₚ of Mardia, 1970)
     distances = len(scores) * np.sum(basis**2, axis=1)  # (n,)
+    # under a multivariate normal of rank r, the mean square is r(r + 2)
     return float(np.mean(distances**2) / (rank * (rank + 2)))
 
 
 def _score_normal(ranks: np.ndarray) -> np.ndarray:
-    """The normal score Φ⁻¹((rank − 1/2) / n) of each rank in each column."""
-    # columns share most of their ranks, so each distinct one is scored once
+    """The normal score Φ⁻¹((rank − 1/2) / n) of each rank."""
+    # the columns share most of their ranks, so we score each distinct rank once
     distinct, inverse = np.unique(ranks, return_inverse=True)  # (u,), (n, x)
     quantile = NormalDist().inv_cdf
     scores = [quantile((rank - 0.5) / len(ranks)) for rank in distinct.tolist()]
@@ -488,17 +502,18 @@ def _score_normal(ranks: np.ndarray) -> np.ndarray:
 
 
 # -------------------------------------------------------------------------------------
-# y
+# the outcome
 # -------------------------------------------------------------------------------------
 
 
 def _measure_outcome(outcome: Outcome, coded: list[np.ndarray]) -> dict[str, float]:
-    """y's own statistics and its largest relation with a covariate."""
+    """The statistics of y and its largest relation with a covariate."""
     values = outcome.columns['y']  # (n,)
     column = outcome.metadata['y']
     statistics = _measure_column(values, column)
     measured: dict[str, float] = {}
     if column.levels is None:
+        # the skewness and the kurtosis of y keep their signs, as there is only one y
         for statistic in OUTCOME_STATISTICS[column.type]:
             measured[f'y_{column.type}_{statistic}'] = statistics[statistic]
     else:
