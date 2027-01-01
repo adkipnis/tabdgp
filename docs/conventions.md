@@ -219,7 +219,7 @@ Prior             draws fixed effects and variance components
 - **Checks:** a block of checks opens with one plain sentence on what it checks, unless its error
   messages say it at a glance.
 - **No history:** comments explain the code, not its history: the case behind a rule goes to the
-  test that pins it, a definition to `CONTEXT.md`, how it was decided to an ADR. Code states its
+  test that pins it, a definition to `GLOSSARY.md`, how it was decided to an ADR. Code states its
   rules without citing an ADR.
 - **Embedded scripts** (an R snippet): a one-sentence comment above, one statement per line.
 
@@ -310,7 +310,7 @@ Markdown meets the same bar as code: simple, read top to bottom.
 
 ## In tabdgp
 
-The words are [`CONTEXT.md`](../CONTEXT.md)'s.
+The words are [`GLOSSARY.md`](../GLOSSARY.md)'s.
 
 ### Tooling
 
@@ -391,7 +391,7 @@ How the docs and the paper explain TabDGP to a reader with only a vague idea of 
 - Top down, one level before the next: why it exists, the concepts it needs, the blueprint
   (the modules and how they work together), then the detail.
 - Short plain sentences, one idea per bullet; a term defined before it is used, in
-  `CONTEXT.md`'s words; an acronym spelled out at its first use.
+  `GLOSSARY.md`'s words; an acronym spelled out at its first use.
 - An abstract mechanism gets a worked example small enough to check by eye (three values
   through rank matching).
 - A design choice names the alternatives considered, the verdict and why, as a table when

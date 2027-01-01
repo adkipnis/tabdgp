@@ -36,7 +36,7 @@ docs/adr/       the design decisions and why they were taken
 docs/           the conventions and the realism checks' method
 ```
 
-[`CONTEXT.md`](CONTEXT.md) defines the words (node, mechanism, hyperprior, override, quirk
+[`GLOSSARY.md`](GLOSSARY.md) defines the words (node, mechanism, hyperprior, override, quirk
 axis, outcome node) and the covariate terms it shares with metabeta's glossary.
 
 ## Pull requests
