@@ -78,7 +78,7 @@ The flat preset is certified first, then the grouped one.
    - It passes if the whole interval lies within the limit, and is undetermined otherwise. We report an undetermined measure, but never count it as a pass.
    - An axis that fewer than 30 real tables have is always undetermined. In 12 runs of the defaults against their own draws, `bias` failed 66 times, always on such an axis (#112).
 5. We read the measures in the order of `bias`, `dispersion`, `diversity` and `fidelity`, so we don't mistake an earlier fault for a later one (2026-12-29):
-   - If an axis fails `bias`, we don't read its `dispersion`, as a large shift also looks too narrow.
+   - If an axis fails `bias`, we don't read its `dispersion`, as a large shift also looks too narrow. If `bias` is undetermined, a shift may still read as too narrow.
    - A `fidelity` near 0 is only good news if no axis fails `dispersion` and `diversity` passes, as some faults hide each other (e.g. draws that are too narrow and combine the axes wrongly, or draws that are crowded and then widened).
    - We also report `bias` and `dispersion` for small and large tables apart, as opposite errors cancel in `bias`.
    - We also report the share of draws that have each axis, as the ranks cannot show an axis that the draws lack.
