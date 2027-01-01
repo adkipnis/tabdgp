@@ -6,9 +6,9 @@ Alternatively, this module can also take a ready external tabular dataset.
 
 pipeline:
 ---------
-1. _check_values            checks that no column has a missing value or only one distinct value
+1. _check_values            checks that no column has a missing value or is constant
 2. _validate_metadata       reads the metadata that a caller declares
-   _infer_metadata          infers them from the values and the dtypes instead
+   _infer_metadata          infers the metadata from the values and the dtypes instead
 3. _read_grouping           codes the grouping factors and checks their levels and their nesting
 4. _read_values             reads each covariate in the dtype of its type
 5. Covariates.from_pandas   returns the covariates
@@ -226,8 +226,8 @@ class Covariates:
             return Column(type='ordered', levels=k)
         if categorical or pd.api.types.is_string_dtype(values):
             return Column(type='categorical', levels=k)
-        # an integer dtype states no count (a year, a code, a row number), so a count is declared
-        if pd.api.types.is_integer_dtype(dtype) or pd.api.types.is_float_dtype(dtype):
+        # integers may also be years, codes or row numbers, so a count has to be declared
+        if pd.api.types.is_any_real_numeric_dtype(dtype):
             return Column(type='continuous')
         raise ValueError(
             f'the column {values.name} has the dtype {dtype}, which states no column type: '
@@ -292,7 +292,7 @@ class Covariates:
             )
         if column.type == 'continuous':
             stored = values.to_numpy(dtype=column.dtype)  # (n,)
-            # numbers that differ only beyond float32's digits (an epoch time) are stored alike
+            # float32 can make close large numbers equal (e.g. timestamps in seconds)
             if np.unique(stored).size < 2:
                 raise ValueError(
                     f'the column {values.name} takes one value only as float32: rescale or drop it'
