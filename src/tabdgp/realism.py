@@ -17,8 +17,7 @@ measure is 0 if the draws are as good as the real table itself.
 Two samples: the four measures need draws that are paired with a real table. Some comparisons have
 no such pairs (e.g. two sets of real tables, or the column types that our simulator draws by
 default). There, we measure how well a classifier tells the two samples apart on all axes at once
-(the classifier two-sample test, C2ST), how far they lie apart on each axis, and how much of one
-sample lies within the range of the other.
+(the classifier two-sample test, C2ST) and how far they lie apart on each axis.
 
 contents:
 ---------
@@ -34,8 +33,6 @@ Judgments            the verdicts on all four measures
 judge                judges the draws by all four measures
 c2st                 tests whether a classifier tells two samples apart
 distances            measures how far two samples lie apart on each axis
-Containment          the share of a sample within the range of another
-containment          measures this share, per axis and on all axes at once
 """
 
 from __future__ import annotations
@@ -442,36 +439,6 @@ def distances(
     for axis in range(ranks.shape[1]):
         measured[axis] = wasserstein_distance(ranks_a[:, axis], ranks_b[:, axis])
     return measured  # (p,)
-
-
-# -------------------------------------------------------------------------------------
-# the containment
-# -------------------------------------------------------------------------------------
-
-
-@pydantic_dataclass(frozen=True, config=ConfigDict(arbitrary_types_allowed=True))
-class Containment:
-    """The share of a sample's tables within the range of a reference."""
-
-    per_axis: np.ndarray  # (p,)
-    every_axis: float  # the share of the tables that lie within it on all axes
-
-
-def containment(
-    sample: np.ndarray, reference: np.ndarray, band: tuple[float, float] = (1, 99)
-) -> Containment:
-    """Returns how much of a sample lies within the range of a reference, i.e. between two
-    percentiles of the reference on each axis (the `band`). A missing value lies below all others.
-    """
-    ranks, labels = _rank_pooled(sample, reference)
-    sample_ranks = ranks[labels == 0]  # (s, p)
-    reference_ranks = ranks[labels == 1]  # (s, p)
-    # the range ends at observed values ('nearest'), so ranks and raw values agree on who is inside
-    low, high = np.percentile(reference_ranks, band, axis=0, method='nearest')  # (p,)
-    inside = (low <= sample_ranks) & (sample_ranks <= high)  # (s, p)
-    per_axis = inside.mean(axis=0)  # (p,)
-    every_axis = float(inside.all(axis=1).mean())
-    return Containment(per_axis=per_axis, every_axis=every_axis)
 
 
 # =====================================================================================

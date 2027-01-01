@@ -160,7 +160,7 @@ The flat preset is evaluated first, then the grouped one.
 6. **The size defaults:**
    - A real table's sizes are read off the table, and the hyperprior's off its fields, so no table has to be drawn.
 7. **The ranks:**
-   - A pooled band (ADR 0008's containment) shows only a generator that is too narrow.
+   - A pooled band (see ADR 0008) shows only a generator that is too narrow.
    - Paired ranks show both: too narrow piles the ranks at the ends, and too wide piles them in the middle.
    - A count of the real tables outside the range of their draws reads only the extreme ranks. With 347 tables on a normal axis, it caught a shift of half a standard deviation in 6 % of simulated runs, against 100 % for `bias`.
    - A count also asks whether an error is significant and not how large it is. An axis that few tables show then passes by default.
@@ -227,7 +227,7 @@ The flat preset is evaluated first, then the grouped one.
 - **Cut tails:** `diversity` does not see draws that lack the tails and are stretched back to full width, since no draw is then nearer to the others. It read 0.03 on simulated normal axes.
 - **Undetermined axes:** many axes stay undetermined even for a perfect generator, mostly those of count, categorical and ordered columns, which few sources show. On average, 25 of 42 axes passed `bias` and 29 passed `dispersion` (#111).
 - **The stated columns:** the override is public, since a study with a fixed design (e.g. a power analysis) states its columns too (#91).
-- **`realism`:** gains the paired ranks with their `bias` and `dispersion`, plus `diversity` and `fidelity`. Its containment stays for two unpaired samples.
+- **`realism`:** gains the paired ranks with their `bias` and `dispersion`, plus `diversity` and `fidelity`. Its `c2st` and `distances` stay for two unpaired samples.
 - **A reference for the grouped checks:** no public prior draws grouped tables. PluRel (arXiv 2602.04029) draws relational databases, whose child table joined to its parent is a grouped table.
 - **Realism:** always means realism on the chosen axes (ADR 0008), and a downstream ablation remains the final test.
 - **The schema check's bars:** both are guesses (#89). A size limit fails if more than 2 % of the real tables lie beyond it, and an axis of the type mix or the levels fails if its distance exceeds 0.1.

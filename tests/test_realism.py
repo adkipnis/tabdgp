@@ -1,6 +1,6 @@
 """The realism module's seams: bias, dispersion, diversity and fidelity of real tables and their
-paired draws with their verdicts, and c2st (against its null), distances and containment on two
-samples of summary vectors.
+paired draws with their verdicts, and c2st (against its null) and distances on two samples of
+summary vectors.
 """
 
 from __future__ import annotations
@@ -16,7 +16,6 @@ from hypothesis.extra.numpy import arrays
 from tabdgp.realism import (
     Measure,
     c2st,
-    containment,
     distances,
     judge,
     measure_bias,
@@ -60,32 +59,6 @@ def _own_sources(a: np.ndarray, b: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
 def _above_null(comparison: Comparison) -> bool:
     """The statistic lies above its whole null, i.e. the p-value is the smallest possible."""
     return bool(comparison.statistic > comparison.null.max())
-
-
-# any sample of 1 to 20 datasets by 1 to 4 summaries, missing and infinite values included
-SAMPLES = arrays(np.float64, st.tuples(st.integers(1, 20), st.integers(1, 4)))
-
-
-@given(sample=SAMPLES)
-def test_a_sample_lies_wholly_inside_its_own_band_from_0_to_100(sample: np.ndarray) -> None:
-    """The band's ends are the sample's own smallest and largest codes,
-    a missing value's -1 included.
-    """
-    contained = containment(sample, sample, band=(0, 100))
-    assert np.all(contained.per_axis == 1) and contained.every_axis == 1
-
-
-def test_containment_is_the_share_inside_the_other_band_on_each_axis_and_on_all() -> None:
-    """Worked by hand at band (0, 100).
-    The wide sample's missing value sits at -1, below the narrow one's band, but inside its own.
-    The narrow sample lies wholly in the wide one's band, so swapping the two raises the shares.
-    """
-    wide = np.array([[0.0, 6.0], [1.0, 9.5], [2.0, 7.0], [np.nan, 8.0]])
-    narrow = np.array([[1.0, 6.0], [2.0, 9.0]])
-    wide_in_narrow = containment(wide, narrow, band=(0, 100))
-    narrow_in_wide = containment(narrow, wide, band=(0, 100))
-    assert wide_in_narrow.per_axis.tolist() == [0.5, 0.75] and wide_in_narrow.every_axis == 0.25
-    assert narrow_in_wide.per_axis.tolist() == [1.0, 1.0] and narrow_in_wide.every_axis == 1.0
 
 
 @pytest.mark.slow
