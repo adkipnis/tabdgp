@@ -42,9 +42,8 @@ from tabdgp.column import Column, ColumnType
 from tabdgp.covariates import Covariates
 from tabdgp.outcome import Outcome
 
-Aggregate = Literal['median', 'max', 'min']
-# what we measure on a covariate of each type, and how we aggregate it over all covariates of that
-# type
+Aggregate = Literal['min', 'median', 'max']
+# what we measure on each type's covariate, and how we aggregate within that type
 COLUMN_STATISTICS: dict[ColumnType, dict[str, list[Aggregate]]] = {
     'continuous': {
         'skewness': ['median', 'max'],
@@ -62,7 +61,6 @@ COLUMN_STATISTICS: dict[ColumnType, dict[str, list[Aggregate]]] = {
         'mode_share': ['median'],
         'zero_excess': ['median'],
     },
-    # the maximum tells us how rare the rarest level of any binary column is
     'binary': {'largest_level_share': ['max']},
     'categorical': {'largest_level_share': ['median'], 'smallest_level_share': ['min']},
     'ordered': {
@@ -76,10 +74,7 @@ OUTCOME_STATISTICS: dict[ColumnType, list[str]] = {
     'continuous': ['skewness', 'distinct_share', 'mode_share'],
     'count': ['excess_kurtosis', 'dispersion', 'distinct_share', 'mode_share'],
 }
-# the types whose largest relation is an axis of its own
-# (for continuous columns, the relations over all types already cover it)
 RELATED_TYPES: list[ColumnType] = ['count', 'binary', 'categorical', 'ordered']
-# ξ breaks ties at random, so we fix the seed (this way, a table always gets the same vector)
 SHUFFLE_SEED = 0
 
 # =====================================================================================
