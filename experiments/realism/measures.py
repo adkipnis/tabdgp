@@ -909,9 +909,9 @@ def _run_backup(task: tuple[int, Path]) -> dict[str, np.ndarray]:
     return {
         'default': default_verdicts,
         'independent': independent_verdicts,
-        'fidelity': np.array([fidelity.estimate[0], fidelity.low[0], fidelity.high[0]]),
+        'fidelity': np.array([fidelity.estimate[0], *fidelity.interval[0]]),
         'fidelity_verdict': fidelity.verdict,
-        'diversity': np.array([diversity.estimate[0], diversity.low[0], diversity.high[0]]),
+        'diversity': np.array([diversity.estimate[0], *diversity.interval[0]]),
         'diversity_verdict': diversity.verdict,
     }
 

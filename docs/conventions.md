@@ -391,6 +391,7 @@ realism, summary (imported by nothing in src/)
 - A mechanism that scamd or TabICL's prior inspired says so in a comment.
 - Code in `src/` names no consumer (such as metabeta).
 - A comment or docstring names an override's value as code (`dependence='none'`), not in words.
+- The four measures of realism take no article ("diversity is 0", not "the diversity is 0").
 
 ### Tests
 

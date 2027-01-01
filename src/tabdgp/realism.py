@@ -11,8 +11,8 @@ whether the draws are off:
 - dispersion: the draws are too narrow or too wide on an axis.
 - diversity: the draws are crowded, i.e. closer to each other than the real table is to them.
 - fidelity: the draws lie farther from the real tables than their own real table does.
-The bias and the dispersion read each axis separately, the diversity and the fidelity read all axes
-at once. Each measure is 0 if the draws are as good as the real table itself.
+Bias and dispersion read each axis separately, diversity and fidelity read all axes at once. Each
+measure is 0 if the draws are as good as the real table itself.
 
 Two samples: the four measures need draws that are paired with a real table. Some comparisons have
 no such pairs (e.g. two sets of real tables, or the column types that our simulator draws by
@@ -28,7 +28,7 @@ rank_tables            ranks each real table among its draws
 measure_bias           measures whether the draws are too low or too high
 measure_dispersion     measures whether the draws are too narrow or too wide
 measure_pit_distance   measures how far the ranks are from uniform
-judge_ranks            judges the bias and the dispersion
+judge_ranks            judges bias and dispersion
 measure_diversity      measures whether the draws are crowded
 measure_fidelity       measures whether the draws lie far from the real tables
 Judgments              the verdicts on all four measures
@@ -45,6 +45,7 @@ from dataclasses import replace
 
 import numpy as np
 from bayesvet import agreement, correctness, nulls
+from numpy.typing import NDArray
 from pydantic import ConfigDict
 from pydantic.dataclasses import dataclass as pydantic_dataclass
 from sklearn.ensemble import RandomForestClassifier
@@ -54,7 +55,7 @@ from sklearn.model_selection import StratifiedGroupKFold
 FEWEST_DRAWS = 20  # that have to show an axis, so that we rank their real table on it
 FEWEST_TABLES = 30  # that have to be measured on an axis, so that it gets a verdict
 TOLERANCE = 0.10  # the most that a measure may lie from 0
-NEIGHBORS = 3  # the nearest tables that the diversity and the fidelity average over
+NEIGHBORS = 3  # the nearest tables that diversity and fidelity average over
 RESAMPLINGS = 4000  # of the sources, for the interval of a measure
 FOLDS = 5  # of the c2st
 
@@ -71,10 +72,9 @@ class Judgment:
     """The mean of a measure on each axis, with its 95% interval and its verdict."""
 
     estimate: np.ndarray  # (p,)
-    low: np.ndarray  # (p,)
-    high: np.ndarray  # (p,)
-    # 'pass', 'fail' or 'undetermined', and 'unread' for the dispersion where the bias fails
-    verdict: np.ndarray  # (p,)
+    interval: np.ndarray  # (p, 2), its lower and upper end
+    # 'pass', 'fail' or 'undetermined', and 'unread' for dispersion where bias fails
+    verdict: NDArray[np.str_]  # (p,)
 
 
 @pydantic_dataclass(frozen=True, config=ConfigDict(arbitrary_types_allowed=True))
@@ -104,15 +104,16 @@ class Measure:
         """
         tables = self.tables  # (p,)
         means = _resample_means(self.per_table, sources, rng)  # (resamplings, p)
-        low, high = np.full((2, len(tables)), np.nan)  # (p,) each
+        interval = np.full((len(tables), 2), np.nan)  # (p, 2)
         for axis in np.flatnonzero(tables):
-            low[axis], high[axis] = np.nanpercentile(means[:, axis], [2.5, 97.5])
+            interval[axis] = np.nanpercentile(means[:, axis], [2.5, 97.5])
 
+        low, high = interval.T  # (p,) each
         enough = tables >= FEWEST_TABLES  # (p,)
         verdict = np.full(len(tables), 'undetermined')  # (p,)
         verdict[enough & (low >= -TOLERANCE) & (high <= self.upper)] = 'pass'
         verdict[enough & ((high < -TOLERANCE) | (low > self.upper))] = 'fail'
-        return Judgment(estimate=self.mean, low=low, high=high, verdict=verdict)
+        return Judgment(estimate=self.mean, interval=interval, verdict=verdict)
 
 
 def _resample_means(
@@ -140,7 +141,7 @@ def _resample_means(
 
 
 # -------------------------------------------------------------------------------------
-# one axis at a time: the bias and the dispersion
+# one axis at a time: bias and dispersion
 # -------------------------------------------------------------------------------------
 
 
@@ -185,8 +186,8 @@ def measure_dispersion(ranks: np.ndarray) -> Measure:
 
 def measure_pit_distance(ranks: np.ndarray) -> np.ndarray:
     """Returns how far the ranks are from uniform, per axis (the probability integral transform
-    distance). It is 0 if they are uniform, and at most 0.5. Unlike the bias and the dispersion,
-    it detects any difference, but doesn't tell its direction.
+    distance). It is 0 if they are uniform, and at most 0.5. Unlike bias and dispersion, it
+    detects any difference, but doesn't tell its direction.
     """
     # BayesVet compares two samples, so an even grid stands in for the uniform distribution
     grid = (np.arange(1000) + 0.5) / 1000
@@ -202,8 +203,8 @@ def measure_pit_distance(ranks: np.ndarray) -> np.ndarray:
 def judge_ranks(
     ranks: np.ndarray, sources: np.ndarray, rng: np.random.Generator
 ) -> tuple[Judgment, Judgment]:
-    """Judges the bias and the dispersion. We don't read the dispersion of an axis that fails the
-    bias, as a large shift also looks too narrow.
+    """Judges bias and dispersion. We don't read dispersion on an axis where bias fails, as a large
+    shift also looks too narrow.
     """
     bias = measure_bias(ranks).judge(sources, rng)
     dispersion = measure_dispersion(ranks).judge(sources, rng)
@@ -212,7 +213,7 @@ def judge_ranks(
 
 
 # -------------------------------------------------------------------------------------
-# all axes at once: the diversity and the fidelity
+# all axes at once: diversity and fidelity
 # -------------------------------------------------------------------------------------
 
 
@@ -226,9 +227,9 @@ def measure_diversity(
     out as the real table, and negative if they lie closer to each other than the real table does to
     them.
 
-    The diversity is 0.5 minus the share of the draws that lie at least as close to their nearest
-    other draws as the real table does (a tie counts half). Note that a shift lowers it too, so only
-    measure it on the axes that don't fail the bias.
+    Diversity is 0.5 minus the share of the draws that lie at least as close to their nearest other
+    draws as the real table does (a tie counts half). Note that a shift lowers it too, so only
+    measure it on the axes where bias doesn't fail.
     """
     t, s, _ = draws.shape
     if s - 1 < neighbors:
@@ -259,8 +260,8 @@ def measure_fidelity(
     """Returns whether the draws of each real table resemble the real tables. It is about 0 if they
     lie as close to them as their own real table does, and negative if they lie farther away.
 
-    The fidelity is the share of the draws that lie at least as close to their nearest real tables
-    as their own real table does (a tie counts half), minus 0.5 (cf. Naeem et al., 2020).
+    Fidelity is the share of the draws that lie at least as close to their nearest real tables as
+    their own real table does (a tie counts half), minus 0.5 (cf. Naeem et al., 2020).
     """
     t = len(real)
     # the tables of the largest source have the fewest neighbors
@@ -319,7 +320,7 @@ class Judgments:
 
     bias: Judgment
     dispersion: Judgment
-    diversity: Judgment  # on the axes that don't fail the bias
+    diversity: Judgment  # on the axes where bias doesn't fail
     fidelity: Judgment
 
 
@@ -329,8 +330,8 @@ def judge(
     sources: np.ndarray,  # (t,)
     rng: np.random.Generator,
 ) -> Judgments:
-    """Judges the draws of the real tables by all four measures. An axis that fails the bias is left
-    out of the dispersion and the diversity, as a large shift also looks too narrow and crowded.
+    """Judges the draws of the real tables by all four measures. We leave the axes where bias fails
+    out of dispersion and diversity, as a large shift also looks too narrow and crowded.
     """
     bias, dispersion = judge_ranks(rank_tables(real, draws), sources, rng)
     unbiased = bias.verdict != 'fail'  # (p,)

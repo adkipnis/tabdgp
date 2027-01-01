@@ -463,7 +463,7 @@ def _record_judgment(
 ) -> list[dict]:
     """A measure per axis with its interval and its verdict."""
     records = _record(cell, measure, axes, judged.estimate)
-    for record, low, high, verdict in zip(records, judged.low, judged.high, judged.verdict):
+    for record, (low, high), verdict in zip(records, judged.interval, judged.verdict):
         record |= {'low': float(low), 'high': float(high), 'verdict': str(verdict)}
     return records
 
