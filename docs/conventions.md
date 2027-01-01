@@ -330,7 +330,7 @@ The words are [`GLOSSARY.md`](../GLOSSARY.md)'s, and the three rules of
 
 ### Tooling
 
-- Python 3.12 and newer, developed on 3.14, CI on both. The floor rises only when a
+- Python 3.12 and newer, developed on 3.15, CI on both. The floor rises only when a
   dependency or a language feature needs it, never past the oldest version
   [SPEC 0](https://scientific-python.org/specs/spec-0000/) supports.
 
