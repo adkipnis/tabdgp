@@ -23,7 +23,7 @@ The flat preset is certified first, then the grouped one.
    - it measures `Covariates` and an `Outcome`, so a real table enters through `Covariates.from_pandas`.
    - it measures the real and the generated tables alike.
    - `src/` imports nothing downstream. A script in `experiments/` loads the real tables, measures them once per pinned version of their source and commits their summary vectors.
-2. The axes (one summary statistic each) describe one column, the relations among covariates, y alone, and y with the covariates:
+2. The axes (one summary statistic each) describe one column, the relations among covariates, y alone, and y with the covariates (2026-12-28):
    - they were chosen from 99 candidates on the real tables of the fitting part. No generated table and no realism score had a say (#109).
    - an axis had to be shown by at least 30 tables, vary between them, be reliable, react to a planted fault, ignore harmless changes and differ from the axes already kept.
    - the sizes are not axes. The draws share their real table's sizes, and the schema check compares them.
@@ -31,17 +31,17 @@ The flat preset is certified first, then the grouped one.
    - a table that cannot show an axis (e.g. a count column's statistic) leaves it missing.
    - an axis stays even if the generator cannot reach the real tables on it. It is then a named gap.
    - the statistics of missing values wait until the generator draws missing values.
-3. y is measured like every other column, on axes of its own:
+3. y is measured like every other column, on axes of its own (2026-12-28):
    - it gets statistics of a column of its type, its largest relation with a covariate and, in the grouped checks, its between-group share per factor.
    - ranks, nearest neighbors and linear algebra may measure a table, but a tuned or trained model may not.
 
 ### The two checks
 
 1. A table's schema is its sizes (rows, design columns, factors, groups per factor, nested or crossed), each column's type and its number of levels, y's included.
-2. The schema check compares the real tables' schemas with the hyperprior's fields:
+2. The schema check compares the real tables' schemas with the hyperprior's fields (2026-11-23):
    - the sizes are drawn coverage-first (ADR 0004), so the check asks only whether each real table's sizes can be drawn.
    - the type mix and the levels are compared with those of 1,000 drawn tables, by their distance per axis (ADR 0008).
-3. The content check draws 99 datasets per real table, each at that table's schema:
+3. The content check draws 99 datasets per real table, each at that table's schema (2026-12-28):
    - an override of `Scm` states each column's type and its levels.
    - on every axis, the real table is ranked among its draws (see Talts et al., 2020), if at least 20 of them show the axis.
    - a table beyond the default sizes is paired too, since its sizes are stated.
@@ -49,13 +49,13 @@ The flat preset is certified first, then the grouped one.
 
 ### The gates
 
-1. The bias and the dispersion read the ranks of the real tables among their draws, per axis:
+1. The bias and the dispersion read the ranks of the real tables among their draws, per axis (2026-12-29):
    - the bias is 0.5 minus the mean rank. It is positive if the draws are too high and negative if they are too low.
    - the dispersion is the coverage error of the ranks. It is negative if the draws are too narrow and positive if they are too wide.
    - both tolerate an error of 0.10. A bias of 0.10 is a shift of 0.36 standard deviations on a normal axis, and a dispersion of -0.10 means that the real tables are a bit over 1.25 times as wide as the draws.
    - the dispersion fails only a generator that is too narrow, since the defaults are widened on purpose.
    - the probability integral transform (PIT) distance of the ranks is reported. It says how far an axis is off, but not in which direction.
-2. The fidelity ranks each real table among its draws by its reach, and averages the ranks:
+2. The fidelity ranks each real table among its draws by its reach, and averages the ranks (2026-12-29):
    - a table's reach is its mean distance to the 3 nearest real tables from other sources.
    - on each axis, a table is coded by its percentile among the real tables from other sources.
    - the distance between two tables is the mean gap between their codes. An axis that only one of them shows costs 1, and an axis that neither shows costs 0.
@@ -64,7 +64,7 @@ The flat preset is certified first, then the grouped one.
    - it fails below -0.10, about the fidelity of draws between 1.25 and 1.5 times as wide as the real tables (#114).
    - it has no gate at its top. Draws that are too narrow or crowded can score above 0, but the dispersion and the diversity read them.
    - it is never maximized.
-3. The diversity ranks each real table among its draws by the distance to the nearest draws, and averages the ranks:
+3. The diversity ranks each real table among its draws by the distance to the nearest draws, and averages the ranks (2026-12-31):
    - a real table's distance is its mean distance to its 3 nearest draws. A draw's distance is its mean distance to the 3 nearest other draws of the same real table.
    - the distance between two tables is the one of the fidelity.
    - a real table's rank is the share of its draws that lie at least as near to the other draws as the real table does. The diversity is 0.5 minus the mean of these ranks.
@@ -72,26 +72,26 @@ The flat preset is certified first, then the grouped one.
    - it fails below -0.10, about the diversity of draws 0.9 times as wide as the real tables (#114).
    - it is measured on the axes whose bias does not fail, since a shift lowers it too.
    - two presets are compared on the axes whose bias fails for neither, by the difference of their diversities and its interval, without a verdict.
-4. Each measure has a 95 % interval from resampled sources and one of three verdicts:
+4. Each measure has a 95 % interval from resampled sources and one of three verdicts (2026-12-31):
    - it passes if the whole interval lies within the tolerance (above -0.10, and for the bias also below 0.10).
    - it fails if the whole interval lies beyond it.
    - otherwise it is undetermined, which is reported and never counts as a pass.
    - an axis that fewer than 30 real tables show is always undetermined. In 12 runs of the defaults against their own draws, the bias failed 66 times, always on such an axis (#112).
-5. The measures are read in order, i.e. the bias, the dispersion, the diversity and then the fidelity:
+5. The measures are read in order, i.e. the bias, the dispersion, the diversity and then the fidelity (2026-12-29):
    - the dispersion of an axis is read only if its bias does not fail, since a large shift looks too narrow.
    - a fidelity near 0 is good news only if no axis fails on the dispersion and the diversity passes. Draws that are too narrow and combine the axes wrongly score about 0 too, and so do draws that are crowded and then widened.
    - the bias and the dispersion are also reported for small and large tables apart, since opposite errors cancel in the bias.
    - the share of draws that show each axis is reported, since the ranks cannot show an axis that the draws lack.
-6. A failure has a fixed consequence:
+6. A failure has a fixed consequence (2026-12-31):
    - an axis that fails is a named gap with its cause, which the test lists by name. The schema check has named gaps too.
    - the list is built once, from the first run on the chosen axes, and may only shrink. A named gap leaves it once the axis passes.
    - if the diversity or the fidelity does not pass, the work stops until the cause is known. The measure is then a named gap too.
    - no axis, tolerance, seed or default changes in response to a score.
-7. The two-sample test (C2ST) and the distances are reported, beside the same statistics between two halves of the real tables. The fidelity is also reported at 5 and 10 neighbors, to show whether a verdict depends on the choice of 3.
+7. The two-sample test (C2ST) and the distances are reported, beside the same statistics between two halves of the real tables. The fidelity is also reported at 5 and 10 neighbors, to show whether a verdict depends on the choice of 3 (2026-12-29).
 8. The real tables are split by their source into a part the hyperprior is fitted on and a part that certifies it. The split has a fixed seed.
 9. A gate, a seed, the split and the list of named gaps change like a default, with an issue first.
 
-### The validation of the measures
+### The validation of the measures (2026-12-28)
 
 1. The measures are validated on the real tables of the fitting part, without the generator:
    - the tables are split by source. One half serves as the real tables and the other half as the draws, so the untouched case is perfect up to sampling noise.
