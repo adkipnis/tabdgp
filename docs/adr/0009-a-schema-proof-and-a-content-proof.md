@@ -55,12 +55,12 @@ The flat preset is certified first, then the grouped one.
    - both tolerate an error of 0.10. A bias of 0.10 is a shift of 0.36 standard deviations on a normal axis, and a dispersion of -0.10 means that the real tables are a bit over 1.25 times as wide as the draws.
    - the dispersion fails only a generator that is too narrow, since the defaults are widened on purpose.
    - the probability integral transform (PIT) distance of the ranks is reported. It says how far an axis is off, but not in which direction.
-2. The fidelity ranks each real table among its draws on one axis, the reach, and averages the ranks:
+2. The fidelity ranks each real table among its draws by its reach, and averages the ranks:
    - a table's reach is its mean distance to the 3 nearest real tables from other sources.
    - on each axis, a table is coded by its percentile among the real tables from other sources.
    - the distance between two tables is the mean gap between their codes. An axis that only one of them shows costs 1, and an axis that neither shows costs 0.
    - a real table's rank is the share of its draws whose reach is at most its own. The fidelity is therefore the share of generated tables that are at least as close to the real tables as their own real table, minus 0.5.
-   - a calibrated generator scores 0, because a real table and its draws are then exchangeable.
+   - a perfect generator scores 0, because a real table and its draws are then exchangeable.
    - it fails below -0.10, about the fidelity of draws between 1.25 and 1.5 times as wide as the real tables (#114).
    - it has no gate at its top. Draws that are too narrow or crowded can score above 0, but the dispersion and the diversity read them.
    - it is never maximized.
@@ -68,7 +68,7 @@ The flat preset is certified first, then the grouped one.
    - a real table's distance is its mean distance to its 3 nearest draws. A draw's distance is its mean distance to the 3 nearest other draws of the same real table.
    - the distance between two tables is the one of the fidelity.
    - a real table's rank is the share of its draws that lie at least as near to the other draws as the real table does. The diversity is 0.5 minus the mean of these ranks.
-   - a calibrated generator scores about 0, because a real table and its draws are then exchangeable. The diversity falls if the draws are crowded.
+   - a perfect generator scores about 0, because a real table and its draws are then exchangeable. The diversity falls if the draws are crowded.
    - it fails below -0.10, about the diversity of draws 0.9 times as wide as the real tables (#114).
    - it is measured on the axes whose bias does not fail, since a shift lowers it too.
    - two presets are compared on the axes whose bias fails for neither, by the difference of their diversities and its interval, without a verdict.
@@ -105,7 +105,7 @@ The flat preset is certified first, then the grouped one.
    - if the real tables are resampled from the population that serves as the draws, neither the bias nor the dispersion may raise a false alarm in more than 5 % of the runs.
 3. Crowding is planted among the real tables that show the same axes (419 tables on 16 axes). Among all tables it would mostly remove kinds of tables (e.g. those with count columns), which draws at their real table's schema never lack.
 4. The generator enters one backup check, in which one of its draws takes the place of the real table at each schema:
-   - it has to pass, and draws under `dependence='none'` have to fail on the bias of the relation axes.
+   - it has to pass, and draws under `dependence='none'` have to fail on the bias of at least one relation axis.
    - it checks the pairing and the code. It does not show that the generator is realistic, since every generator passes against itself.
 5. The grouped checks add group labels assigned at random as a planted fault.
 6. No preset is scored before every measure passes. If a measure misses its fault, the work stops.
@@ -127,7 +127,7 @@ The flat preset is certified first, then the grouped one.
 | y's statistics | a column's | a linear R², a refit by lme4 |
 | the pairing | the schema | the sizes alone |
 | the size defaults | read off the fields | read off drawn tables |
-| the ranks | the bias and the dispersion of paired ranks | a pooled band, a count of the tables outside, the PIT distance alone, W1 on the values |
+| the ranks | the bias and the dispersion of paired ranks | a pooled band, a count of the tables outside, the PIT distance alone, the Wasserstein-1 distance of the values |
 | a model's y | outside the realism checks | a check of its own |
 | the fidelity | the reach, compared within a pair | a real table among the neighbors, improved precision, density, α-precision, one threshold |
 | the reach's distance | percentiles among the real tables, every axis alike, 3 neighbors | pooled ranks, a weight per block, a robust scale, Mahalanobis, 2, 5 or 10 neighbors |
@@ -173,13 +173,13 @@ The flat preset is certified first, then the grouped one.
    - A model's priors are coverage-first and never fitted (ADR 0006), and the scale-draw experiment already compared them with the registry's fits (#77).
 9. **The fidelity:**
    - The share of generated tables with a real table among their nearest neighbors rises when the generator is too wide. In many dimensions the real tables lie in the middle of the generated ones (see Khayatkhoei and AbdAlmageed, 2023).
-   - Improved precision has no known value for a calibrated generator, and its value changes with the number of axes (see Naeem et al., 2020). Its limit could only be read off a run.
+   - Improved precision has no known value for a perfect generator, and its value changes with the number of axes (see Naeem et al., 2020). Its limit could only be read off a run.
    - Density has an expected value of 1, but it is unbounded and noisy at a few hundred tables (see Naeem et al., 2020).
    - α-precision needs an embedding that is trained on the real tables (see Alaa et al., 2022).
    - One threshold for all tables is set by the oddest real tables, so a wide generator passes it at a common schema (see Mind the Gap?, arXiv 2605.06343).
    - The few hundred real tables lie far apart. That lengthens a real table's reach as much as its draws', so their comparison is unaffected.
    - Tables from one source resemble each other, and a generated table has no such sibling. A table's own source is therefore left out.
-   - The calibrated value of 0 holds for any distance and any number of neighbors, so both were chosen on the measured tables (option 10).
+   - The perfect value of 0 holds for any distance and any number of neighbors, so both were chosen on the measured tables (option 10).
 10. **The reach's distance:**
     - The candidates were compared on simulated tables with a known fault (#97), and then on real tables with the faults to which the fidelity has to react: draws that are too wide, combine the axes wrongly or lack axes (#111). The rules were fixed before each run, and the score of the defaults was not among them.
     - Ranks pooled over real and generated tables (ADR 0008) take their scale from the generator, which supplies nearly all of the tables. A real table's code moved by 0.12 on average between two generators, so they were not measured on one scale (#97).
@@ -193,9 +193,9 @@ The flat preset is certified first, then the grouped one.
     - The mean of the neighbors' distances reacted at least as much as their median or their largest (#97).
 11. **The fidelity's tolerance:**
     - The defaults are matched to real tables and then widened, so they are wider than the real tables on purpose. A tolerance at the noise below 0 would reject them.
-    - On the real tables of the fitting part, draws twice as wide scored -0.11, draws three times as wide -0.16 and draws of which half were junk -0.17. That twice as wide is the most we accept is a judgment.
+    - On the real tables of the fitting part, draws twice as wide scored -0.11 (#111). In a prototype, draws three times as wide scored -0.16 and draws of which half were junk -0.17. That twice as wide is the most we accept is a judgment.
     - These draws were shared by all real tables. On draws paired by schema, the same faults score lower (#114): draws twice as wide -0.27, 1.5 times as wide -0.15 and 1.25 times as wide -0.07. The limit is therefore stricter than this judgment, which #115 revisits.
-    - Draws 20 times as wide still scored -0.25, so a tolerance of 0.25 would reject almost nothing.
+    - Draws 20 times as wide still scored -0.25 in the prototype, so a tolerance of 0.25 would reject almost nothing.
     - The defaults of the flat preset fail it, which is a named gap (#112). The tolerance does not move in response to a score.
 12. **Crowded draws:**
     - A generator crowds its draws if it keeps drawing nearly the same tables at a schema. The draws are then too narrow, but widening them hides it from the dispersion.
@@ -218,7 +218,7 @@ The flat preset is certified first, then the grouped one.
 ## Consequences
 
 - **Blind spot:** no axis reads how well the covariates predict y together, so it is not a named gap.
-- **The population:** the axes depend on the real tables they were chosen on. The same checks on 45 tables of TabArena kept 25 axes, 14 of them among the 44. Of the other 30, 26 were shown by too few of its tables to be tested. TabArena also kept 11 axes that failed on the flat sample, most of them shares of outliers, zeros or values at a bound (#109).
+- **The population:** the axes depend on the real tables they were chosen on. The same checks on 45 tables of TabArena kept 25 axes, 14 of them among the 44. Of the other 30, 26 were shown by too few of its tables to be tested. TabArena also kept 11 axes that the flat sample dropped, most of them shares of outliers, zeros or values at a bound (#109).
 - **Not monotone:** `not_monotone_p90` breaks ties by the order of the rows, so shuffling them moves it in 6 % of the flat sample's tables and in 18 % of TabArena's.
 - **Combinations of the axes:** the bias and the dispersion read each axis alone. The fidelity falls if the axes are shuffled across tables, but it hardly sees axes that are tied too tightly. The defaults' draws, sorted on every axis so that they rise and fall together, scored 0.00 (#102).
 - **Missing relations:** the fidelity hardly sees draws without relations between their covariates. The bias does.
@@ -230,4 +230,4 @@ The flat preset is certified first, then the grouped one.
 - **`realism`:** gains the paired ranks, their bias and dispersion, the diversity and the fidelity. Its containment stays for two unpaired samples.
 - **A reference for the grouped checks:** no public prior draws grouped tables. PluRel (arXiv 2602.04029) draws relational databases, whose child table joined to its parent is a grouped table.
 - **Realism:** always means realism on the chosen axes (ADR 0008), and a downstream ablation remains the final test.
-- **Left to the spec (#89):** the schema check's bars.
+- **The schema check's bars:** both are guesses (#89). A size limit fails if more than 2 % of the real tables lie beyond it, and an axis of the type mix or the levels fails if its distance exceeds 0.1.
