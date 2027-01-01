@@ -1,22 +1,25 @@
-"""scm.py defines how every hyperparameter of the SCM is sampled.
+"""scm.py defines the hyperprior of the structural causal model (SCM) that generates a dataset.
 
-We draw at three levels, hyperprior -> SCM -> values:
-- **Hyperprior (Scm):** a default per field (which an override replaces), resolved by each draw.
-- **SCM:** the generating graph, each node's parents, unit and mechanism settings (graph.py).
-- **Values:** each node's values from its parents and its noise, its weights drawn on the way
-  (mechanism.py).
+An SCM generates a table along a graph. Each column is a node of this graph, and the values of a
+node are a function of its parents' values plus noise. The hyperparameters of the SCM decide what
+the table looks like (e.g. its size, its column types, or how strongly the columns depend on each
+other). We want many different tables, so we draw the hyperparameters anew for each dataset. We
+call the distribution that we draw them from the hyperprior.
 
-We save hyperparameters as fields of the Scm class (a Hyperprior in field.py).
-- Each field (a size, the column types' shares, a noise scale) defaults to a distribution,
-  or to a point where one value serves every dataset (the outcome's source, its type shares).
-- An override replaces it by a point or, where the field's type allows, by another distribution,
-  checked against the field's bounds.
-- A preset is the defaults for one kind of table (e.g. flat, grouped); overrides apply on top.
-- A draw resolves every field to a point;
-  the fields that shape a single column, node or grouping factor are resolved in a second step.
-- Some counts are limited by another field's value (design_columns and groups by rows,
-  rows by the levels of the stated columns):
-  they are drawn only from the values within that limit.
+Thus, we draw each dataset at three levels:
+- hyperprior: a distribution for each hyperparameter (this module).
+- SCM: the graph and the mechanism settings of each node (`graph.py`).
+- values: the values of each node, given its parents and its noise (`mechanism.py`).
+
+Each hyperparameter is a field of `Scm`:
+- default: a distribution, or a point if one value serves every dataset (e.g. the outcome's source).
+- override: replaces the default by a point, or by another distribution (if the field takes one).
+- preset: the defaults for one kind of table (e.g. flat or grouped). Overrides apply on top.
+
+A draw resolves each field to a point. We resolve most fields once per dataset, and the others once
+per column, node or grouping factor (e.g. the noise scale of each node). Some counts are limited by
+another field (e.g. the number of design columns by the number of rows), so we only draw them from
+the values within that limit.
 
 pipeline:
 ---------
