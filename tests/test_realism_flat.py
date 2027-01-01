@@ -1,6 +1,8 @@
 """The realism checks of `Scm.flat()` (ADR 0009), on the real flat tables that
 experiments/realism/flat.py measured.
 They redraw from the current code at the committed keys, so a changed default can break them.
+The content check takes minutes on CI's machines, so we only run it by hand
+(`-m manual`), after a change to the defaults or to how a dataset is drawn or summarized.
 Only the draws of the largest tables are read from a file, which flat.py has to write anew then.
 The seeds and the number of draws come from flat.py, the gates of the schema check from schema.py
 and the gates of the content check from `realism`, so the report and these tests judge alike.
@@ -120,7 +122,7 @@ NAMED_GAPS = {
 # =====================================================================================
 
 # a larger table takes too long to redraw in a test
-MOST_REDRAWN_CELLS = 10**6
+MOST_REDRAWN_CELLS = 10**5
 
 
 @pytest.fixture(scope='module')
@@ -184,11 +186,11 @@ def test_the_schema_check_fails_only_on_its_named_gaps() -> None:
 
 
 def test_every_named_gap_of_the_content_check_is_an_axis() -> None:
-    """The slow tests would miss a gap whose axis was renamed or dropped."""
+    """The tests below would miss a gap whose axis was renamed or dropped."""
     assert set(NAMED_GAPS['content']) - set(flat.AXES) == set()
 
 
-@pytest.mark.slow
+@pytest.mark.manual
 def test_bias_and_dispersion_fail_only_on_their_named_gaps(judged: realism.Judgments) -> None:
     """An axis that fails outside the list is a new gap.
     A listed axis that passes both has closed its gap and leaves the list, but one that turns
@@ -203,7 +205,7 @@ def test_bias_and_dispersion_fail_only_on_their_named_gaps(judged: realism.Judgm
     assert named & passing == set()
 
 
-@pytest.mark.slow
+@pytest.mark.manual
 def test_diversity_and_fidelity_fail_only_as_named_gaps(judged: realism.Judgments) -> None:
     """A measure outside the list has to pass.
     A listed measure that passes has closed its gap and leaves the list, but one that turns

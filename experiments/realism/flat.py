@@ -516,7 +516,7 @@ def read_draws(arm: Arm, tables: pd.DataFrame) -> np.ndarray:
 
 
 def judge_draws(arm: Arm, tables: pd.DataFrame, draws: np.ndarray) -> realism.Judgments:
-    """The four measures' verdicts on an arm, which the slow tests read too."""
+    """The four measures' verdicts on an arm, which the manual tests read too."""
     rng = np.random.default_rng([SEED, ARMS.index(arm)])
     return realism.judge(tables[AXES].to_numpy(), draws, tables['source'].to_numpy(), rng)
 
