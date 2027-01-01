@@ -187,12 +187,18 @@ Prior             draws fixed effects and variance components
 ```
 
 - **Module docstring:** one sentence on what the module defines, optionally a short paragraph on
-  how, then a table of contents in file order, one line per public class or function with its role,
-  none for a module with only one. A module whose steps run in sequence lists them instead as a
-  `pipeline:`, numbered in run order, each function first and then what it does
-  (`3. connect   returns the graph`). A module whose why is not obvious replaces the paragraph
-  with a short pyramid for a newcomer to the repository: what it offers and why, then how. Who
-  imports it is the [map](#modules)'s.
+  how, then its `contents:` or its `pipeline:`. A module whose why is not obvious replaces the
+  paragraph with a short pyramid for a newcomer to the repository: what it offers and why, then
+  how. Who imports it is the [map](#modules)'s.
+- **Contents or pipeline:** use `contents:` by default. Switch to `pipeline:` only if a single
+  call runs every listed step in a fixed order, i.e. if one public function calls the others or the
+  module is a script. Functions that callers use one by one are `contents:`, even if they usually
+  run in the same order.
+- **Contents:** lists only the public classes and functions, in file order, one line each with its
+  role. A module with only one has no list.
+- **Pipeline:** lists the steps in run order, numbered, the private ones included. Each line names
+  the function first and then says what it does with the output of an earlier step
+  (`4. _mask_edges   drops each of these edges that its child cannot read`).
 - **Self-contained:** the module docstring explains each word of the project at its first use
   (`the run file (i.e. the YAML file with the settings of a run)`). If the module defines a file
   or a section of one, it shows a short example and says in words what the example means. It
@@ -319,7 +325,8 @@ Markdown meets the same bar as code: simple, read top to bottom.
 
 ## In tabdgp
 
-The words are [`GLOSSARY.md`](../GLOSSARY.md)'s.
+The words are [`GLOSSARY.md`](../GLOSSARY.md)'s, and the three rules of
+[`CONTRIBUTING.md`](../CONTRIBUTING.md#pull-requests) hold.
 
 ### Tooling
 
@@ -354,11 +361,6 @@ realism, summary (imported by nothing in src/)
 | `summary` | how a table becomes its summary vector, a real table like a drawn one: the axes by name and in order (single column, between covariates, outcome alone, between covariates and outcome), which statistics each type's columns enter by and their aggregate (median, maximum or minimum), a pair's relation (\|ρ\| on ranks, η of the ranks over a categorical's levels, Cramér's V) and the same corrected for chance, the dependence of numeric covariates that ρ misses (ξ less ρ²), the condition index with each covariate as its span, the leverage (Mardia's kurtosis of the continuous and count columns' normal scores), NaN where a table cannot show an axis | the caller, outside `src/` |
 | `realism` | how two samples of summary vectors are compared: pooled ranks (missing value coded as −1), a random-forest C2ST whose folds and permutation null keep each source whole, Wasserstein-1 distance over ranks per axis, containment bands; how paired draws are compared with their real table: its rank among them per axis (bias and dispersion), a table's reach (its mean distance to the nearest real tables of other sources, each axis ranked among them, an axis only one of two tables shows at 1) and the share of draws within their real table's reach (fidelity), and its distance to its nearest draws, ranked among each draw's distance to its nearest other draws (diversity), each measure 0 if the draws are as good as the real table and judged by one tolerance, an axis that fewer than 30 real tables show undetermined; the four measures read in their order by `judge` | the caller, outside `src/` |
 
-### Changing code
-
-- [`CONTRIBUTING.md`](../CONTRIBUTING.md#pull-requests)'s three rules hold: the defaults are
-  what the realism checks certify, code is written from scratch, nothing comes from downstream.
-
 ### Code
 
 - A default the hyperprior guesses is a round number; only a fitted one carries more digits.
@@ -374,11 +376,9 @@ realism, summary (imported by nothing in src/)
 ### Comments and docstrings
 
 - **Tone:** docstrings and comments explain the code like we would to a colleague. We say what we
-  do and why in short sentences, with "we" as the subject and plain verbs. A reason follows with
-  "as" or "so", and examples and asides go into parentheses ("(e.g. a U-shape)"). In a longer
-  function, the comments of its steps open with "first", "then" and "finally".
-- **Concepts first:** a module docstring introduces the concepts a reader needs in the field's
-  words, before it lists the names or the steps.
+  do and why, with "we" as the subject. A reason follows with "as" or "so", and examples and
+  asides go into parentheses ("(e.g. a U-shape)"). In a longer function, the comments of its steps
+  open with "first", "then" and "finally".
 - **Values explained:** the docstring of a statistic says what it tells us, then what its typical
   or extreme values mean. Its formula follows as a paragraph of its own, unless the code shows it
   at a glance. An example, before and after:
@@ -397,18 +397,14 @@ realism, summary (imported by nothing in src/)
   axes of their own.
   """
   ```
-- A mechanism that scamd or TabICL's prior inspired says so in a comment.
 - Code in `src/` names no consumer (such as metabeta).
 - A comment or docstring names an override's value as code (`dependence='none'`), not in words.
 - The four measures of realism take no article ("diversity is 0", not "the diversity is 0").
 
 ### Tests
 
-- `tests/` mirrors `src/`.
 - Unit tests for every mechanism: marginal ranges, the coded shapes, determinism under a fixed
   generator, every override honored, the flat case as zero factors.
-- The realism checks against real tables (the schema check and the content check) carry the
-  `slow` mark and fixed seeds.
 - The names checked across modules include a shares field's categories and the per-column and
   per-node fields. Names listed twice in one module are checked by a test, if at all.
 
@@ -424,21 +420,15 @@ How the docs and the paper explain TabDGP to a reader with only a vague idea of 
 
 - Top down, one level before the next: why it exists, the concepts it needs, the blueprint
   (the modules and how they work together), then the detail.
-- Short plain sentences, one idea per bullet; a term defined before it is used, in
-  `GLOSSARY.md`'s words; an acronym spelled out at its first use.
+- A term is defined and an acronym spelled out at its first use, in `GLOSSARY.md`'s words.
 - An abstract mechanism gets a worked example small enough to check by eye (three values
   through rank matching).
 - A design choice names the alternatives considered, the verdict and why, as a table when
   there are several, each citing its source: an ADR, the spec, an issue.
 - A choice without a recorded reason says so ("a guess, to be fitted") instead of
   inventing one; an opinion is marked as one, apart from the facts.
-- What is left out says where it lives: a GitHub issue, an appendix.
 
 ### Data
 
 - The real tables the realism checks read come from a pinned version of their source (e.g.
-  mixedbench). Their summary vectors are measured here and never edited by hand.
-
-### Lab notes
-
-- `lab/` stays local and untracked.
+  mixedbench).
