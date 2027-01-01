@@ -12,7 +12,6 @@ Each axis (one summary statistic) is ranked over both samples.
 The two-sample test compares the samples on every axis at once, and a Wasserstein-1 distance on each axis alone.
 The two-sample test never splits a source (the collection a real table was published in) and has a permutation null.
 The distances have no null.
-The containment test returns the share of one sample inside the other's band.
 
 ## Decisions
 
@@ -39,11 +38,6 @@ The containment test returns the share of one sample inside the other's band.
    - both samples need about as many sources, since each side of the null gets about half of them. Each side holds at least 5, one per fold.
    - the p-value counts the statistic as part of its null, (k + 1)/(B + 1) with k of the B permuted statistics at or above it, so it is never 0 (see Phipson and Smyth, 2010).
    - the module sets no bar (the threshold a check must pass), and the realism checks only report the test (ADR 0009).
-7. `containment` returns the share of one sample's rows inside the other sample's band, per axis and on every axis:
-   - the band spans the 1st to 99th percentile by default.
-   - its ends are observed values, so ranks and values agree on which rows are inside.
-   - with the real tables as the reference, it is the share of generated rows inside the real band; otherwise the share of real rows inside the generated band.
-   - it compares two unpaired samples. Paired draws are read by the real table's rank among them (ADR 0009).
 
 ## Considered options
 
@@ -56,7 +50,7 @@ The containment test returns the share of one sample inside the other's band.
 | distance per axis | Wasserstein-1 | Kolmogorov-Smirnov |
 | null | permutations of whole sources | permutations of tables, a binomial around 0.5 |
 | folds | whole sources | tables |
-| containment | a percentile band per axis | a support metric |
+| support | not measured | a percentile band per axis, a support metric |
 
 1. **Coding:**
    - A random forest grows the same trees under any monotone transformation, so ranks and z-scores (as in sbi) differ only in where the missing values go.
@@ -80,7 +74,9 @@ The containment test returns the share of one sample inside the other's band.
    - Folds over tables let the forest recognize the sources. Its AUC on two samples without a difference then depends on how they share sources: 0.67 on halves of the real tables, but 0.41 on two draws per real table (#114).
    - With folds over whole sources both score about 0.5. They cost some power, i.e. an AUC of about 0.86 instead of 0.92 on a planted difference.
    - BayesVet compares posterior draws, which have no sources, so these folds and their null are written here.
-8. **Containment:**
+8. **Support:**
+   - Up to release 0.7.0, `containment` returned the share of one sample inside the other's 1st to 99th percentile on each axis. It was removed, since no check or study called it (2027-01-02, #117).
+   - Such a band only shows draws that are too narrow, and `dispersion` shows these too (ADR 0009).
    - A support metric (e.g. k-NN coverage, or precision, recall, density and coverage) needs a distance between summary vectors and a known value for a perfect generator.
    - `fidelity`, a measure of the realism checks, has both for paired draws (ADR 0009).
 

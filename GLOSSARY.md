@@ -399,12 +399,6 @@ To get them, random sources swap their sample (with all of their tables) and the
 If the actual statistic lies above nearly all of these values, the samples differ.
 _Avoid_: baseline, chance level unqualified, significance
 
-**Containment test**:
-Tests whether one sample's summary vectors lie inside the band of another's, its 1st to 99th
-percentile per axis.
-It compares two unpaired samples, where no rank among paired draws exists.
-_Avoid_: coverage (the fitter's credible-interval property), support (the band is its estimate)
-
 **Planted fault**:
 A known fault that is put into real tables or their summary vectors on purpose (e.g. shuffled
 covariates), to test the axes and the measures before they judge the simulator.
