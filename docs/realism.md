@@ -5,7 +5,7 @@ default shows whether the draws move toward the real tables or away from them.
 Realism always means realism on the statistics we chose, and a downstream ablation remains the
 final test ([ADR 0008](adr/0008-summary-vectors-compared-on-ranks.md)).
 They check the flat preset so far, and run by `uv run pytest -m slow` in a few minutes on a laptop.
-[ADR 0009](adr/0009-a-schema-proof-and-a-content-proof.md) gives the design and its alternatives.
+[ADR 0009](adr/0009-a-schema-check-and-a-content-check.md) gives the design and its alternatives.
 
 ## Real tables
 
@@ -89,7 +89,7 @@ A reason found only after the run is marked as such, since it is weaker evidence
 - **Number of axes:** the same fault moves the diversity and the fidelity farther on more axes, but
   their tolerance stays the same ([#115](https://github.com/adkipnis/tabdgp/issues/115)).
 - **Two-sample test:** it is reported and gates nothing, since
-  [other studies](adr/0009-a-schema-proof-and-a-content-proof.md#considered-options) could tell every
+  [other studies](adr/0009-a-schema-check-and-a-content-check.md#considered-options) could tell every
   simulator from real tables.
 - **Combinations:** the fidelity hardly sees draws that rise and fall together too tightly on every
   axis ([#102](https://github.com/adkipnis/tabdgp/issues/102)).
