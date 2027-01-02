@@ -16,7 +16,7 @@ def _read_imports(path: Path) -> list[str]:
     (`from tabdgp import scm` gives `tabdgp` and `tabdgp.scm`).
     """
     imports: list[str] = []
-    for node in ast.walk(ast.parse(path.read_text())):
+    for node in ast.walk(ast.parse(path.read_text(encoding='utf-8'))):
         if isinstance(node, ast.Import):
             imports += [alias.name for alias in node.names]
         elif isinstance(node, ast.ImportFrom):
