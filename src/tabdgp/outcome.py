@@ -4,12 +4,21 @@ given covariates (e.g. y).
 
 from __future__ import annotations
 
+from typing import Any
+
 import numpy as np
+import pandas as pd
 from pydantic import ConfigDict
 from pydantic.dataclasses import dataclass as pydantic_dataclass
 
 from tabdgp.column import Column
-from tabdgp.covariates import check_names, check_same_length
+from tabdgp.covariates import (
+    check_names,
+    check_same_length,
+    check_values,
+    read_values,
+    validate_metadata,
+)
 
 
 @pydantic_dataclass(frozen=True, config=ConfigDict(arbitrary_types_allowed=True))
@@ -32,3 +41,18 @@ class Outcome:
                     f'the {column.type} column {name} is {dtype}, not {column.dtype.__name__}'
                 )
         check_same_length(list(self.columns.values()), 'the outcome')
+
+    @classmethod
+    def from_pandas(
+        cls, table: pd.DataFrame, metadata: dict[str, Column | dict[str, Any]]
+    ) -> Outcome:
+        """The outcome of a supplied table, each column with the role outcome read by its metadata
+        and checked against it.
+        """
+        declared = validate_metadata(table, metadata)
+        written = {name: column for name, column in declared.items() if column.role == 'outcome'}
+        if not written:
+            raise ValueError('the metadata gives no column the role outcome')
+        check_values(table[list(written)])
+        columns = {name: read_values(table[name], column) for name, column in written.items()}
+        return cls(columns=columns, metadata=written)

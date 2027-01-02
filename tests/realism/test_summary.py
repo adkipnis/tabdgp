@@ -8,7 +8,6 @@ import time
 
 import candidates
 import numpy as np
-import pandas as pd
 import pytest
 
 from tabdgp.column import Column, Grouping
@@ -540,14 +539,6 @@ def test_without_ties_the_dependence_a_rank_correlation_misses_is_blind_to_the_r
     assert _measured(permuted, None)['not_monotone_p90'] == pytest.approx(measured, rel=1e-9)
 
 
-def _read_outcome(table: pd.DataFrame, column: Column) -> Outcome:
-    """y read back from a table, a coded y by its categorical's codes."""
-    values = table['y']
-    if column.levels is not None:
-        values = values.cat.codes
-    return Outcome(columns={'y': values.to_numpy(dtype=column.dtype)}, metadata={'y': column})
-
-
 @pytest.mark.parametrize('index', range(3))
 @pytest.mark.parametrize('preset', ['flat', 'grouped'])
 def test_a_drawn_dataset_and_its_table_read_back_give_one_vector(preset: str, index: int) -> None:
@@ -557,7 +548,7 @@ def test_a_drawn_dataset_and_its_table_read_back_give_one_vector(preset: str, in
     dataset = draw_dataset(0, index, getattr(Scm, preset)())
     table = dataset.to_pandas()
     covariates = Covariates.from_pandas(table, metadata=dataset.metadata)
-    outcome = _read_outcome(table, dataset.metadata['y'])
+    outcome = Outcome.from_pandas(table, dataset.metadata)
     np.testing.assert_array_equal(
         measure(covariates, outcome), measure(dataset.covariates, dataset.outcome)
     )

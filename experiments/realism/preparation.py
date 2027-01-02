@@ -16,7 +16,7 @@ a table, its response, the type mixedbench read for it and the types it declares
 -> without the covariates missing in most rows                 _drop_sparse
 -> without the constant columns and the row labels             _drop_uninformative
 -> its complete rows, the columns checked once more
--> y in its type, its levels read off its values               _read_outcome
+-> y in its type, its levels read off its values               _read_outcome, Outcome.from_pandas
 -> the covariates, each type inferred                          _cast_labels, Covariates.from_pandas
 -> each declared covariate in its declared type                _declare_types
 -> the prepared table, or the reason it is left out            prepare
@@ -209,29 +209,19 @@ def _declare_types(
 
 def _read_outcome(values: pd.Series, response_type: ResponseType) -> Outcome | None:
     """y in the column type of its response type, binary at two values, None if constant."""
-    type = OUTCOME_TYPES[response_type]
-    # a number as y stores it, so that its levels are counted on the stored values
-    if type == 'continuous':
-        stored = values.to_numpy(dtype=np.float32)  # (n,)
-    elif type == 'count':
-        stored = values.to_numpy(dtype=np.int64)  # (n,)
-        if (stored != values.to_numpy()).any():
-            raise ValueError(f'the count response {values.name} holds a fraction')
-    else:
-        stored = values
-    # the codes follow the sorted values, or a factor's own order
-    codes, levels = pd.factorize(stored, sort=True)  # (n,), (k,)
-    k = len(levels)
-    if k < 2:
+    if _count_distinct(values) < 2:
         return None
+    type = OUTCOME_TYPES[response_type]
+    k = values.nunique()
     if k == 2:
         column = Column(type='binary', levels=2, role='outcome')
     elif type in get_args(LeveledType):
         column = Column(type=type, levels=k, role='outcome')
     else:
         column = Column(type=type, role='outcome')
-    y = stored if column.levels is None else codes.astype(column.dtype)
-    return Outcome(columns={'y': y}, metadata={'y': column})
+    # under its own name, so that a refusal names the response
+    read = Outcome.from_pandas(values.to_frame(), {values.name: column})
+    return Outcome(columns={'y': read.columns[values.name]}, metadata={'y': column})
 
 
 # =====================================================================================

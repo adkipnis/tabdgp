@@ -352,7 +352,7 @@ dataset   runs scm and models
 | `field` | how a field is a point or a distribution |
 | `column` | a column's metadata, the grouping |
 | `covariates` | what a model reads, `from_pandas` |
-| `outcome` | what the SCM or a model returns |
+| `outcome` | what the SCM or a model returns, or a table's own, `from_pandas` |
 | `dataset` | the pipeline from key to dataset |
 | `scm.hyperprior` | `Scm`, its defaults and presets |
 | `scm.columns` | the grouping's draw, the column plan, the values |
