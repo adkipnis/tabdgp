@@ -8,6 +8,9 @@ contents:
 ---------
 check_same_length   checks that all arrays have one length
 check_names         checks that each column has its metadata
+validate_metadata   checks that the declared metadata names each column of a table
+check_values        checks that each column of a table has every value and no constant
+read_values         reads a table's column in the dtype of its type
 Design              holds the design matrix (the intercept first)
 Covariates          holds the covariates of a draw or a table, and codes them as the design matrix
 """
@@ -38,6 +41,80 @@ def check_same_length(arrays: list[np.ndarray | None], of: str) -> None:
 def check_names(columns: dict[str, np.ndarray], metadata: dict[str, Column]) -> None:
     if columns.keys() != metadata.keys():
         raise ValueError(f'the columns {list(columns)} have metadata {list(metadata)}')
+
+
+# =====================================================================================
+# reading a table's columns
+# =====================================================================================
+# the covariates and the outcome read a supplied table by the same rules.
+
+
+def validate_metadata(
+    table: pd.DataFrame, metadata: dict[str, Column | dict[str, Any]]
+) -> dict[str, Column]:
+    """The declared metadata as Columns (one per column)."""
+    declared = TypeAdapter(dict[str, Column]).validate_python(metadata)
+    if declared.keys() != set(table.columns):
+        raise ValueError(
+            f'the table has the columns {list(table.columns)}, the metadata {list(declared)}'
+        )
+    return declared
+
+
+def check_values(table: pd.DataFrame) -> None:
+    """Checks that every column has a value in every row and at least two distinct ones."""
+    for name in table.columns:
+        values = table[name]
+        if values.isna().any():
+            raise ValueError(f'the column {name} has a missing value')
+        if values.nunique() < 2:
+            raise ValueError(f'the column {name} takes one value only: drop it')
+
+
+def read_values(values: pd.Series, column: Column) -> np.ndarray:
+    """A column's values in its type's dtype (checked against its type):
+    one of its k levels if coded, a number if continuous, a non-negative integer if a count.
+    """
+    if column.levels is not None:
+        return _read_codes(values, column)
+    if not pd.api.types.is_numeric_dtype(values.dtype):
+        raise ValueError(
+            f'the {column.type} column {values.name} holds {values.dtype}, not numbers'
+        )
+    if column.type == 'continuous':
+        stored = values.to_numpy(dtype=column.dtype)  # (n,)
+        # float32 can make close large numbers equal (e.g. timestamps in seconds)
+        if np.unique(stored).size < 2:
+            raise ValueError(
+                f'the column {values.name} takes one value only as float32: '
+                'subtract its minimum or drop it'
+            )
+        return stored
+    counts = values.to_numpy(dtype=column.dtype)  # (n,)
+    if (counts < 0).any() or (counts != values.to_numpy()).any():
+        raise ValueError(
+            f'the count column {values.name} holds a negative value or a fraction: '
+            'read it as continuous, '
+            'or drop the rows where a negative value marks a missing one'
+        )
+    return counts
+
+
+def _read_codes(values: pd.Series, column: Column) -> np.ndarray:
+    """A column's codes (checked against its k levels)."""
+    codes, k = _code_levels(values)
+    if k != column.levels:
+        raise ValueError(
+            f'the column {values.name} has {k} distinct values, its metadata {column.levels} levels'
+        )
+    return codes
+
+
+def _code_levels(values: pd.Series) -> tuple[np.ndarray, int]:
+    """A column's codes and its levels k."""
+    # the levels in a categorical's order or sorted, each present in some row
+    codes, levels = pd.factorize(values, sort=True)  # (n,) and (k,)
+    return codes, len(levels)
 
 
 # =====================================================================================
@@ -126,44 +203,19 @@ class Covariates:
         if (factors is None) == (metadata is None):
             raise ValueError('name the grouping factors to infer the metadata, or declare it')
         if metadata is None:
-            cls._check_values(table)
+            check_values(table)
             metadata = cls._infer_metadata(table, factors)
         else:
-            metadata = cls._validate_metadata(table, metadata)
+            metadata = validate_metadata(table, metadata)
             observed = [name for name, column in metadata.items() if column.role != 'outcome']
-            cls._check_values(table[observed])
+            check_values(table[observed])
         grouping = cls._read_grouping(table, metadata)
         columns = dict(grouping.codes)
         for name, column in metadata.items():
             if column.role == 'covariate':
-                columns[name] = cls._read_values(table[name], column)
+                columns[name] = read_values(table[name], column)
         observed_metadata = {name: metadata[name] for name in columns}
         return cls(columns=columns, metadata=observed_metadata, grouping=grouping, y_score=None)
-
-    @classmethod
-    def _validate_metadata(
-        cls, table: pd.DataFrame, metadata: dict[str, Column | dict[str, Any]]
-    ) -> dict[str, Column]:
-        """The declared metadata as Columns (one per column)."""
-        declared = TypeAdapter(dict[str, Column]).validate_python(metadata)
-        if declared.keys() != set(table.columns):
-            raise ValueError(
-                f'the table has the columns {list(table.columns)}, the metadata {list(declared)}'
-            )
-        return declared
-
-    @staticmethod
-    def _check_values(table: pd.DataFrame) -> None:
-        """Checks that every column has a value in every row and at least two distinct ones."""
-        for name in table.columns:
-            values = table[name]
-            if values.isna().any():
-                raise ValueError(f'the column {name} has a missing value')
-            if values.nunique() < 2:
-                raise ValueError(
-                    f'the column {name} takes one value only, '
-                    "so no fit tells its effect from the intercept's: drop it"
-                )
 
     @classmethod
     def _infer_metadata(cls, table: pd.DataFrame, factors: list[str]) -> dict[str, Column]:
@@ -171,7 +223,7 @@ class Covariates:
         codes: dict[str, np.ndarray] = {}
         levels: dict[str, int] = {}
         for name in factors:
-            codes[name], levels[name] = cls._code_levels(table[name])
+            codes[name], levels[name] = _code_levels(table[name])
         metadata: dict[str, Column] = {}
         for name in factors:
             nests_in = cls._find_superior(name, codes, levels)
@@ -182,13 +234,6 @@ class Covariates:
             if name not in factors:
                 metadata[name] = cls._infer_covariate(table[name])
         return metadata
-
-    @staticmethod
-    def _code_levels(values: pd.Series) -> tuple[np.ndarray, int]:
-        """A column's codes and its levels k."""
-        # the levels in a categorical's order or sorted, each present in some row
-        codes, levels = pd.factorize(values, sort=True)  # (n,) and (k,)
-        return codes, len(levels)
 
     @classmethod
     def _find_superior(
@@ -239,20 +284,9 @@ class Covariates:
         for name, column in metadata.items():
             if column.role == 'grouping_factor':
                 factors[name] = column
-                codes[name] = cls._read_codes(table[name], column)
+                codes[name] = _read_codes(table[name], column)
         cls._check_nesting(factors, codes)
         return Grouping(metadata=factors, codes=codes)
-
-    @classmethod
-    def _read_codes(cls, values: pd.Series, column: Column) -> np.ndarray:
-        """A column's codes (checked against its k levels)."""
-        codes, k = cls._code_levels(values)
-        if k != column.levels:
-            raise ValueError(
-                f'the column {values.name} has {k} distinct values, '
-                f'its metadata {column.levels} levels'
-            )
-        return codes
 
     @classmethod
     def _check_nesting(cls, factors: dict[str, Column], codes: dict[str, np.ndarray]) -> None:
@@ -275,32 +309,3 @@ class Covariates:
                 raise ValueError(
                     f'the factors {name} and {other} group the rows alike, one factor named twice'
                 )
-
-    @classmethod
-    def _read_values(cls, values: pd.Series, column: Column) -> np.ndarray:
-        """A covariate's values in its type's dtype (checked against its type):
-        one of its k levels if coded, a number if continuous, a non-negative integer if a count.
-        """
-        if column.levels is not None:
-            return cls._read_codes(values, column)
-        if not pd.api.types.is_numeric_dtype(values.dtype):
-            raise ValueError(
-                f'the {column.type} column {values.name} holds {values.dtype}, not numbers'
-            )
-        if column.type == 'continuous':
-            stored = values.to_numpy(dtype=column.dtype)  # (n,)
-            # float32 can make close large numbers equal (e.g. timestamps in seconds)
-            if np.unique(stored).size < 2:
-                raise ValueError(
-                    f'the column {values.name} takes one value only as float32: '
-                    'subtract its minimum or drop it'
-                )
-            return stored
-        counts = values.to_numpy(dtype=column.dtype)  # (n,)
-        if (counts < 0).any() or (counts != values.to_numpy()).any():
-            raise ValueError(
-                f'the count column {values.name} holds a negative value or a fraction: '
-                'read it as continuous, '
-                'or drop the rows where a negative value marks a missing one'
-            )
-        return counts
