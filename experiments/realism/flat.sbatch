@@ -22,6 +22,8 @@
 
 # no sync per job, which concurrent jobs would race on in the shared .venv
 export UV_NO_SYNC=1
+# TabICL's prior picks y by the order of a set of names, which Python draws anew per process
+export PYTHONHASHSEED=0
 # a thread per process, since the steps run a process per CPU
 export OMP_NUM_THREADS=1
 # uv's lock file beside the logs: a node whose /tmp is broken fails every job
