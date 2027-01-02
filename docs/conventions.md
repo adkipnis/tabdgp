@@ -337,29 +337,34 @@ The words are [`GLOSSARY.md`](../GLOSSARY.md)'s, and the three rules of
 ### Modules
 
 The modules form layers: each arrow points to a module that imports it, and no import points back.
+The packages `scm`, `models` and `realism` build on the shared modules and don't import each other.
 
 ```
-field -> scm -> column -> graph -> mechanism -> dataset
-                column -> covariates -> outcome -> dataset
-                column -> likelihood -> prior -> outcome
-                column -> covariates -> outcome -> summary
-realism, summary (imported by nothing in src/)
+shared    column -> covariates -> outcome, and field
+scm       hyperprior -> graph -> mechanism, and hyperprior -> columns
+models    likelihood -> prior -> glm
+realism   utils -> paired, utils -> samples, and summary
+dataset   runs scm and models
 ```
 
-| module | owns | imported by |
-|---|---|---|
-| `field` | `Hyperprior`, the base of `Scm`, `Glm` and `Glmm`: how a field is a point or a distribution, its kind and bounds, its resolution to a point within given bounds, shares over named categories in their default's order | prior, scm, column, likelihood, the package's `__init__` |
-| `prior` | the hyperpriors `Glm` and `Glmm`, their fields and their defaults and which fields each factor resolves, y's family as stated and its shape, the family's default shape and the link's default τ drawn per dataset unless one is stated, the stated prior drawn over named blocks (a block's variance per coefficient at scale 1 and its groups): β's family, the intercept's location, each slope's location, each block's scales from its budget, shared or per coefficient by a gate per block, the split between the fixed block and the factors, the families of σ_α and σ_ε apart, each factor's LKJ shape, each parameter's family drawn with its locations and scales; `Prior`, which draws the parameters from that prior without the hyperprior, the sd families' draws and the LKJ C-vine; nothing about columns | outcome, the package's `__init__` |
-| `scm` | `Scm`, the SCM's hyperprior: the dataset's fields and their defaults, an integer truncated at another field's value, the presets, the stated columns (each covariate's type and k, and y's, stated whole) and the fields they replace, whether the SCM draws y, whether the graph draws edges among the covariates and the latent nodes (the dependence), y's type shares and noise scale, and which fields each column, node or grouping factor draws, by marginal family for a continuous or count column | column, graph, mechanism, dataset, the package's `__init__` |
-| `column` | the design-column budget, the post-hoc types and the type `count` with its `poisson` marginal: each column's name, type, k (stated or drawn) and own parameters, what its metadata guarantees, and its values: a sample of its marginal family or its codes, placed by its node's ranks; the outcome as the column `y` with role `outcome`, minted last outside the budget under the SCM; a column a model wrote or a table brought, without a marginal or parameters; the grouping factor as a column, its relation, size draw and codes, and `Grouping`, the unit arithmetic (a unit's chain, the broadcast between units) | graph, mechanism, covariates, likelihood, outcome, dataset, summary |
-| `graph` | the generating graph: the Cauchy DAG over latent and observed nodes, the block bonus, each node's unit and the mask on edges out of its chain and, under `dependence='none'`, into any node but y, the order (the grouping factors, then the units in the factors' order, the row last, latent before observed within a unit, the outcome last of all at the row), each node's family, activation and scales, the outcome's noise scale from its own field, a row-unit node's group share and group factor, and what the graph guarantees | mechanism, dataset |
-| `mechanism` | how a node's values follow from its parents and its noise, at a unit: linear and MLP families, the parents read at the unit, relative noise, the z-score at the node's own unit, and a row-unit node's group part and row part mixed by its group share | dataset |
-| `covariates` | what a model reads: `Covariates` (the observed columns at the rows, their metadata, the grouping and the score), what they guarantee, their design matrix `Design` by `to_design`, the covariate columns coded by type, and a table's through `from_pandas`, each column's metadata inferred or declared and checked against its values; the checks that a set of columns has one length and each column its metadata | outcome, dataset, summary, the package's `__init__` |
-| `likelihood` | the distribution y is drawn from: y's families, `Family`, each with its canonical link and y's column: Gaussian, Bernoulli and Poisson, and Student-t, negative binomial, latent-noise Bernoulli, Gamma and beta, each drawn with its shape, whose default `SHAPES` holds; a draw at any η without failing, a count saturated at int64's largest, y of a Gamma or beta held inside float32's open range | prior, outcome |
-| `outcome` | what the SCM or a model returns: `Outcome` (the columns it writes and their metadata, a model's subclass adding its ground truth), what it guarantees, `Model`, and a model's outcome through `run_model`: a study's model called and its result checked at the covariates' rows, or the GLM or GLMM drawn (a GLMM only on covariates with a factor), on the covariates' design matrix, each factor's random terms within its budget, η, a deviation only on covariates with a score, and `GlmOutcome` or `GlmmOutcome`, holding y's family, link and shape, the prior and the parameters, with the parameters' raw-scale views | dataset, summary, the package's `__init__` |
-| `dataset` | the pipeline and its output: the key's seed sequence and its generator, threaded through the modules in a fixed order, the grouping before the graph, nodes joined to columns by name, every column and latent node broadcast to the rows last, and what one draw returns, its covariates with the score and the SCM's outcome, its columns the grouping factors first and y last, with the view `to_pandas`; `model_outcome`, a model's outcome on drawn or given covariates from the key's first child stream | the package's `__init__` |
-| `summary` | how a table becomes its summary vector, a real table like a drawn one: the axes by name and in order (single column, between covariates, outcome alone, between covariates and outcome), which statistics each type's columns enter by and their aggregate (median, maximum or minimum), a pair's relation (\|ρ\| on ranks, η of the ranks over a categorical's levels, Cramér's V) and the same corrected for chance, the dependence of numeric covariates that ρ misses (ξ less ρ²), the condition index with each covariate as its span, the leverage (Mardia's kurtosis of the continuous and count columns' normal scores), NaN where a table cannot show an axis | the caller, outside `src/` |
-| `realism` | how two samples of summary vectors are compared: pooled ranks (missing value coded as −1), a random-forest C2ST whose folds and permutation null keep each source whole, Wasserstein-1 distance over ranks per axis; how paired draws are compared with their real table: its rank among them per axis (bias and dispersion), a table's reach (its mean distance to the nearest real tables of other sources, each axis ranked among them, an axis only one of two tables shows at 1) and the share of draws within their real table's reach (fidelity), and its distance to its nearest draws, ranked among each draw's distance to its nearest other draws (diversity), each measure 0 if the draws are as good as the real table and judged by one tolerance, an axis that fewer than 30 real tables show undetermined; the four measures read in their order by `judge` | the caller, outside `src/` |
+| module | owns |
+|---|---|
+| `field` | how a field is a point or a distribution |
+| `column` | a column's metadata, the grouping |
+| `covariates` | what a model reads, `from_pandas` |
+| `outcome` | what the SCM or a model returns |
+| `dataset` | the pipeline from key to dataset |
+| `scm.hyperprior` | `Scm`, its defaults and presets |
+| `scm.columns` | the grouping's draw, the column plan, the values |
+| `scm.graph` | the generating graph |
+| `scm.mechanism` | a node's values from its parents |
+| `models.prior` | `Glm`, `Glmm`, their parameters' draw |
+| `models.likelihood` | y's families and y's draw |
+| `models.glm` | a model's run, the ground truth |
+| `realism.summary` | the axes, a table's summary vector |
+| `realism.paired` | the four measures, their verdicts |
+| `realism.samples` | the C2ST, the distance per axis |
+| `realism.utils` | the rank among reference tables |
 
 ### Code
 

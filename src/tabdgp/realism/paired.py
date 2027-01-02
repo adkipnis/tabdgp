@@ -1,23 +1,18 @@
-"""realism.py defines how we quantify the realism of our simulator, given a reference set of real
+"""paired.py defines how we quantify the realism of our simulator, given a reference set of real
 tables.
 
 We summarize each table by a vector of summary statistics (see `summary.py`) and call each statistic
-an axis. An axis that is undefined on a specific table is NaN. We compare these vectors in two ways.
+an axis. An axis that is undefined on a specific table is NaN.
 
-Paired draws: for each real table, we draw several tables at its schema (i.e. with the same size,
-column types and levels) and compare the real table with its own draws. Four measures tell us
-whether the draws are off:
+For each real table, we draw several tables at its schema (i.e. with the same size, column types and
+levels) and compare the real table with its own draws. Four measures tell us whether the draws are
+off:
 - bias: the draws are too low or too high on an axis.
 - dispersion: the draws are too narrow or too wide on an axis.
 - diversity: the draws are crowded, i.e. closer to each other than the real table is to them.
 - fidelity: the draws lie farther from the real tables than their own real table does.
 Bias and dispersion read each axis separately, diversity and fidelity read all axes at once. Each
 measure is 0 if the draws are as good as the real table itself.
-
-Two samples: the four measures need draws that are paired with a real table. Some comparisons have
-no such pairs (e.g. two sets of real tables, or the column types that our simulator draws by
-default). There, we measure how well a classifier tells the two samples apart on all axes at once
-(the classifier two-sample test, C2ST) and how far they lie apart on each axis.
 
 contents:
 ---------
@@ -31,8 +26,6 @@ measure_diversity    measures whether the draws are crowded
 measure_fidelity     measures whether the draws lie far from the real tables
 Judgments            the verdicts on all four measures
 judge                judges the draws by all four measures
-c2st                 tests whether a classifier tells two samples apart
-distances            measures how far two samples lie apart on each axis
 """
 
 from __future__ import annotations
@@ -41,28 +34,21 @@ from dataclasses import replace
 
 import numpy as np
 from bayesvet import correctness
-from bayesvet.nulls import Comparison
 from numpy.typing import NDArray
 from pydantic import ConfigDict
 from pydantic.dataclasses import dataclass as pydantic_dataclass
-from scipy.stats import wasserstein_distance
-from sklearn.ensemble import RandomForestClassifier
-from sklearn.metrics import roc_auc_score
-from sklearn.model_selection import StratifiedGroupKFold
+
+from tabdgp.realism.utils import rank_among
 
 FEWEST_DRAWS = 20  # that have to show an axis, so that we rank their real table on it
 FEWEST_TABLES = 30  # that have to be measured on an axis, so that it gets a verdict
 TOLERANCE = 0.10  # the most that a measure may lie from 0
 NEIGHBORS = 3  # the nearest tables that diversity and fidelity average over
 RESAMPLINGS = 4000  # of the sources, for the interval of a measure
-FOLDS = 5  # of the c2st
 
 # =====================================================================================
-# paired draws
-# =====================================================================================
-# -------------------------------------------------------------------------------------
 # the verdict on a measure
-# -------------------------------------------------------------------------------------
+# =====================================================================================
 
 
 @pydantic_dataclass(frozen=True, config=ConfigDict(arbitrary_types_allowed=True))
@@ -138,9 +124,9 @@ def _resample_means(
     return (times @ totals) / resampled_counts  # (resamplings, p)
 
 
-# -------------------------------------------------------------------------------------
+# =====================================================================================
 # one axis at a time: bias and dispersion
-# -------------------------------------------------------------------------------------
+# =====================================================================================
 
 
 def rank_tables(
@@ -193,9 +179,9 @@ def judge_ranks(
     return bias, replace(dispersion, verdict=verdict)
 
 
-# -------------------------------------------------------------------------------------
+# =====================================================================================
 # all axes at once: diversity and fidelity
-# -------------------------------------------------------------------------------------
+# =====================================================================================
 
 
 def measure_diversity(
@@ -273,8 +259,8 @@ def _average_rank_differences(
     difference in rank on each axis (among the `reference` tables), averaged over all axes. If only
     one of two tables shows an axis, we count a difference of 1 (and of 0 if neither does).
     """
-    ranks = _rank_among(tables, reference)  # (tables, p)
-    other_ranks = _rank_among(others, reference)  # (others, p)
+    ranks = rank_among(tables, reference)  # (tables, p)
+    other_ranks = rank_among(others, reference)  # (others, p)
     differences = np.abs(ranks[:, None] - other_ranks[None])  # (tables, others, p)
     shown = ~np.isnan(tables)[:, None]  # (tables, 1, p)
     other_shown = ~np.isnan(others)[None]  # (1, others, p)
@@ -296,12 +282,12 @@ def _measure_closer_share(
     nearest_to_draws = np.sort(from_draws, axis=1)[:, :neighbors]  # (s, neighbors)
     real_mean = nearest_to_real.mean(axis=1, keepdims=True)  # (1, 1)
     draw_means = nearest_to_draws.mean(axis=1, keepdims=True)  # (s, 1)
-    return _rank_among(real_mean, draw_means).item()
+    return rank_among(real_mean, draw_means).item()
 
 
-# -------------------------------------------------------------------------------------
+# =====================================================================================
 # all four measures
-# -------------------------------------------------------------------------------------
+# =====================================================================================
 
 
 @pydantic_dataclass(frozen=True)
@@ -333,141 +319,3 @@ def judge(
         diversity=diversity.judge(sources, rng),
         fidelity=fidelity.judge(sources, rng),
     )
-
-
-# =====================================================================================
-# two samples
-# =====================================================================================
-# -------------------------------------------------------------------------------------
-# the classifier two-sample test
-# -------------------------------------------------------------------------------------
-
-
-def c2st(
-    a: np.ndarray,  # (s, p)
-    b: np.ndarray,  # (s', p)
-    sources_a: np.ndarray,  # (s,)
-    sources_b: np.ndarray,  # (s',)
-    rng: np.random.Generator,
-    permutations: int = 200,
-) -> Comparison:
-    """Returns the AUC of a random forest that tells the tables of one sample from those of the
-    other, averaged over five stratified folds, with its permutation null. The AUC is about 0.5 for
-    a forest that cannot tell them apart, and 1 for one that always can.
-
-    Based on BayesVet's c2st, but no source is ever split, as the forest could otherwise recognize a
-    table by its source. Thus, we test the forest on sources that it was not trained on, and the
-    null permutes whole sources. A name in both `sources_a` and `sources_b` is one source.
-    """
-    features, labels = _rank_pooled(a, b)  # (s + s', p), (s + s',)
-    names = np.concatenate([sources_a, sources_b])  # (s + s',)
-    _, source_of = np.unique(names, return_inverse=True)  # (s + s',)
-    fewest = _count_fewest_sources(labels, source_of)
-    if fewest < FOLDS:
-        raise ValueError(f'a sample has {fewest} sources, fewer than the {FOLDS} folds')
-
-    auc = _measure_auc(features, labels, source_of, rng)
-    null = np.empty(permutations)
-    for permutation in range(permutations):
-        permuted = _permute_sources(labels, source_of, rng)  # (s + s',)
-        null[permutation] = _measure_auc(features, permuted, source_of, rng)
-    return Comparison(statistic=auc, null=null)
-
-
-def _count_fewest_sources(
-    labels: np.ndarray,  # (s + s',)
-    source_of: np.ndarray,  # (s + s',)
-) -> int:
-    """Counts the sources of each sample and returns the smaller count."""
-    sources_a = np.unique(source_of[labels == 0])
-    sources_b = np.unique(source_of[labels == 1])
-    return min(len(sources_a), len(sources_b))
-
-
-def _measure_auc(
-    features: np.ndarray,  # (s + s', p)
-    labels: np.ndarray,  # (s + s',)
-    source_of: np.ndarray,  # (s + s',)
-    rng: np.random.Generator,
-) -> float:
-    """Returns the AUC, averaged over five stratified folds that keep each source whole."""
-    seed = int(rng.integers(2**32))
-    folds = StratifiedGroupKFold(n_splits=FOLDS, shuffle=True, random_state=seed)
-    aucs = np.empty(FOLDS)
-    for fold, (train, test) in enumerate(folds.split(features, labels, source_of)):
-        model = RandomForestClassifier(min_samples_leaf=5, random_state=seed)
-        model.fit(features[train], labels[train])
-        probabilities = model.predict_proba(features[test])[:, 1]  # (test,)
-        aucs[fold] = roc_auc_score(labels[test], probabilities)
-    return float(aucs.mean())
-
-
-def _permute_sources(
-    labels: np.ndarray,  # (s + s',)
-    source_of: np.ndarray,  # (s + s',)
-    rng: np.random.Generator,
-) -> np.ndarray:
-    """Returns the labels after each source changed its sample with probability 1/2. We repeat this
-    until both samples have enough sources, as a fold without one of the samples has no AUC.
-    """
-    fewest = 0
-    while fewest < FOLDS:
-        changes = rng.random(source_of.max() + 1) < 0.5  # (sources,)
-        permuted = np.where(changes[source_of], 1 - labels, labels)  # (s + s',)
-        fewest = _count_fewest_sources(permuted, source_of)
-    return permuted  # (s + s',)
-
-
-# -------------------------------------------------------------------------------------
-# the distance per axis
-# -------------------------------------------------------------------------------------
-
-
-def distances(
-    a: np.ndarray,  # (s, p)
-    b: np.ndarray,  # (s', p)
-) -> np.ndarray:
-    """Returns how far two samples lie apart on each axis (the Wasserstein-1 distance of their
-    pooled ranks). It is 0 if they are distributed alike, and 0.5 if all values of one sample lie
-    below all values of the other. It can exceed 0.5 if one sample shows the axis more often, as we
-    rank a missing value at -1.
-    """
-    ranks, labels = _rank_pooled(a, b)  # (s + s', p), (s + s',)
-    ranks_a = ranks[labels == 0]  # (s, p)
-    ranks_b = ranks[labels == 1]  # (s', p)
-    measured = np.empty(ranks.shape[1])  # (p,)
-    for axis in range(ranks.shape[1]):
-        measured[axis] = wasserstein_distance(ranks_a[:, axis], ranks_b[:, axis])
-    return measured  # (p,)
-
-
-# =====================================================================================
-# the ranks per axis
-# =====================================================================================
-
-
-def _rank_pooled(a: np.ndarray, b: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
-    """Ranks the tables of both samples together, per axis. A missing value gets the rank -1, so
-    that it lies below all others. Also returns the sample of each table (0 for `a`, 1 for `b`).
-    """
-    pooled = np.concatenate([a, b])  # (s, p)
-    labels = np.repeat([0, 1], [len(a), len(b)])  # (s,)
-    ranks = _rank_among(pooled, pooled)  # (s, p)
-    ranks[np.isnan(ranks)] = -1.0
-    return ranks, labels
-
-
-def _rank_among(values: np.ndarray, reference: np.ndarray) -> np.ndarray:
-    """Returns the rank of each value on its axis: the share of the reference's values below it (a
-    tie counts half). NaN if the value is missing, or if no table of the reference shows the axis.
-    """
-    ranks = np.full(values.shape, np.nan)  # (tables, p)
-    for axis in range(values.shape[1]):
-        ordered = np.sort(reference[~np.isnan(reference[:, axis]), axis])
-        if len(ordered) == 0:
-            continue
-        shown = ~np.isnan(values[:, axis])
-        below = np.searchsorted(ordered, values[shown, axis], side='left')
-        at_or_below = np.searchsorted(ordered, values[shown, axis], side='right')
-        ranks[shown, axis] = (below + at_or_below) / 2 / len(ordered)
-    return ranks  # (tables, p)

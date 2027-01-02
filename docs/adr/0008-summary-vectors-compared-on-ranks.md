@@ -5,7 +5,7 @@ date: 2026-10-24
 
 # 0008 - Summary vectors compared on ranks
 
-One module, `realism`, compares two samples of summary vectors (#58).
+One package, `realism`, compares two samples of summary vectors (#58).
 The realism checks (the tests that compare generated and real tables) use it, and so will the hyperprior's fit (matching a preset's defaults to real tables of its kind).
 It draws nothing, and the caller turns each dataset into its summary vector.
 Each axis (one summary statistic) is ranked over both samples.
@@ -16,7 +16,7 @@ The distances have no null.
 ## Decisions
 
 1. A sample is a float array of shape (s, p), with s datasets and p summary statistics. A missing statistic is NaN.
-2. The module reads nothing from the registry (MixedBench's list of real grouped tables and their documented models):
+2. The package reads nothing from the registry (MixedBench's list of real grouped tables and their documented models):
    - the caller reads the registry's files, so `src/` imports nothing downstream.
    - the caller pairs each real table with its draws, by an override (ADR 0009).
 3. Each axis is ranked over both samples:
@@ -37,7 +37,7 @@ The distances have no null.
    - each source keeps or changes its side as a whole, with probability 1/2, and the test is rerun, 200 times by default.
    - both samples need about as many sources, since each side of the null gets about half of them. Each side holds at least 5, one per fold.
    - the p-value counts the statistic as part of its null, (k + 1)/(B + 1) with k of the B permuted statistics at or above it, so it is never 0 (see Phipson and Smyth, 2010).
-   - the module sets no bar (the threshold a check must pass), and the realism checks only report the test (ADR 0009).
+   - the package sets no bar (the threshold a check must pass), and the realism checks only report the test (ADR 0009).
 
 ## Considered options
 

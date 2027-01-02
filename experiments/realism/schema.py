@@ -25,13 +25,12 @@ import numpy as np
 import pandas as pd
 
 from tabdgp import Scm, draw_dataset
-from tabdgp.column import Column, ColumnType
+from tabdgp.column import Column, ColumnType, LeveledType
 from tabdgp.covariates import Covariates
 from tabdgp.outcome import Outcome
-from tabdgp.scm import LeveledType
 
 # the schema check's gates, which change like a default, with an issue first
-# (the content check's are realism.py's)
+# (the content check's are `tabdgp.realism`'s)
 OUTSIDE_SHARE = 0.02  # the most real tables beyond a limit of the sizes
 SCHEMA_DISTANCE = 0.1  # the most distance of an entry of MIX to the drawn schemas
 SCHEMA_DRAWS = 1000  # of the defaults, for the type mix and the levels

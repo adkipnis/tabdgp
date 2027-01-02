@@ -8,9 +8,9 @@ import numpy as np
 import pytest
 
 from tabdgp.column import Grouping
-from tabdgp.graph import Graph, connect
-from tabdgp.mechanism import ACTIVATIONS, propagate
-from tabdgp.scm import Scm
+from tabdgp.scm.graph import Graph, connect
+from tabdgp.scm.hyperprior import Scm
+from tabdgp.scm.mechanism import ACTIVATIONS, propagate
 from tests.fixtures.build import between_share, columns_of, graph_of, grouping_of, point
 
 OBSERVED = list('abcdefhijklm')  # no g, a grouping factor's prefix

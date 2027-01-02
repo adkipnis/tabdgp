@@ -16,7 +16,7 @@ sys.path.insert(0, str(Path(__file__).parent))
 from candidates import FAMILIES, R2d2m2, Stated, _recover_offsets, _replace_scales
 
 from tabdgp import Glmm, Scm, draw_dataset, model_outcome
-from tabdgp.prior import Prior
+from tabdgp.models.prior import Prior
 
 SEED = 2026
 INDICES = range(3)

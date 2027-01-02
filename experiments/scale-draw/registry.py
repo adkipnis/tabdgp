@@ -62,9 +62,10 @@ from mixedbench import registry
 from mixedbench.frequentist import lme4
 from mixedbench.registry.row import Row, read_csv
 
-from tabdgp import Glmm, likelihood
+from tabdgp import Glmm
 from tabdgp.field import Distribution
-from tabdgp.prior import Block, Prior
+from tabdgp.models import likelihood
+from tabdgp.models.prior import Block, Prior
 
 # =====================================================================================
 # the fits and the draws

@@ -12,9 +12,9 @@ import numpy as np
 from tabdgp.column import Column, Grouping
 from tabdgp.covariates import Covariates
 from tabdgp.field import Hyperprior
-from tabdgp.graph import Graph
 from tabdgp.outcome import Outcome
-from tabdgp.scm import Scm
+from tabdgp.scm.graph import Graph
+from tabdgp.scm.hyperprior import Scm
 
 # a model writes its columns without a marginal or parameters
 Y = Column(type='continuous', role='outcome')
