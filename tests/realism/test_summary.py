@@ -4,6 +4,7 @@ each statistic worked by hand on a table small enough to check by eye.
 
 from __future__ import annotations
 
+import math
 import time
 
 import candidates
@@ -296,6 +297,20 @@ CONDITION_INDICES = [
         float('inf'),
         id='a column and its multiple leave the design rank-deficient, without a finite index',
     ),
+    pytest.param(
+        {'x0': (CATEGORICAL, [0, 0, 1, 2])},
+        float('nan'),
+        id='a single covariate has no other one, so its index would always be 1',
+    ),
+    pytest.param(
+        {
+            'x0': (CONTINUOUS, [1.0, 2.0, 4.0]),
+            'x1': (CONTINUOUS, [1.0, 3.0, 2.0]),
+            'x2': (CONTINUOUS, [2.0, 1.0, 5.0]),
+        },
+        float('nan'),
+        id='no more rows than design columns, so the index would always be infinite',
+    ),
 ]
 
 
@@ -308,7 +323,7 @@ def test_the_condition_index_reads_the_relations_between_covariates_alone(
     so neither a column's scale nor a categorical's dropped level moves the index.
     """
     measured = _measured(flat_covariates_of(columns), None)
-    assert measured['condition_index'] == pytest.approx(expected)
+    assert measured['condition_index'] == pytest.approx(expected, nan_ok=True)
 
 
 def test_the_leverage_is_mardias_kurtosis_of_the_normal_scores_over_its_normal_value() -> None:
@@ -585,12 +600,18 @@ def test_every_axis_is_shown_by_a_table_with_every_type() -> None:
 def test_the_vector_is_the_one_the_axes_were_chosen_by() -> None:
     """The study chose the axes by candidates.py's own code, so the summary's has to agree
     (up to rounding, as the summary calculates all relations by one formula).
+    The condition index is the exception: where the sizes alone fix it, we leave it missing since
+    #125, but the study still reads 1 or infinite.
     """
     for table in _draw_tables():
         measured = _measured(table.covariates, table.outcome)
         vector = candidates.measure(table.covariates, table.outcome)
         study = dict(zip(candidates.AXES, vector.tolist()))
         chosen = {axis: study[axis] for axis in AXES}
+        if math.isnan(measured['condition_index']):
+            fixed = chosen['condition_index']
+            assert fixed == math.inf or fixed == pytest.approx(1)
+            chosen['condition_index'] = math.nan
         assert measured == pytest.approx(chosen, rel=1e-9, abs=1e-12, nan_ok=True)
 
 
