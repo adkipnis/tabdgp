@@ -61,14 +61,14 @@ The flat preset is evaluated first, then the grouped one.
    - We call the distance of a table to its nearest real tables its reach.
    - Real tables of the same source (e.g. the same R package) are exempt from these comparisons, as they resemble each other more than tables from other sources.
    - `diversity` leaves out the axes that fail `bias`, as a shift lowers it too. To compare two presets, we therefore measure `diversity` for both on the axes on which neither fails `bias`. We report the difference with its interval, but without a verdict.
-3. A measure of 0 means that the draws are as good as the real table itself, and we tolerate an error of 0.10 (2026-12-29):
+3. A measure of 0 means that the draws are as good as the real table itself, and we tolerate an error of 0.10 (2027-01-02):
 
    | measure | fails | the draws are then | an error of 0.10 is about |
    |---|---|---|---|
    | `bias` | below -0.10 or above 0.10 | too low (if below) or too high (if above) | a shift of 0.36 SD on a normal axis |
    | `dispersion` | below -0.10 | too narrow | draws 0.8 times as wide as the real tables |
    | `diversity` | below -0.10 | crowded | draws 0.9 times as wide (#114) |
-   | `fidelity` | below -0.10 | far from the real ones | draws 1.25 to 1.5 times as wide (#114) |
+   | `fidelity` | below -0.10 | far from the real ones | draws 1.25 times as wide (#115) |
 
    - A perfect generator scores about 0 on every measure, as a real table and its draws are then exchangeable.
    - A high `dispersion` never fails, as a generator may be wider than the real tables on purpose. But if it is far too wide, its draws no longer resemble the real tables, which `fidelity` has to detect.
@@ -194,7 +194,7 @@ The flat preset is evaluated first, then the grouped one.
 11. **The tolerance of `fidelity`:**
     - The defaults are to be matched to real tables and then widened, so they will be wider than the real tables on purpose. A tolerance at the noise below 0 would reject them.
     - On the real tables of the fitting part, draws twice as wide scored -0.11 (#111). In a prototype, draws three times as wide scored -0.16 and draws of which half were junk -0.17. That twice as wide is the most we accept is a judgment.
-    - These draws were shared by all real tables. On draws paired by schema, the same faults score lower (#114): draws twice as wide -0.27, 1.5 times as wide -0.15 and 1.25 times as wide -0.07. The limit is therefore stricter than this judgment, which #115 revisits.
+    - These draws were shared by all real tables. On draws paired by schema, the same faults score lower (#115): draws twice as wide -0.31, 1.5 times as wide -0.20 and 1.25 times as wide -0.12. The limit is therefore stricter than this judgment.
     - Draws 20 times as wide still scored -0.25 in the prototype, so a tolerance of 0.25 would reject almost nothing.
     - The defaults of the flat preset fail it, which is a named gap (#112). The tolerance does not move in response to a score.
 12. **Crowded draws:**
@@ -222,8 +222,8 @@ The flat preset is evaluated first, then the grouped one.
 - **Not monotone:** `not_monotone_p90` breaks ties by the order of the rows, so shuffling them moves it in 6 % of the flat sample's tables and in 18 % of TabArena's.
 - **Combinations of the axes:** `bias` and `dispersion` read each axis alone. `fidelity` falls if the axes are shuffled across tables, but it hardly sees axes that are tied too tightly. The defaults' draws, sorted on every axis so that they rise and fall together, scored 0.00 (#102).
 - **Missing relations:** `fidelity` hardly sees draws without relations between their covariates. `bias` does.
-- **Mild crowding:** on shared draws `diversity` misses most of it. With 75 % of the draws kept it reads -0.10, which is its limit, and -0.06 if they are then widened (#111). On paired draws it reads -0.16 (#114).
-- **Number of axes:** the same fault moves `diversity` and `fidelity` farther on more axes, but their tolerance stays the same. Paired draws 0.8 times as wide read a `diversity` of -0.08 on 8 axes and -0.18 on 44 (#114). #115 tests a measure without this dependence.
+- **Mild crowding:** on shared draws `diversity` misses most of it. With 75 % of the draws kept it reads -0.10, which is its limit, and -0.06 if they are then widened (#111). On paired draws it reads -0.14 (#115).
+- **Number of axes:** the same fault moves `diversity` and `fidelity` farther on more axes, but their tolerance stays the same. Paired draws 0.8 times as wide read a `diversity` of -0.10 on 8 axes and -0.18 on 44 (#115). The share of the two distances, R / (R + D), depends on it less than the rank, but it failed three of the five rules that we had set for replacing the rank (#115).
 - **Cut tails:** `diversity` does not see draws that lack the tails and are stretched back to full width, since no draw is then nearer to the others. It read 0.03 on simulated normal axes.
 - **Undetermined axes:** many axes stay undetermined even for a perfect generator, mostly those of count, categorical and ordered columns, which few sources show. On average, 25 of 42 axes passed `bias` and 29 passed `dispersion` (#111).
 - **The stated columns:** the override is public, since a study with a fixed design (e.g. a power analysis) states its columns too (#91).
