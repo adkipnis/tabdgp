@@ -35,6 +35,7 @@ A dataset never holds a model's outcome.
    - a coded column drops its first level in the codes' order (`track` of three levels gives `track=1` and `track=2`).
    - the grouping factors and y are left out.
 7. The outcome (`Outcome`) holds the columns a model writes (`y` today, a survival model's `time` and `event` later) and their metadata, each with the role `outcome` and its type's dtype:
+   - `Outcome.from_pandas(table, metadata)` reads a table's own outcome by its declared metadata and refuses a constant one (#99).
    - `GlmOutcome` adds y's family, link and shape, the prior, the parameters and the deviation (ADR 0006), and `GlmmOutcome` each factor's random terms.
    - y's family and shape are the model's specification, which a fitter states, so they sit beside the link, not on the `Prior`.
 8. A fitter reads a model's outcome on its covariates, so a dataset never holds one:
