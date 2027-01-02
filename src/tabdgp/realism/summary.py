@@ -480,15 +480,20 @@ def _measure_xi(values: np.ndarray) -> np.ndarray:
 
 
 def _measure_condition_index(covariates: Covariates) -> float:
-    """Returns how collinear the covariates are. It is 1 if they are all uncorrelated (or if there
-    is only one), and grows the better the others predict one of them linearly. It is infinite if
-    they are perfectly collinear (e.g. because there are more columns than rows).
+    """Returns how collinear the covariates are. It is 1 if they are all uncorrelated, and grows the
+    better the others predict one of them linearly. It is infinite if they are perfectly collinear
+    (e.g. because one is twice another). NaN if the sizes alone fix it, i.e. for a single covariate
+    or if there are no more rows than design columns.
 
     The condition index is the largest over the smallest singular value of the design. We replace
     the columns of each covariate by an orthonormal basis, so that neither its scale nor its
     reference level changes the index.
     """
     design = covariates.to_design()
+    rows, d = design.matrix.shape  # d counts the intercept too
+    # here, the index would be 1 or infinite whatever the values are
+    if len(design.positions) < 2 or rows < d:
+        return math.nan
     bases: list[np.ndarray] = []
     for positions in design.positions.values():
         block = design.matrix[:, positions]  # (n, size)

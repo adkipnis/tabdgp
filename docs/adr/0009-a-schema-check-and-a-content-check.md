@@ -29,6 +29,7 @@ The flat preset is evaluated first, then the grouped one.
    - the sizes are not axes. The draws share their real table's sizes, and the schema check compares them.
    - the grouping and y's relation to the groups get axes of their own with the grouped checks.
    - a table that cannot show an axis (e.g. a count column's statistic) leaves it missing.
+   - the condition index is also missing if the sizes alone fix it (#125, 2027-01-02). It would always be 1 for a single covariate, and always infinite for no more rows than design columns.
    - an axis stays even if the generator cannot reach the real tables on it. It is then a named gap.
    - the statistics of missing values wait until the generator draws missing values.
 3. y is measured like every other column, on axes of its own (2026-12-28):
@@ -116,6 +117,7 @@ The flat preset is evaluated first, then the grouped one.
 1. The flat preset is evaluated first, on a sample of real flat tables, and the grouped preset after it on the registry (MixedBench's list of real grouped tables and their documented models).
 2. A later kind of table (survival, item response) brings its own set of real tables and runs the same two checks.
 3. TabICL v2's prior runs through the flat checks as a reported reference, from `experiments/`.
+   It drops its constant columns, so we refuse each draw that lost one and no longer has the real table's schema (#125, 2027-01-02).
 
 ## Considered options
 

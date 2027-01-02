@@ -11,6 +11,8 @@ predict y on the real tables and on the defaults' draws (skill.py).
 flat.ipynb reads the report.
 The report's two-sample test was recomputed on the saved draws after the run, as it now keeps the
 tables of one source together (#114).
+TabICL's arm was drawn again after the run, without the draws that lost a column. Since then, the
+condition index is also missing where the sizes alone fix it (#125).
 
 pipeline:
 ---------
@@ -335,6 +337,8 @@ def _draw_tabicl(position: int, schema: dict) -> np.ndarray:
     """DRAWS datasets of TabICL v2's prior at the table's rows and columns, measured.
     The prior states no types, so each column is read as a real table's numbers are,
     and y by the task: a regression's is continuous, a classification's categorical.
+    The prior drops its constant columns. We refuse a draw that lost one, as it no longer has the
+    table's schema, and draw on until DRAWS are left.
     """
     # torch and tabicl are the dependency group `tabicl`, which only this arm needs
     import torch
@@ -349,6 +353,7 @@ def _draw_tabicl(position: int, schema: dict) -> np.ndarray:
     else:
         classes = stated[1]
     # the prior reads the global generators, so each table seeds them
+    # (and Python's hash seed, which flat.sbatch fixes)
     seed = SEED + position
     random.seed(seed)
     np.random.seed(seed)
@@ -365,17 +370,22 @@ def _draw_tabicl(position: int, schema: dict) -> np.ndarray:
         prior_type='graph_scm',  # the prior TabICL v2 is pretrained on
         n_jobs=1,
     )
-    features, targets, kept, _, _ = prior.get_batch()  # (s, n, c), (s, n), (s,)
+    accepted: list[Prepared] = []
+    while len(accepted) < DRAWS:
+        features, targets, kept, _, _ = prior.get_batch()  # (s, n, c), (s, n), (s,)
+        for draw in range(DRAWS):
+            # the prior pads the block with zeros in place of the dropped columns
+            table = pd.DataFrame(features[draw, :, : kept[draw]].numpy())
+            if stated is None:
+                prepared = prepare(table, None, None)
+            else:
+                table['response'] = targets[draw].numpy()
+                response_type = 'continuous' if regression else 'categorical'
+                prepared = prepare(table, 'response', response_type)
+            if len(prepared.covariates.metadata) == columns:
+                accepted.append(prepared)
     vectors = []
-    for draw in range(DRAWS):
-        # the prior drops its constant columns and pads the block with zeros
-        table = pd.DataFrame(features[draw, :, : kept[draw]].numpy())
-        if stated is None:
-            prepared = prepare(table, None, None)
-        else:
-            table['response'] = targets[draw].numpy()
-            response_type = 'continuous' if regression else 'categorical'
-            prepared = prepare(table, 'response', response_type)
+    for prepared in accepted[:DRAWS]:
         vectors.append(_round_vector(summary.measure(prepared.covariates, prepared.outcome)))
     return np.stack(vectors)  # (s, p)
 
