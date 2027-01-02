@@ -13,8 +13,8 @@ import pytest
 from pydantic import ValidationError
 
 from tabdgp.field import Beta, Dirichlet, Distribution, LogUniform, Uniform, UniformInt
-from tabdgp.likelihood import Family
-from tabdgp.prior import Block, Glm, Glmm, Prior
+from tabdgp.models.likelihood import Family
+from tabdgp.models.prior import Block, Glm, Glmm, Prior
 from tests.fixtures.build import point
 
 SD_FAMILY_SHARES = {

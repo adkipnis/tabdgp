@@ -40,7 +40,7 @@ from pydantic import ConfigDict, PositiveFloat
 from pydantic.dataclasses import dataclass as pydantic_dataclass
 
 from tabdgp.field import Distribution, LogUniform
-from tabdgp.prior import Glmm, Parameters, Prior
+from tabdgp.models.prior import Glmm, Parameters, Prior
 
 # =====================================================================================
 # the arms, y's families and the bounds

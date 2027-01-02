@@ -15,8 +15,8 @@ from tabdgp.column import Column, Grouping
 from tabdgp.covariates import Covariates
 from tabdgp.dataset import Dataset, draw_dataset
 from tabdgp.outcome import Outcome
-from tabdgp.scm import Scm
-from tabdgp.summary import AXES, measure
+from tabdgp.realism.summary import AXES, measure
+from tabdgp.scm.hyperprior import Scm
 from tests.fixtures.build import covariates_of, flat_covariates_of, outcome_of
 
 CONTINUOUS = Column(type='continuous')

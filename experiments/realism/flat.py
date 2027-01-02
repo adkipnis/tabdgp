@@ -78,8 +78,9 @@ from schema import (
 )
 from skill import SKILLS, measure_skills
 
-from tabdgp import Scm, draw_dataset, realism, summary
+from tabdgp import Scm, draw_dataset, realism
 from tabdgp.column import ColumnType
+from tabdgp.realism import summary
 
 # =====================================================================================
 # the files, the arms and the sizes

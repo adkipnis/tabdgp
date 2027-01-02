@@ -10,9 +10,10 @@ from hypothesis import given
 from hypothesis import strategies as st
 from pydantic import ValidationError
 
-from tabdgp.column import Column, Grouping, assign
-from tabdgp.graph import Graph, connect
-from tabdgp.scm import Scm
+from tabdgp.column import Column, Grouping
+from tabdgp.scm.columns import assign
+from tabdgp.scm.graph import Graph, connect
+from tabdgp.scm.hyperprior import Scm
 from tests.fixtures.build import columns_of, graph_of, grouping_of, point
 
 

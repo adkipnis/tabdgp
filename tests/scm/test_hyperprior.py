@@ -11,12 +11,13 @@ from hypothesis import given
 from hypothesis import strategies as st
 from pydantic import ValidationError
 
-from tabdgp.column import ColumnType, assign
+from tabdgp.column import MARGINAL_FIELDS, ColumnType, Marginal
 from tabdgp.field import Beta, Dirichlet, LogUniform, LogUniformInt, Uniform, UniformInt
-from tabdgp.graph import Activation, Graph, Mechanism
-from tabdgp.mechanism import ACTIVATIONS
-from tabdgp.prior import Glmm
-from tabdgp.scm import MARGINAL_FIELDS, Marginal, Scm
+from tabdgp.models.prior import Glmm
+from tabdgp.scm.columns import assign
+from tabdgp.scm.graph import Activation, Graph, Mechanism
+from tabdgp.scm.hyperprior import Scm
+from tabdgp.scm.mechanism import ACTIVATIONS
 from tests.fixtures.build import STATED, draw_nothing, point
 
 

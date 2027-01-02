@@ -33,10 +33,9 @@ import pandas as pd
 from pydantic import ConfigDict
 from pydantic.dataclasses import dataclass as pydantic_dataclass
 
-from tabdgp.column import Column, ColumnType
+from tabdgp.column import Column, ColumnType, LeveledType
 from tabdgp.covariates import Covariates
 from tabdgp.outcome import Outcome
-from tabdgp.scm import LeveledType
 
 # =====================================================================================
 # the prepared table

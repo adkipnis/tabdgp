@@ -26,8 +26,8 @@ import math
 import numpy as np
 
 from tabdgp.column import Grouping
-from tabdgp.graph import Graph
-from tabdgp.scm import Scm
+from tabdgp.scm.graph import Graph
+from tabdgp.scm.hyperprior import Scm
 
 # =====================================================================================
 # activations

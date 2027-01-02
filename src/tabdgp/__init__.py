@@ -10,9 +10,9 @@ from tabdgp.field import (
     Uniform,
     UniformInt,
 )
+from tabdgp.models.prior import Glm, Glmm
 from tabdgp.outcome import Outcome
-from tabdgp.prior import Glm, Glmm
-from tabdgp.scm import Scm
+from tabdgp.scm.hyperprior import Scm
 
 __all__ = [
     'Beta',

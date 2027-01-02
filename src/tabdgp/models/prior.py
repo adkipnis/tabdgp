@@ -49,7 +49,6 @@ import numpy as np
 from pydantic import ConfigDict, Field, NonNegativeFloat, PositiveInt, model_validator
 from pydantic.dataclasses import dataclass as pydantic_dataclass
 
-from tabdgp import likelihood
 from tabdgp.field import (
     Beta,
     Hyperprior,
@@ -63,6 +62,7 @@ from tabdgp.field import (
     Uniform,
     UniformInt,
 )
+from tabdgp.models import likelihood
 
 # =====================================================================================
 # what the draw reads and returns

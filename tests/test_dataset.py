@@ -18,16 +18,13 @@ import pytest
 from hypothesis import assume, given, settings
 from hypothesis import strategies as st
 
-from tabdgp.column import Column
+from tabdgp.column import Column, LeveledType, PlainType
 from tabdgp.covariates import Covariates
 from tabdgp.dataset import Dataset, draw_dataset, model_outcome
-from tabdgp.outcome import (
-    GlmmOutcome,
-    GlmOutcome,
-    Outcome,
-)
-from tabdgp.prior import Glm, Glmm
-from tabdgp.scm import LeveledType, PlainType, Scm, StatedColumn, UniformInt
+from tabdgp.models.glm import GlmmOutcome, GlmOutcome
+from tabdgp.models.prior import Glm, Glmm
+from tabdgp.outcome import Outcome
+from tabdgp.scm.hyperprior import Scm, StatedColumn, UniformInt
 from tests.fixtures.build import STATED, Y, between_share, graph_of, grouping_of, point
 
 

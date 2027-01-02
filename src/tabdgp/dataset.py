@@ -28,12 +28,14 @@ import pandas as pd
 from pydantic import ConfigDict
 from pydantic.dataclasses import dataclass as pydantic_dataclass
 
-from tabdgp.column import Column, Grouping, assign, plan, rank_match
+from tabdgp.column import Column, Grouping
 from tabdgp.covariates import Covariates
-from tabdgp.graph import Graph, connect
-from tabdgp.mechanism import propagate
-from tabdgp.outcome import Model, Outcome, run_model
-from tabdgp.scm import Scm
+from tabdgp.models.glm import Model, run_model
+from tabdgp.outcome import Outcome
+from tabdgp.scm.columns import assign, plan, rank_match
+from tabdgp.scm.graph import Graph, connect
+from tabdgp.scm.hyperprior import Scm
+from tabdgp.scm.mechanism import propagate
 
 VERSION = version('tabdgp')
 NUMPY_VERSION = version('numpy')
